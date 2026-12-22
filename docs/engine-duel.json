@@ -1,0 +1,1776 @@
+{
+  "format": "kw-duel-1",
+  "mode": "kw",
+  "players": [
+    "新引擎",
+    "旧引擎"
+  ],
+  "games": [
+    {
+      "red": 0,
+      "black": 1,
+      "moves": [
+        {
+          "srcCol": 1,
+          "srcRow": 7,
+          "col": 4,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 2,
+          "col": 7,
+          "row": 9,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 9,
+          "col": 7,
+          "row": 9,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 0,
+          "col": 3,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 9,
+          "col": 0,
+          "row": 6,
+          "kind": "charge",
+          "dc": 0,
+          "dr": -1,
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 0,
+          "col": 6,
+          "row": 0,
+          "kind": "charge",
+          "dc": -1,
+          "dr": 0,
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 9,
+          "col": 7,
+          "row": 7,
+          "kind": "charge",
+          "dc": 0,
+          "dr": -1,
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 0,
+          "col": 6,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 3,
+          "col": 0,
+          "row": 3,
+          "kind": "explode",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 0,
+          "col": 0,
+          "row": 7,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 9,
+          "col": 0,
+          "row": 7,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 3,
+          "col": 1,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 8,
+          "col": 2,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 0,
+          "col": 4,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 8,
+          "col": 2,
+          "row": 6,
+          "kind": "charge",
+          "dc": 0,
+          "dr": -1,
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 2,
+          "col": 3,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 7,
+          "col": 3,
+          "row": 5,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 1,
+          "col": 3,
+          "row": 5,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 6,
+          "col": 3,
+          "row": 6,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 5,
+          "col": 4,
+          "row": 7,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 9,
+          "col": 4,
+          "row": 7,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 0,
+          "col": 4,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 7,
+          "col": 1,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 2,
+          "col": 2,
+          "row": 4,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 7,
+          "col": 2,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 1,
+          "col": 5,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 7,
+          "col": 1,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 0,
+          "col": 2,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 9,
+          "col": 4,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 1,
+          "col": 3,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 7,
+          "col": 6,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 3,
+          "col": 3,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 3,
+          "col": 3,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 0,
+          "col": 4,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 3,
+          "col": 0,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 3,
+          "col": 6,
+          "row": 4,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 5,
+          "col": 4,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 0,
+          "col": 5,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 7,
+          "col": 6,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 3,
+          "col": 8,
+          "row": 4,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 3,
+          "col": 0,
+          "row": 4,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 1,
+          "col": 5,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 4,
+          "col": 8,
+          "row": 4,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 0,
+          "col": 4,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 6,
+          "col": 7,
+          "row": 6,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 1,
+          "col": 5,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 4,
+          "col": 8,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 0,
+          "col": 5,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 0,
+          "col": 6,
+          "row": 0,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 2,
+          "col": 6,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 6,
+          "col": 7,
+          "row": 6,
+          "kind": "stack",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 1,
+          "col": 5,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 9,
+          "col": 4,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 1,
+          "col": 3,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 5,
+          "col": 8,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 1,
+          "col": 4,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 5,
+          "col": 0,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 1,
+          "col": 3,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 0,
+          "col": 0,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 2,
+          "col": 2,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 9,
+          "col": 3,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 3,
+          "col": 1,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 0,
+          "col": 8,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 2,
+          "col": 4,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 0,
+          "col": 8,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 2,
+          "col": 0,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 2,
+          "col": 8,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 1,
+          "col": 1,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 6,
+          "col": 3,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 1,
+          "col": 4,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 8,
+          "col": 4,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 0,
+          "col": 3,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 5,
+          "col": 4,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 1,
+          "col": 3,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 5,
+          "col": 4,
+          "row": 4,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 1,
+          "col": 3,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 3,
+          "col": 8,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 0,
+          "col": 3,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 7,
+          "col": 6,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 2,
+          "col": 2,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 0,
+          "col": 2,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 3,
+          "col": 1,
+          "row": 4,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 0,
+          "col": 8,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 4,
+          "col": 0,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 7,
+          "col": 2,
+          "row": 9,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 2,
+          "col": 2,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 0,
+          "col": 8,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 1,
+          "col": 3,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 1,
+          "col": 8,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 0,
+          "col": 4,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 0,
+          "col": 8,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 1,
+          "col": 4,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 1,
+          "col": 1,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 0,
+          "col": 5,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 1,
+          "col": 1,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 0,
+          "col": 4,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 0,
+          "col": 1,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 1,
+          "col": 5,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 8,
+          "col": 5,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 3,
+          "col": 3,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 1,
+          "col": 6,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 5,
+          "col": 1,
+          "row": 6,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 1,
+          "col": 6,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 0,
+          "col": 4,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 0,
+          "col": 6,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 1,
+          "col": 3,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 1,
+          "col": 6,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 0,
+          "col": 3,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 0,
+          "col": 2,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 2,
+          "col": 4,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 0,
+          "col": 1,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 6,
+          "col": 2,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 0,
+          "col": 1,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 1,
+          "col": 4,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 1,
+          "col": 1,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 7,
+          "col": 1,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 3,
+          "col": 1,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 0,
+          "col": 3,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 0,
+          "col": 1,
+          "row": 8,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 1,
+          "col": 5,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 8,
+          "col": 1,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 1,
+          "col": 4,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 5,
+          "col": 8,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 0,
+          "col": 3,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 4,
+          "col": 4,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 2,
+          "col": 4,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 3,
+          "col": 4,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 0,
+          "col": 3,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 3,
+          "col": 3,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 1,
+          "col": 4,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 6,
+          "col": 7,
+          "row": 5,
+          "kind": "move",
+          "layers": 2
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 0,
+          "col": 5,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 3,
+          "col": 4,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 0,
+          "col": 5,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 5,
+          "col": 7,
+          "row": 4,
+          "kind": "move",
+          "layers": 2
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 1,
+          "col": 5,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 4,
+          "col": 7,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 0,
+          "col": 5,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 3,
+          "col": 6,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 1,
+          "col": 5,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 3,
+          "col": 6,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 0,
+          "col": 5,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 4,
+          "col": 7,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 1,
+          "col": 5,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 3,
+          "col": 6,
+          "row": 3,
+          "kind": "stack",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 0,
+          "col": 5,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 1,
+          "col": 8,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 1,
+          "col": 5,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 3,
+          "col": 5,
+          "row": 3,
+          "kind": "move",
+          "layers": 2
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 0,
+          "col": 5,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 3,
+          "col": 5,
+          "row": 2,
+          "kind": "move",
+          "layers": 2
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 1,
+          "col": 5,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 2,
+          "col": 5,
+          "row": 1,
+          "kind": "move",
+          "layers": 2
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 0,
+          "col": 4,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 1,
+          "col": 4,
+          "row": 1,
+          "kind": "eat",
+          "layers": 2
+        }
+      ],
+      "result": {
+        "winner": "red",
+        "reason": "吃将"
+      }
+    },
+    {
+      "red": 1,
+      "black": 0,
+      "moves": [
+        {
+          "srcCol": 1,
+          "srcRow": 7,
+          "col": 1,
+          "row": 0,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 0,
+          "col": 1,
+          "row": 0,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 7,
+          "col": 7,
+          "row": 0,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 0,
+          "col": 7,
+          "row": 0,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 9,
+          "col": 0,
+          "row": 6,
+          "kind": "charge",
+          "dc": 0,
+          "dr": -1,
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 0,
+          "col": 1,
+          "row": 2,
+          "kind": "charge",
+          "dc": 0,
+          "dr": 1,
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 9,
+          "col": 2,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 0,
+          "col": 7,
+          "row": 2,
+          "kind": "charge",
+          "dc": 0,
+          "dr": 1,
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 9,
+          "col": 7,
+          "row": 9,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 3,
+          "col": 7,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 9,
+          "col": 7,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 3,
+          "col": 7,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 7,
+          "col": 0,
+          "row": 3,
+          "kind": "charge",
+          "dc": 0,
+          "dr": -1,
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 1,
+          "col": 6,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 0,
+          "col": 1,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 0,
+          "col": 2,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 4,
+          "col": 0,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 0,
+          "col": 4,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 0,
+          "col": 2,
+          "row": 0,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 2,
+          "col": 2,
+          "row": 0,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 6,
+          "col": 6,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 1,
+          "col": 6,
+          "row": 5,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 9,
+          "col": 4,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 5,
+          "col": 6,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 7,
+          "col": 2,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 1,
+          "col": 4,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 5,
+          "col": 4,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 1,
+          "col": 4,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 8,
+          "col": 1,
+          "row": 9,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 0,
+          "col": 6,
+          "row": 6,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 6,
+          "col": 7,
+          "row": 6,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 6,
+          "col": 7,
+          "row": 6,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 9,
+          "col": 4,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 6,
+          "col": 4,
+          "row": 6,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 6,
+          "col": 3,
+          "row": 6,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 6,
+          "col": 4,
+          "row": 7,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 9,
+          "col": 3,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 7,
+          "col": 4,
+          "row": 3,
+          "kind": "stack",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 6,
+          "col": 2,
+          "row": 6,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 3,
+          "col": 2,
+          "row": 3,
+          "kind": "charge",
+          "dc": -1,
+          "dr": 0,
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 6,
+          "col": 3,
+          "row": 6,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 1,
+          "col": 3,
+          "row": 0,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 8,
+          "col": 3,
+          "row": 9,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 3,
+          "col": 5,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 9,
+          "col": 4,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 3,
+          "col": 3,
+          "row": 6,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 9,
+          "col": 4,
+          "row": 9,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 3,
+          "col": 5,
+          "row": 0,
+          "kind": "charge",
+          "dc": 0,
+          "dr": -1,
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 9,
+          "col": 2,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 6,
+          "col": 3,
+          "row": 0,
+          "kind": "charge",
+          "dc": 0,
+          "dr": -1,
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 8,
+          "col": 1,
+          "row": 9,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 1,
+          "col": 5,
+          "row": 1,
+          "kind": "stack",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 9,
+          "col": 2,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 1,
+          "col": 5,
+          "row": 1,
+          "kind": "merge",
+          "layers": 2
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 8,
+          "col": 3,
+          "row": 9,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 1,
+          "col": 4,
+          "row": 1,
+          "kind": "move",
+          "layers": 2
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 9,
+          "col": 5,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 1,
+          "col": 5,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 8,
+          "col": 3,
+          "row": 9,
+          "kind": "stack",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 1,
+          "col": 5,
+          "row": 8,
+          "kind": "eat",
+          "layers": 1
+        }
+      ],
+      "result": {
+        "winner": "black",
+        "reason": "吃将"
+      }
+    }
+  ],
+  "scores": [
+    2,
+    0
+  ]
+}

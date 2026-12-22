@@ -1,0 +1,584 @@
+{
+  "format": "kw-duel-1",
+  "mode": "kw",
+  "players": [
+    "七魂战术版",
+    "翻新前 7660a2f"
+  ],
+  "games": [
+    {
+      "red": 0,
+      "black": 1,
+      "moves": [
+        {
+          "srcCol": 1,
+          "srcRow": 7,
+          "col": 1,
+          "row": 0,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 0,
+          "col": 1,
+          "row": 0,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 7,
+          "col": 4,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 0,
+          "col": 5,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 9,
+          "col": 0,
+          "row": 6,
+          "kind": "charge",
+          "dc": 0,
+          "dr": -1,
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 0,
+          "col": 0,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 7,
+          "col": 0,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 0,
+          "col": 0,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 9,
+          "col": 8,
+          "row": 6,
+          "kind": "charge",
+          "dc": 0,
+          "dr": -1,
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 0,
+          "col": 8,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 7,
+          "col": 5,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 2,
+          "col": 5,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 9,
+          "col": 1,
+          "row": 4,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 2,
+          "col": 1,
+          "row": 9,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 4,
+          "col": 1,
+          "row": 9,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 3,
+          "col": 5,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 9,
+          "col": 6,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 2,
+          "col": 5,
+          "row": 7,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 5,
+          "col": 5,
+          "row": 7,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 3,
+          "col": 6,
+          "row": 3,
+          "kind": "charge",
+          "dc": -1,
+          "dr": 0,
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 9,
+          "col": 8,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 3,
+          "col": 5,
+          "row": 3,
+          "kind": "charge",
+          "dc": -1,
+          "dr": 0,
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 6,
+          "col": 6,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 3,
+          "col": 3,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 5,
+          "col": 6,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 3,
+          "col": 6,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 7,
+          "col": 6,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 1,
+          "col": 5,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 3,
+          "col": 7,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 2,
+          "col": 5,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 1,
+          "col": 5,
+          "row": 1,
+          "kind": "eat",
+          "layers": 1
+        }
+      ],
+      "result": {
+        "winner": "red",
+        "reason": "吃将"
+      }
+    },
+    {
+      "red": 1,
+      "black": 0,
+      "moves": [
+        {
+          "srcCol": 1,
+          "srcRow": 7,
+          "col": 1,
+          "row": 0,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 0,
+          "col": 1,
+          "row": 0,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 9,
+          "col": 0,
+          "row": 6,
+          "kind": "charge",
+          "dc": 0,
+          "dr": -1,
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 0,
+          "col": 0,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 7,
+          "col": 0,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 2,
+          "col": 7,
+          "row": 9,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 9,
+          "col": 7,
+          "row": 9,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 0,
+          "col": 0,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 9,
+          "col": 8,
+          "row": 6,
+          "kind": "charge",
+          "dc": 0,
+          "dr": -1,
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 0,
+          "col": 8,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 7,
+          "col": 8,
+          "row": 2,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 0,
+          "col": 8,
+          "row": 2,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 9,
+          "col": 5,
+          "row": 6,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 0,
+          "srcRow": 2,
+          "col": 2,
+          "row": 4,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 6,
+          "col": 6,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 1,
+          "srcRow": 2,
+          "col": 4,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 9,
+          "col": 5,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 0,
+          "col": 4,
+          "row": 1,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 8,
+          "col": 2,
+          "row": 4,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 3,
+          "col": 2,
+          "row": 4,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 3,
+          "srcRow": 9,
+          "col": 2,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 0,
+          "col": 8,
+          "row": 2,
+          "kind": "charge",
+          "dc": 0,
+          "dr": 1,
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 7,
+          "col": 4,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 9,
+          "col": 6,
+          "row": 9,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 7,
+          "col": 4,
+          "row": 3,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 1,
+          "col": 5,
+          "row": 2,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 9,
+          "col": 4,
+          "row": 7,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 8,
+          "srcRow": 1,
+          "col": 8,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 9,
+          "col": 6,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 9,
+          "col": 6,
+          "row": 8,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 4,
+          "srcRow": 7,
+          "col": 2,
+          "row": 5,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 8,
+          "col": 6,
+          "row": 6,
+          "kind": "eat",
+          "layers": 1
+        },
+        {
+          "srcCol": 5,
+          "srcRow": 8,
+          "col": 5,
+          "row": 9,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 6,
+          "srcRow": 6,
+          "col": 7,
+          "row": 8,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 2,
+          "srcRow": 5,
+          "col": 4,
+          "row": 3,
+          "kind": "move",
+          "layers": 1
+        },
+        {
+          "srcCol": 7,
+          "srcRow": 8,
+          "col": 5,
+          "row": 9,
+          "kind": "eat",
+          "layers": 1
+        }
+      ],
+      "result": {
+        "winner": "black",
+        "reason": "吃将"
+      }
+    }
+  ],
+  "scores": [
+    2,
+    0
+  ]
+}

@@ -1521,35 +1521,20 @@ blockquote {
   position: relative;
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
-  grid-template-rows: repeat(10, minmax(0, 1fr));
-  width: min(100%, 390px);
-  aspect-ratio: 9 / 10;
-  padding: 8px;
-  border: 2px solid rgba(86, 52, 23, 0.42);
-  border-radius: 8px;
-  background:
-    linear-gradient(90deg, rgba(111, 76, 33, 0.2) 1px, transparent 1px) 8px 8px / calc((100% - 16px) / 8) calc((100% - 16px) / 9),
-    linear-gradient(180deg, rgba(111, 76, 33, 0.2) 1px, transparent 1px) 8px 8px / calc((100% - 16px) / 8) calc((100% - 16px) / 9),
-    linear-gradient(180deg, rgba(247, 218, 156, 0.86), rgba(224, 181, 103, 0.78));
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 251, 232, 0.5),
-    0 5px 0 rgba(91, 55, 26, 0.16);
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  width: min(100%,540px);
+  container-type: inline-size;
+  aspect-ratio: 9 / 5;
+  background: linear-gradient(#f9e6ba,#e5bb82);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px #98653b,inset 0 0 0 5px #edce97,0 4px 0 #945934;
 }
-
-.handicap-board::after {
-  content: "楚河        汉界";
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  top: calc(50% - 13px);
-  height: 26px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(93, 61, 29, 0.48);
-  font-size: 12px;
-  font-weight: 900;
-  pointer-events: none;
+.handicap-board svg {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
 }
 
 .handicap-cell {
@@ -1592,8 +1577,7 @@ blockquote {
 }
 
 .handicap-piece-glyph {
-  font-size: clamp(16px, 5vw, 24px);
-  font-weight: 950;
+  font: 6.6cqw var(--calligraphy);
   line-height: 1;
 }
 
@@ -1897,10 +1881,6 @@ blockquote {
   border-radius: 8px;
   background: rgba(255, 249, 231, 0.58);
   color: #4d3928;
-}
-
-.story-hint-card {
-  pointer-events: none;
 }
 
 .story-side-title {
