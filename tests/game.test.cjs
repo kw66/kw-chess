@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const createXiangqi = require('../assets/engine.js');
-const {createMatch,matchScores,chooseBaseline,findMoveIndex} = require('../assets/referee.js');
+const {createMatch,matchScores,findMoveIndex} = require('../assets/referee.js');
 const kw=createXiangqi(), classic=createXiangqi('?mode=classic');
 const piece=(type,owner='red',layer=1,upgraded=true)=>({type,owner,layer,groups:[layer],upgraded});
 function move(engine,b,x,y,c,r,kind,layers=1) {
@@ -37,14 +37,16 @@ test('借友马、借友兵都能连跳，炮架必须连续',()=>{
   b[3][3]=null;b[3][4]=piece('B');
   assert.ok(!kw.generateMoves(b,0,3).some(m=>m.col===6&&m.row===3));
 });
-test('连爆伤友军，波动免伤友军，都保留将帅最后一层',()=>{
+test('连爆伤友军，波动免伤友军，两者都能杀王',()=>{
   const b=kw.emptyBoard();b[3][3]=piece('P');b[4][4]=piece('P','black');b[5][5]=piece('R');b[4][5]=piece('K','black');
   const sim=move(kw,b,3,3,3,3,'explode');
   assert.equal(sim.board[5][5],null);
-  assert.equal(sim.board[4][5].layer,1);
+  assert.equal(sim.board[4][5],null);
+  assert.equal(sim.kingCaptured,'black');
+  assert.equal(sim.explosionRound,2);
   const c=kw.emptyBoard();c[5][1]=piece('B');c[3][4]=piece('K','black');c[2][3]=piece('R');c[3][2]=piece('H','black');
   const wave=move(kw,c,1,5,3,3,'move').board;
-  assert.equal(wave[3][4].layer,1);assert.equal(wave[2][3].type,'R');assert.equal(wave[3][2],null);
+  assert.equal(wave[3][4],null);assert.equal(wave[2][3].type,'R');assert.equal(wave[3][2],null);
 });
 test('叠层、合体和层数差结算',()=>{
   const b=kw.emptyBoard(); b[5][2]=piece('R'); b[5][4]=piece('R'); b[5][6]=piece('C','black',2);
@@ -83,10 +85,14 @@ test('第三次重复、手数上限、非法输入和换色积分',()=>{
   const bad=createMatch(kw); bad.play(-1); assert.equal(bad.result.winner,'black');
   assert.deepEqual(matchScores([m.record(0,1),bad.record(1,0)]),[1.5,.5]);
 });
-test('两种规则的基线对局均能从零逐手还原',()=>{
+test('两种规则的游戏 AI 对局均能从零逐手还原',()=>{
   for(const e of [classic,kw]){
     const m=createMatch(e), copy=createMatch(e);
-    while(!m.result) m.play(chooseBaseline(e,m.board,m.turn,m.choices(),m.turn==='red'?'center':'attack'));
+    const ai=e.createAI();
+    while(!m.result) {
+      const move=ai.bestMove(m.board,m.turn,3000,m.history,{nodes:1024,matchLimit:e.matchLimit});
+      m.play(findMoveIndex(m.choices(),move));
+    }
     for(const move of m.moves) copy.play(findMoveIndex(copy.choices(),move));
     assert.deepEqual(copy.result,m.result);
     assert.deepEqual(copy.board,m.board);

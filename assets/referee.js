@@ -1,5 +1,5 @@
 // Shared match protocol. Bots select a move by index, never supply a replacement board.
-function createMatch(engine, limit = 160) {
+function createMatch(engine, limit = engine.matchLimit ?? 200) {
   const positions = new Map();
   const moves = [], history = [];
   let board = engine.initBoard(), turn = 'red', result = null;
@@ -27,10 +27,24 @@ function createMatch(engine, limit = 160) {
     board = sim.board;
     turn = engine.enemy(turn);
     if (sim.kingCaptured) {
-      result = sim.kingCaptured === 'draw' ? {winner:null,reason:'双王同归'} :
-        {winner:engine.enemy(sim.kingCaptured),reason:sim.kingCaptured===turn?'吃将':'失将'};
-    } else if (!choices().length) lose('无子可动');
-    else if (count() >= 3) result = {winner:null,reason:'三次重复'};
+      // Finish the decisive round even on the last allowed ply. A threat alone
+      // never removes a king or prevents the other side from playing a move.
+      const lost = sim.kingCaptured;
+      if (lost === 'draw') {
+        result = {winner:null,reason:'双王同归'};
+      } else {
+        const took = lost === turn;
+        const reason = sim.kingEffect === 'charge' ? (took ? '冲撞杀王' : '冲撞失将') :
+          sim.kingEffect === 'wave' ? '波动杀王' :
+          sim.kingEffect === 'explode' ? (took ? '爆炸杀王' : '爆炸失将') :
+          (took ? '吃将' : '失将');
+        result = {winner:engine.enemy(lost),reason};
+      }
+      if (sim.explosionRound) result.explosionRound = sim.explosionRound;
+    } else if (!choices().length) {
+      if (engine.rulesVersion === 'legacy') lose('无子可动');
+      else result = {winner:null,reason:'无子可动'};
+    } else if (count() >= 3) result = {winner:null,reason:'三次重复'};
     else if (moves.length >= limit) result = {winner:null,reason:'达到手数上限'};
   }
   return {
@@ -44,25 +58,6 @@ function findMoveIndex(list,move) {
   return list.findIndex(m => ['srcCol','srcRow','col','row','kind','layers'].every(k => m[k] === move?.[k]));
 }
 
-// Lightweight baseline with immediate captures and a positional or material preference.
-function chooseBaseline(engine,board,turn,list,style='attack') {
-  const value = {R:900,H:700,C:700,B:340,A:340,P:140,K:1800};
-  let best = -Infinity, pick = 0;
-  for (const [i,m] of list.entries()) {
-    const sim = engine.applyMove(board,m.srcCol,m.srcRow,m);
-    if (sim.kingCaptured === engine.enemy(turn)) return i;
-    let score = engine.wouldLeaveOwnerUnsafe(sim.board,turn,sim.kingCaptured) ? -1e6 : 0;
-    for (const row of sim.board) for (const p of row) {
-      if (p) score += (p.owner===turn ? 1 : -1)*p.layer*value[p.type];
-    }
-    const king = engine.findKing(sim.board,engine.enemy(turn));
-    const distance = king ? Math.abs(m.col-king.col)+Math.abs(m.row-king.row) : 0;
-    score += style==='attack' ? 14-distance : (m.kind==='stack'?80:0)-Math.abs(m.col-4);
-    if (score>best) { best=score; pick=i; }
-  }
-  return pick;
-}
-
 function matchScores(games) {
   const scores=[0,0];
   for (const {red,black,result} of games) {
@@ -72,4 +67,4 @@ function matchScores(games) {
   }
   return scores;
 }
-if (typeof module!=='undefined') module.exports={createMatch,findMoveIndex,chooseBaseline,matchScores};
+if (typeof module!=='undefined') module.exports={createMatch,findMoveIndex,matchScores};

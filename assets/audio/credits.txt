@@ -1,0 +1,13 @@
+《科王象棋》声音制作
+
+片头及剧情《庭前》  garden.mp3
+夜雨及决战前夕《灯下》  lantern.mp3
+棋局及表演赛《过河》  crossing.mp3
+
+三段旋律与编曲为本作创作。配器使用合成拨弦、打击声和 Versilian Studios 的 VSCO 2 Community Edition 单音，含竖琴、长笛、小提琴和大提琴。仅随游戏提供混音成品。
+https://versilian-studios.com/vsco-community/
+https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e
+单音授权 CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+人物对白为原创剧本的本地合成录音，采用预设声线。所有对白均带文字，可以单独关闭。浏览器播放预先生成的音频，无需麦克风或语音服务。

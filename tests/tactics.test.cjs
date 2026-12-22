@@ -17,7 +17,7 @@ function tactics(b) {
   assert.equal(JSON.stringify(b),before);
   return list;
 }
-test('仕相落空点的双杀纳入战术搜索，保留将帅最后一层',()=>{
+test('仕相落空点的双杀与杀王都纳入战术搜索',()=>{
   for(const [pos,type] of [['38A 36r 58c','A'],['29B 46r 57c','B']]){
     const b=setup('49K 30k '+pos);
     const m=tactics(b).find(m=>m.col===4&&m.row===7&&m.kind==='move');
@@ -25,7 +25,7 @@ test('仕相落空点的双杀纳入战术搜索，保留将帅最后一层',()=
     const after=rules.applyMove(b,m.srcCol,m.srcRow,m).board;
     assert.deepEqual(after.flat().filter(p=>p?.owner==='black').map(p=>p.type),['K']);
   }
-  assert.equal(tactics(setup('49K 36k 38A')).some(m=>m.col===4&&m.row===7),false);
+  assert.equal(tactics(setup('49K 36k 38A')).some(m=>m.col===4&&m.row===7),true);
 });
 test('战术延伸只保留有净收益的连爆和冲撞',()=>{
   const has=(s,k)=>tactics(setup('49K 30k '+s)).some(m=>m.kind===k);

@@ -1,0 +1,1668 @@
+// Game search. Independent from the match clock, contestants and private opponents.
+// Files opened locally use the exact same function inside a dedicated Worker.
+function createBoardSearch(engine, training, options) {
+  'use strict';
+  options ||=
+    engine._MODE === 'mixed'
+      ? {
+          plain: [0, 0, 930, 430, 470, 233, 204, 117],
+          awake: [0, 0, 1070, 1155, 843, 610, 455, 265],
+          tempo: 65,
+          placement: 1.23,
+        }
+      : {};
+  const K = 1,
+    R = 2,
+    H = 3,
+    C = 4,
+    B = 5,
+    A = 6,
+    P = 7,
+    W = 15,
+    types = '.KRHCBAP';
+  const ort = [1, -1, 16, -16],
+    diag = [15, -15, 17, -17],
+    horse = [14, -14, 18, -18, 31, -31, 33, -33, 2, -2, 32, -32];
+  const sq = (x, y) => 35 + (y << 4) + x,
+    col = (s) => (s & 15) - 3,
+    row = (s) => (s >> 4) - 2;
+  const bd = new Uint16Array(256).fill(W),
+    king = new Int32Array(16),
+    nh = new Int32Array(16);
+  const squares = [],
+    jumps = [],
+    step = [],
+    blast = [],
+    waves = [],
+    pal = new Uint8Array(256);
+  for (let i = 0; i < 90; i++) {
+    let s = sq(i % 9, (i / 9) | 0);
+    bd[s] = 0;
+    squares.push(s);
+    if (Math.abs(col(s) - 4) <= 1) pal[s] = row(s) < 3 ? 2 : row(s) > 6 ? 1 : 0;
+  }
+  for (let s of squares) {
+    let cells = (ds) => ds.map((d) => d + s).filter((t) => bd[t] != W);
+    jumps[s] = cells(horse);
+    for (let side of [0, 8]) {
+      let own = (t) => pal[t] === (side ? 2 : 1);
+      step[((side + K) << 8) + s] = own(s) ? cells(ort.concat(diag)).filter(own) : cells(ort);
+      step[((side + B) << 8) + s] = cells(diag.map((d) => d * 2));
+      step[((side + A) << 8) + s] = cells(diag);
+      step[((side + P) << 8) + s] = cells(ort);
+    }
+    for (let l of [1, 2]) {
+      for (let t of [A, B]) {
+        let ds = t === A ? diag : ort;
+        waves[(t << 12) + (l << 8) + s] = cells(l === 1 ? ds : ds.concat(ds.map((d) => 2 * d)));
+      }
+    }
+    for (let l = 1; l <= 5; l++)
+      blast[(l << 8) + s] = squares.filter(
+        (t) => t !== s && Math.max(Math.abs(col(s) - col(t)), Math.abs(row(s) - row(t))) <= l,
+      );
+  }
+  // piece: color bit 3, type bits 0..2, layers bits 4..8, separate groups bit 9, traditional moves bit 10
+  const DORMANT = 1024;
+  const L = (p) => (p >> 4) & 31,
+    top = (p) => (p & 512 ? 1 : L(p));
+  const value = options.awake || [0, 0, 1130, 1170, 835, 500, 300, 165];
+  const plain =
+    options.plain ||
+    (engine._CLASSIC ? [0, 0, 990, 448, 482, 223, 210, 112] : [0, 0, 910, 457, 501, 203, 195, 102]);
+  const net = new Int16Array(524288);
+  let cage = 0;
+  const mixedModel = engine._MODE === 'mixed' && training.mixed;
+  const model = mixedModel || training.model;
+  const useNet = !engine._CLASSIC && (engine._MODE !== 'mixed' || !!mixedModel);
+  const netRow = new Uint32Array(2048);
+  let rowCount = 0;
+  // Clipped ReLU with tied perspectives. Each table row is a piece state on a square.
+  // Skip invalid codes and avoid allocating a large sparse table for each worker.
+  const shape = new Int16Array(useNet ? 256 * 256 * 16 : 0),
+    linear = new Int16Array(useNet ? 256 * 256 : 0),
+    acc = new Int32Array(17);
+  const firstBias = model[2].map((x) => Math.round(x * 4096));
+  const width = model[0].length;
+  function encode(p, s, k, x, y) {
+    const t = p & 7,
+      n = L(p);
+    const f = [(t - 1) * 45 + y * 5 + x, 315 + t - 1];
+    if (n > 1) f.push(322 + (t - 1) * 3 + (p & 512 ? 0 : n === 2 ? 1 : 2));
+    if (t !== 1 && x >= 3) f.push(343 + t - 2);
+    if (t !== 1 && y >= 6) f.push(349 + t - 2);
+    if (t !== 1 && y < 3) f.push(355 + t - 2);
+    if (mixedModel && p & DORMANT) for (let i = 0; i < f.length; i++) f[i] += 368;
+    let v = 0;
+    for (const col of f) {
+      v += model[0][col];
+      const own = p & 8 ? width : 0;
+      for (let h = 0; h < 8; h++) {
+        shape[k * 16 + h] += Math.round(4096 * model[1][col + own][h]);
+        shape[k * 16 + 8 + h] += Math.round(4096 * model[1][col + width - own][h]);
+      }
+    }
+    linear[k] = Math.round((p & 8 ? -1 : 1) * v * 1200);
+  }
+  function delta(i, j) {
+    acc[16] += linear[j] - linear[i];
+    const a = i * 16,
+      b = j * 16;
+    acc[0] += shape[b + 0] - shape[a + 0];
+    acc[1] += shape[b + 1] - shape[a + 1];
+    acc[2] += shape[b + 2] - shape[a + 2];
+    acc[3] += shape[b + 3] - shape[a + 3];
+    acc[4] += shape[b + 4] - shape[a + 4];
+    acc[5] += shape[b + 5] - shape[a + 5];
+    acc[6] += shape[b + 6] - shape[a + 6];
+    acc[7] += shape[b + 7] - shape[a + 7];
+    acc[8] += shape[b + 8] - shape[a + 8];
+    acc[9] += shape[b + 9] - shape[a + 9];
+    acc[10] += shape[b + 10] - shape[a + 10];
+    acc[11] += shape[b + 11] - shape[a + 11];
+    acc[12] += shape[b + 12] - shape[a + 12];
+    acc[13] += shape[b + 13] - shape[a + 13];
+    acc[14] += shape[b + 14] - shape[a + 14];
+    acc[15] += shape[b + 15] - shape[a + 15];
+  }
+  function residual() {
+    let n = 0;
+    for (let h = 0; h < 8; h++) {
+      const r = Math.max(0, Math.min(4096, acc[h] + firstBias[h]));
+      const b = Math.max(0, Math.min(4096, acc[h + 8] + firstBias[h]));
+      n += (r - b) * model[3][h];
+    }
+    return n * (1200 / 4096) + acc[16];
+  }
+
+  const mat = new Int32Array(2048),
+    pst = new Int32Array(524288);
+  let seed = 123456789;
+  function rand() {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return seed | 0;
+  }
+  const z1 = new Int32Array(524288),
+    z2 = new Int32Array(524288);
+  for (let p = 16; p < 2048; p++) {
+    let t = p & 7,
+      l = L(p);
+    if (!t || !l || (l > 5 && t !== K) || (p & 512 && (l !== 2 || t === P || t === K))) continue;
+    let v = p & DORMANT ? plain[t] : value[t];
+    if (p & DORMANT && l > 2 && t !== P && t !== K) continue;
+    if (t === K) v = l === 1 ? 0 : 640 + Math.min(l - 2, 3) * 235;
+    else if (l > 1)
+      v = Math.round(
+        v *
+          (l +
+            (p & 512
+              ? t === B || t === A
+                ? 0.34
+                : -0.18
+              : t === B
+                ? 1.2
+                : t === A
+                  ? 1.35
+                  : t === P
+                    ? 0.4
+                    : t === H
+                      ? -0.12
+                      : t === R
+                        ? 0.42
+                        : 0.31)),
+      );
+    mat[p] = v;
+    if (useNet && (!(p & DORMANT) || mixedModel)) {
+      netRow[p] = ++rowCount << 8;
+      if (rowCount >= 256) throw Error('Invalid search dimensions');
+    }
+    for (let s of squares) {
+      const y = p & 8 ? row(s) : 9 - row(s),
+        x = 4 - Math.abs(col(s) - 4),
+        m = 4 - Math.min(Math.abs(y - 4), Math.abs(y - 5));
+      let bonus = [
+        0,
+        (x === 4 ? 15 : 0) - (y === 1 ? 32 : 0),
+        7 * m + 8 * x + 4 * y - 29 * (y === 0),
+        8 * m + 10 * x + 3 * y,
+        5 * m + 4 * x,
+        12 * m + 18 * x + 8 * y,
+        8 * m + 20 * x + 9 * y,
+        5 * m + 15 * x + 10 * y,
+      ][t];
+      if (p & DORMANT) {
+        bonus = [
+          0,
+          (x === 4 ? 12 : 0) - y * 25,
+          4 * x + 6 * m + (y ? 15 : -12),
+          11 * x + 8 * m + 3 * y - (y === 0 ? 28 : 0),
+          6 * m + 4 * x + (y === 2 ? 10 : 0),
+          x * 4,
+          x * 3,
+          y < 5 ? y * 5 : 60 + 14 * x + 7 * Math.min(3, y - 5) - (y === 9 ? 35 : 0),
+        ][t];
+        bonus = Math.round(bonus * (options.placement ?? 1));
+      }
+      let k = (p << 8) + s;
+      let attack = 0;
+      if (t !== K) {
+        let dirs = t === B ? diag.map((d) => 2 * d) : t === H ? horse : t === P ? ort : diag;
+        if (t === R) attack = (x >= 3 ? 31 : 0) + (y >= 7 ? 56 : 0);
+        else if (t === C) attack = (x >= 3 ? 9 : 0) + (y >= 7 ? 5 : 0);
+        else
+          for (let d of dirs) if (pal[s + d] === (p & 8 ? 1 : 2)) attack += t === P ? 24 : t === H ? 14 : 17;
+      }
+      if (netRow[p]) encode(p, s, netRow[p] + s, x, y);
+      if (p & DORMANT) attack = 0;
+      net[k] = (p & 8 ? -1 : 1) * attack;
+      pst[k] = (p & 8 ? -1 : 1) * (v + bonus);
+      z1[k] = rand();
+      z2[k] = Math.imul(rand(), 0x5bd1e995);
+    }
+  }
+  const power = new Int16Array(2048),
+    strength = new Int16Array(16),
+    major = new Int16Array(16),
+    weight = new Int16Array(2048);
+  for (let p = 16; p < 2048; p++) power[p] = [0, 0, 6, 5, 4, 2, 2, 1][p & 7] * L(p);
+  let h1 = 0,
+    h2 = 0,
+    base = 0,
+    sp = 0;
+  const usq = new Uint8Array(8192),
+    upc = new Uint16Array(8192);
+  for (let p = 16; p < 2048; p++) weight[p] = [0, 0, 5, 5, 3, 0, 0, 0][p & 7] * L(p);
+  const occupancy = new Int32Array(16);
+  const blastCover = new Int8Array(256);
+  function coverBlast(s, p, dir) {
+    const cells = blast[(L(p) << 8) + s];
+    for (let i = 0; i < cells.length; i++) blastCover[cells[i]] += dir;
+  }
+  function put(s, p) {
+    if ((bd[s] & (DORMANT | 7)) === P) coverBlast(s, bd[s], -1);
+    if ((p & (DORMANT | 7)) === P) coverBlast(s, p, 1);
+    if ((bd[s] & 7) === K && king[bd[s] & 8] === s) king[bd[s] & 8] = 0;
+    const word = s >> 5,
+      bit = 1 << (s & 31);
+    if (bd[s]) occupancy[(bd[s] & 8) + word] &= ~bit;
+    if (p) occupancy[(p & 8) + word] |= bit;
+    let o = bd[s],
+      i = (o << 8) + s,
+      j = (p << 8) + s;
+    h1 ^= z1[i] ^ z1[j];
+    h2 ^= z2[i] ^ z2[j];
+    base += pst[j] - pst[i];
+    cage += net[j] - net[i];
+    if (useNet) delta((netRow[o] || 0) + s, (netRow[p] || 0) + s);
+    major[o & 8] -= weight[o];
+    major[p & 8] += weight[p];
+    strength[o & 8] -= power[o];
+    strength[p & 8] += power[p];
+    if ((o & 7) === H) nh[o & 8]--;
+    if ((p & 7) === H) nh[p & 8]++;
+    if ((p & 7) === K) king[p & 8] = s;
+    bd[s] = p;
+  }
+  function change(s, p) {
+    usq[sp] = s;
+    upc[sp++] = bd[s];
+    put(s, p);
+  }
+  function undo(n) {
+    while (sp > n) {
+      sp--;
+      put(usq[sp], upc[sp]);
+    }
+  }
+  let hybrid = false;
+  function setup(board) {
+    blastCover.fill(0);
+    occupancy.fill(0);
+    acc.fill(0);
+    h1 = h2 = base = cage = sp = 0;
+    king.fill(0);
+    nh.fill(0);
+    strength.fill(0);
+    major.fill(0);
+    for (let s of squares) {
+      bd[s] = 0;
+      let p = board[row(s)][col(s)];
+      if (p)
+        put(
+          s,
+          types.indexOf(p.type) +
+            (p.owner === 'red' ? 0 : 8) +
+            (p.layer << 4) +
+            (p.groups?.length > 1 ? 512 : 0) +
+            (p.upgraded === false ? DORMANT : 0),
+        );
+    }
+  }
+  const X = 1 << 21,
+    M = 2 << 21,
+    Q = 3 << 21;
+  const pack = (m) =>
+    sq(m.srcCol, m.srcRow) +
+    (sq(m.col, m.row) << 8) +
+    (m.layers << 16) +
+    ({ explode: X, merge: M, charge: Q }[m.kind] || 0);
+  function format(m) {
+    let a = m & 255,
+      b = (m >> 8) & 255;
+    return (
+      types[bd[a] & 7] +
+      '' +
+      col(a) +
+      row(a) +
+      ['-', '*', '=', '>'][m >> 21] +
+      col(b) +
+      row(b) +
+      (((m >> 16) & 31) > 1 ? '/' + ((m >> 16) & 31) : '')
+    );
+  }
+  function land(s, p) {
+    let d = bd[s];
+    if (d) {
+      if (!((d ^ p) & 8)) p = (p & 15) + ((L(p) + L(d)) << 4) + ((p & 7) === P ? 0 : 512) + (p & d & DORMANT);
+      else if (L(p) < L(d)) p = (d & (DORMANT | 511)) - (L(p) << 4);
+      else if ((p & (DORMANT | 7)) === K) p += 16;
+    }
+    change(s, p);
+  }
+  // The current wave is removed together. Do not consume newly triggered
+  // pawns until the next round. Death mask 1=red, 2=black, 3=draw.
+  const DRAW_GAIN = 29000,
+    queue = new Uint16Array(90),
+    queued = new Uint8Array(256);
+  const hits = new Uint8Array(256),
+    targets = new Uint8Array(90);
+  function explode(s) {
+    let n = 1,
+      first = 0,
+      dead = 0;
+    queue[0] = s + (L(bd[s]) << 8);
+    queued[s] = 1;
+    while (first < n && !dead) {
+      let end = n,
+        count = 0;
+      for (let j = first; j < end; j++) change(queue[j] & 255, 0);
+      for (let j = first; j < end; j++) {
+        const cells = blast[queue[j]];
+        for (let i = 0; i < cells.length; i++) {
+          const t = cells[i],
+            p = bd[t];
+          if (!p) continue;
+          if ((p & (DORMANT | 7)) === P) {
+            if (!queued[t]) {
+              queued[t] = 1;
+              queue[n++] = t + (L(p) << 8);
+            }
+          } else if (hits[t]++ === 0) targets[count++] = t;
+        }
+      }
+      for (let j = 0; j < count; j++) {
+        const t = targets[j],
+          v = bd[t],
+          lost = hits[t];
+        hits[t] = 0;
+        if (L(v) > lost) change(t, (v & (DORMANT | 511)) - (lost << 4));
+        else {
+          if ((v & 7) === K) dead |= 1 << ((v & 8) >> 3);
+          change(t, 0);
+        }
+      }
+      first = end;
+    }
+    for (let j = 0; j < n; j++) queued[queue[j] & 255] = 0;
+    return dead;
+  }
+  function chargeEnd(b, d) {
+    let c = b + d;
+    while (!bd[c]) c += d;
+    let p = bd[c];
+    return p === W || (!((p ^ bd[b]) & 8) && (p & 7) !== (bd[b] & 7)) ? c - d : c;
+  }
+  function make(m) {
+    let a = m & 255,
+      b = (m >> 8) & 255,
+      p = bd[a],
+      l = (m >> 16) & 31,
+      t = p & 7,
+      k = m >> 21;
+    if (k === 1) {
+      explode(a);
+      return;
+    }
+    if (k === 2) {
+      change(a, p & (DORMANT | 511));
+      return;
+    }
+    change(a, L(p) === l ? 0 : (p & (DORMANT | 511)) - (l << 4));
+    let u = (p & (DORMANT | 15)) + (l << 4);
+    if (k === 3) {
+      let d = b > a ? (b - a >= 16 ? 16 : 1) : a - b >= 16 ? -16 : -1,
+        v = bd[b],
+        c = chargeEnd(b, d);
+      change(b, v & 512 ? (v & (DORMANT | 15)) + 16 : 0);
+      change(b - d, u);
+      land(c, v & 512 ? (v & (DORMANT | 15)) + 16 : v);
+      return;
+    }
+    let tar = bd[b];
+    land(b, u);
+    if (!(p & DORMANT) && (t === A || t === B) && (!tar || ((tar ^ p) & 8 && L(tar) <= l))) {
+      let arr = waves[(t << 12) + (l << 8) + b];
+      for (let i = 0; i < arr.length; i++) {
+        let s = arr[i],
+          v = bd[s];
+        if (!v || !((v ^ p) & 8)) continue;
+        if (L(v) > l) change(s, (v & (DORMANT | 511)) - (l << 4));
+        else change(s, 0);
+      }
+    }
+  }
+
+  // Reverse lookup of legal landing sites for both wave skills.
+  // Layer checks include the landing combat and the king itself.
+  const reverseWave = [];
+  for (const k of squares) {
+    const table = (reverseWave[k] = []);
+    for (const t of [A, B])
+      for (let l = 1; l <= 2; l++) {
+        const sites = waves[(t << 12) + (l << 8) + k];
+        for (const dst of sites) {
+          if (l === 2 && waves[(t << 12) + (1 << 8) + k].includes(dst)) continue;
+          for (const src of step[(t << 8) + dst]) if (src !== k) table.push(src, dst, t, l);
+        }
+      }
+  }
+  // In mixed games the quickest test starts at the king. Check each ray once.
+  // Dormant and awakened pieces of the same kind can coexist after a handicap.
+  function mixedDirect(s, atk, need) {
+    const palace = 1 + (atk >> 3);
+    for (let i = 0; i < 4; i++) {
+      const d = ort[i];
+      let a = s + d;
+      while (!bd[a]) a += d;
+      let p = bd[a];
+      if (p === W) continue;
+      if ((p & 8) === atk && top(p) >= need) {
+        const t = p & 7;
+        if (t === R) return true;
+        if (t === K && Math.abs(d) === 16 && bd[s] & DORMANT) return true;
+        if (a === s + d) {
+          if (t === K && (p & DORMANT ? pal[s] === palace : pal[a] !== palace || pal[s] === palace))
+            return true;
+          if (t === P && (!(p & DORMANT) || stepsTraditional[((p & 15) << 8) + a].includes(s))) return true;
+        }
+      }
+      // A traditional cannon requires exactly one screen. An awakened cannon
+      // can also clear a contiguous run of screens adjacent to the victim.
+      a += d;
+      let count = 1;
+      while (bd[a] && bd[a] !== W) {
+        p = bd[a];
+        if ((p & 15) === atk + C && top(p) >= need && (count === 1 || !(p & DORMANT))) return true;
+        a += d;
+        count++;
+      }
+      while (!bd[a]) a += d;
+      p = bd[a];
+      if ((p & 15) === atk + C && top(p) >= need && (count === 1 || !(p & DORMANT))) return true;
+    }
+    if (need > 2) return false;
+    for (let i = 0; i < 4; i++) {
+      const d = diag[i],
+        p = bd[s + d],
+        q = bd[s + 2 * d];
+      if ((p & 15) === atk + A && top(p) >= need && (!(p & DORMANT) || pal[s] === palace)) return true;
+      if ((p & (DORMANT | 15)) === atk + K && pal[s] === palace && pal[s + d] === palace && top(p) >= need)
+        return true;
+      if (
+        (q & 15) === atk + B &&
+        top(q) >= need &&
+        (!(q & DORMANT) || (!p && (atk ? row(s) < 5 : row(s) >= 5)))
+      )
+        return true;
+    }
+    if (!nh[atk]) return false;
+    // Only a horse at the origin can be blocked by its leg. A relay can
+    // use any friendly piece, independent of its own awakening status.
+    stamp++;
+    fifo[0] = s;
+    let n = 1;
+    for (let i = 0; i < n; i++) {
+      const js = jumps[fifo[i]];
+      for (let j = 0; j < js.length; j++) {
+        const a = js[j],
+          p = bd[a];
+        if (!p || (p & 8) !== atk || seen[a] === stamp) continue;
+        if ((p & 7) === H && top(p) >= need) {
+          if (!(p & DORMANT)) return true;
+          if (i === 0) {
+            const dx = col(s) - col(a),
+              dy = row(s) - row(a);
+            if (dx && dy && !bd[a + (Math.abs(dx) === 2 ? Math.sign(dx) : 16 * Math.sign(dy))]) return true;
+          }
+        }
+        seen[a] = stamp;
+        fifo[n++] = a;
+      }
+    }
+    return false;
+  }
+
+  function check(side) {
+    const k = king[side],
+      atk = side ^ 8;
+    if (!k) return true;
+    if (engine._CLASSIC) return classicDanger(k, atk);
+    const need = L(bd[k]);
+    if (hybrid ? mixedDirect(k, atk, need) : directCheck(side)) return true;
+    if (need <= 2) {
+      const tab = reverseWave[k];
+      for (let i = 0; i < tab.length; i += 4) {
+        const p = bd[tab[i]];
+        if ((p & (DORMANT | 15)) !== atk + tab[i + 2]) continue;
+        const l = top(p),
+          v = bd[tab[i + 1]];
+        if (l >= need && l >= tab[i + 3] && (!v || ((v ^ p) & 8 && L(v) <= l))) return true;
+      }
+    }
+    // A valid charge has exactly one friendly non-rook between the rook
+    // and the king, with a gap between that piece and its rook.
+    for (let i = 0; i < 4; i++) {
+      const d = ort[i];
+      let b = k + d;
+      while (!bd[b]) b += d;
+      const v = bd[b];
+      if (v === W || (v & 8) !== atk || (v & 7) === R || top(v) < need || bd[b + d]) continue;
+      b += d;
+      while (!bd[b]) b += d;
+      if ((bd[b] & (DORMANT | 15)) === atk + R) return true;
+    }
+    // Even defending pawns can relay a blast. If no combination can hit the
+    // last layer there is no reason to simulate all enemy sources.
+    if (blastCover[k] >= need) {
+      for (let i = 0; i < squares.length; i++) {
+        const a = squares[i];
+        if ((bd[a] & (DORMANT | 15)) !== atk + P) continue;
+        const back = sp,
+          dead = explode(a);
+        undo(back);
+        if (dead === 1 << (side >> 3)) return true;
+      }
+    }
+    return false;
+  }
+  const seen = new Int32Array(256),
+    fifo = new Int32Array(128);
+  let stamp = 0;
+  function directCheck(side) {
+    let s = king[side],
+      need = L(bd[s]),
+      atk = side ^ 8;
+    for (let i = 0; i < 4; i++) {
+      let d = ort[i],
+        b = s + d;
+      while (!bd[b]) b += d;
+      let v = bd[b];
+      if (v === W) continue;
+      if ((v & 8) === atk && top(v) >= need) {
+        if (
+          (v & 7) === R ||
+          (b === s + d &&
+            ((v & 7) === P || ((v & 7) === K && (pal[b] !== 1 + (atk >> 3) || pal[s] === pal[b]))))
+        )
+          return true;
+      }
+      b += d;
+      while (bd[b] && bd[b] !== W) {
+        v = bd[b];
+        if ((v & 15) === atk + C && top(v) >= need) return true;
+        b += d;
+      }
+      while (!bd[b]) b += d;
+      v = bd[b];
+      if ((v & 15) === atk + C && top(v) >= need) return true;
+    }
+    for (let i = 0; i < 4; i++) {
+      let d = diag[i],
+        v = bd[s + d];
+      if (
+        ((v & 15) === atk + A ||
+          ((v & 15) === atk + K && pal[s] === 1 + (atk >> 3) && pal[s + d] === pal[s])) &&
+        top(v) >= need
+      )
+        return true;
+      v = bd[s + 2 * d];
+      if ((v & 15) === atk + B && top(v) >= need) return true;
+    }
+    if (!nh[atk] || need > 2) return false;
+    let n = 1;
+    fifo[0] = s;
+    stamp++;
+    for (let i = 0; i < n; i++) {
+      let js = jumps[fifo[i]];
+      for (let j = 0; j < js.length; j++) {
+        let b = js[j],
+          v = bd[b];
+        if (!v || (v & 8) !== atk || seen[b] === stamp) continue;
+        if ((v & 7) === H && top(v) >= need) return true;
+        seen[b] = stamp;
+        fifo[n++] = b;
+      }
+    }
+    return false;
+  }
+  const SZ = 640,
+    MAX = 90;
+  const moves = new Int32Array(SZ * MAX),
+    scores = new Int32Array(SZ * MAX),
+    gains = new Int32Array(SZ * MAX);
+  let cnt, qo;
+  function damage(v, l) {
+    if ((v & 7) === K) return l >= L(v) ? 50000 : mat[v] - mat[(v & 15) + ((L(v) - l) << 4)];
+    return mat[v] - (L(v) > l ? mat[(v & (DORMANT | 511)) - (l << 4)] : 0);
+  }
+  function add(a, b, p, k = 0, extra = 0) {
+    let v = bd[b],
+      t = p & 7,
+      hi = top(p),
+      lo = !(p & DORMANT) && t !== K ? 1 : hi;
+    for (let l = hi; l >= lo; l--) {
+      let g = extra;
+      if (!k) {
+        if (v && !((p ^ v) & 8)) {
+          if (qo) continue;
+        } else {
+          if (v) {
+            g = (v & 7) === K && l >= L(v) ? 50000 : damage(v, l);
+            if (t === K) g += L(v) > l ? -50000 : p & DORMANT ? 0 : mat[p + 16] - mat[p];
+          }
+          if (!(p & DORMANT) && (t === A || t === B) && (!v || l >= L(v))) {
+            let arr = waves[(t << 12) + (l << 8) + b];
+            for (let i = 0; i < arr.length; i++) {
+              let o = bd[arr[i]];
+              if (o && (p ^ o) & 8) g += damage(o, l);
+            }
+          }
+        }
+      }
+      if (qo && g <= 0) continue;
+      moves[cnt] = a + (b << 8) + (l << 16) + k;
+      gains[cnt++] = g;
+      if (k === X) break;
+    }
+  }
+  // Cache the fixed geometry once. Each leaper entry has a destination and a possible blocker.
+  const legs = [],
+    eyes = [],
+    stepsTraditional = [];
+  for (const a of squares) {
+    const leapers = (legs[a] = []);
+    for (const b of jumps[a]) {
+      const dx = col(b) - col(a),
+        dy = row(b) - row(a);
+      if (!dx || !dy) continue;
+      leapers.push(b, a + (Math.abs(dx) === 2 ? Math.sign(dx) : 16 * Math.sign(dy)));
+    }
+    for (const side of [0, 8]) {
+      const ix = (side << 8) + a;
+      const own = (b) => pal[b] === 1 + (side >> 3);
+      const links = (eyes[ix] = []);
+      for (const d of diag) {
+        const b = a + 2 * d;
+        if (bd[b] === 0 && (side ? row(b) < 5 : row(b) >= 5)) links.push(b, a + d);
+      }
+      stepsTraditional[((side + A) << 8) + a] = diag.map((d) => a + d).filter(own);
+      stepsTraditional[((side + K) << 8) + a] = ort.map((d) => a + d).filter(own);
+      const crossed = side ? row(a) >= 5 : row(a) <= 4;
+      stepsTraditional[((side + P) << 8) + a] = [
+        a + (side ? 16 : -16),
+        ...(crossed ? [a - 1, a + 1] : []),
+      ].filter((b) => bd[b] === 0);
+    }
+  }
+  function flying(a, p, side) {
+    const b = king[side ^ 8];
+    if (!b || !(bd[b] & DORMANT) || col(a) !== col(b)) return;
+    if (
+      Math.abs(b - a) === 16 &&
+      (p & DORMANT ? pal[b] === 1 + (side >> 3) : pal[a] !== 1 + (side >> 3) || pal[b] === pal[a])
+    )
+      return;
+    const d = b > a ? 16 : -16;
+    for (let s = a + d; s !== b; s += d) if (bd[s]) return;
+    add(a, b, p);
+  }
+  function ordinary(a, p, t, side, only) {
+    if (t === R || t === C) {
+      for (const d of ort) {
+        let b = a + d;
+        while (!bd[b]) {
+          if (!only) add(a, b, p);
+          b += d;
+        }
+        if (bd[b] === W) continue;
+        if (t === C) {
+          b += d;
+          while (!bd[b]) b += d;
+        }
+        if (bd[b] !== W && (bd[b] ^ p) & 8) add(a, b, p);
+      }
+    } else if (t === H || t === B) {
+      const pairs = t === H ? legs[a] : eyes[(side << 8) + a];
+      for (let i = 0; i < pairs.length; i += 2) {
+        const b = pairs[i];
+        if (!bd[pairs[i + 1]] && (bd[b] ? (bd[b] ^ p) & 8 : !only)) add(a, b, p);
+      }
+    } else {
+      const targets = stepsTraditional[((p & 15) << 8) + a];
+      for (const b of targets) if (bd[b] ? (bd[b] ^ p) & 8 : !only) add(a, b, p);
+      if (t === K) flying(a, p, side);
+    }
+  }
+  function classicDanger(k, atk) {
+    for (const d of ort) {
+      let s = k + d;
+      while (!bd[s]) s += d;
+      if (bd[s] === W) continue;
+      const p = bd[s] & 15;
+      if (
+        p === atk + R ||
+        (p === atk + K && (Math.abs(d) === 16 || (s === k + d && pal[k] === 1 + (atk >> 3))))
+      )
+        return true;
+      if (p === atk + P && s === k + d && stepsTraditional[(p << 8) + s].includes(k)) return true;
+      s += d;
+      while (!bd[s]) s += d;
+      if ((bd[s] & 15) === atk + C) return true;
+    }
+    for (const a of jumps[k]) {
+      if ((bd[a] & 15) !== atk + H) continue;
+      const dx = col(k) - col(a),
+        dy = row(k) - row(a);
+      if (dx && dy && !bd[a + (Math.abs(dx) === 2 ? Math.sign(dx) : 16 * Math.sign(dy))]) return true;
+    }
+    for (const d of diag) {
+      if ((bd[k + d] & 15) === atk + A && pal[k] === 1 + (atk >> 3)) return true;
+      if ((bd[k + 2 * d] & 15) === atk + B && !bd[k + d] && (atk ? row(k) < 5 : row(k) >= 5)) return true;
+    }
+    return false;
+  }
+
+  function gen(side, ply, only) {
+    cnt = ply * SZ;
+    qo = only;
+    for (let word = 1; word <= 5; word++)
+      for (let group = occupancy[side + word]; group; group &= group - 1) {
+        let a = (word << 5) + 31 - Math.clz32(group & -group),
+          p = bd[a];
+        let t = p & 7;
+        if (p & DORMANT) {
+          ordinary(a, p, t, side, only);
+          continue;
+        }
+        if (t === R || t === C) {
+          for (let i = 0; i < 4; i++) {
+            let d = ort[i],
+              b = a + d;
+            while (!bd[b]) {
+              if (!only) add(a, b, p);
+              b += d;
+            }
+            let v = bd[b];
+            if (v === W) continue;
+            if (t === R) {
+              if ((v ^ p) & 8 || (v & 7) === R) add(a, b, p);
+              else if (b !== a + d) {
+                let c = chargeEnd(b, d),
+                  u = bd[c],
+                  g = 0;
+                if (u && (u ^ p) & 8) {
+                  g = damage(u, top(v));
+                  if ((v & 7) === K) g += L(u) > L(v) ? -50000 : v & DORMANT ? 0 : mat[v + 16] - mat[v];
+                }
+                if (!only || g > 0) add(a, b, p, Q, g);
+              }
+            } else {
+              if ((v & 15) === side + C && !only) add(a, b, p);
+              b += d;
+              while (bd[b] && bd[b] !== W) {
+                v = bd[b];
+                if ((p ^ v) & 8 || (v & 7) === C) add(a, b, p);
+                b += d;
+              }
+              while (!bd[b]) {
+                if (!only) add(a, b, p);
+                b += d;
+              }
+              v = bd[b];
+              if (v !== W && ((p ^ v) & 8 || (v & 7) === C)) add(a, b, p);
+            }
+          }
+        } else if (t === H) {
+          stamp++;
+          let n = 1;
+          fifo[0] = a;
+          seen[a] = stamp;
+          for (let i = 0; i < n; i++) {
+            let js = jumps[fifo[i]];
+            for (let j = 0; j < js.length; j++) {
+              let b = js[j],
+                v = bd[b];
+              if ((only && !v) || seen[b] === stamp) continue;
+              seen[b] = stamp;
+              if (v && !((p ^ v) & 8)) {
+                fifo[n++] = b;
+                if ((v & 7) !== H) continue;
+              }
+              add(a, b, p);
+            }
+          }
+        } else {
+          let js = step[((p & 15) << 8) + a];
+          for (let i = 0; i < js.length; i++) {
+            let b = js[i],
+              v = bd[b];
+            if (!v ? !only || t === A || t === B : (v ^ p) & 8 || (v & 7) === t) add(a, b, p);
+          }
+          if (t === K) flying(a, p, side);
+          if (t === P) {
+            let cells = blast[(L(p) << 8) + a],
+              potential = false;
+            for (let j = 0; j < cells.length; j++) {
+              let v = bd[cells[j]];
+              if (v && ((v ^ p) & 8 || (v & 7) === P || (v & 7) === K)) {
+                potential = true;
+                break;
+              }
+            }
+            if (potential) {
+              const n = sp,
+                dead = explode(a);
+              let g = 0;
+              if (dead) g = dead === 3 ? DRAW_GAIN : dead === 1 << (side >> 3) ? -50000 : 50000;
+              else {
+                // Account for each damage delta once, even across multiple waves.
+                for (let j = sp - 1; j >= n; j--) {
+                  const v = upc[j];
+                  g += ((p ^ v) & 8 ? 1 : -1) * (mat[v] - mat[bd[usq[j]]]);
+                  undo(j);
+                }
+              }
+              undo(n);
+              if (!only || g >= -80) add(a, a, p, X, dead ? g : Math.max(g, 1));
+            } else if (!only) add(a, a, p, X, 0);
+          }
+        }
+        if (!only && p & 512 && !(p & DORMANT)) {
+          moves[cnt] = a + (a << 8) + (2 << 16) + M;
+          gains[cnt++] = 0;
+        }
+      }
+    return cnt;
+  }
+  function decode(s) {
+    let p = bd[s];
+    return !p ? null : [types[p & 7], p & 8 ? 'black' : 'red', L(p), p & 512 ? [1, 1] : [L(p)]];
+  }
+  const MATE = 30000,
+    INF = 32000,
+    TB = 29000;
+  const previous = new Uint16Array(MAX),
+    reply = new Int32Array(4096),
+    toHist = new Int32Array(4096),
+    chist = new Int32Array(65536);
+  const hist = new Int32Array(131072),
+    killers = new Int32Array(MAX * 2),
+    path1 = new Int32Array(2048),
+    path2 = new Int32Array(2048);
+  const TTsize = 1 << 18,
+    mask = TTsize - 1;
+  const lock = new Int32Array(TTsize),
+    ttm = new Int32Array(TTsize),
+    ttv = new Int16Array(TTsize),
+    ttd = new Int8Array(TTsize),
+    ttf = new Int8Array(TTsize);
+  let nodes = 0,
+    qnodes = 0,
+    stopTime = 0,
+    halt = false,
+    limit = 0,
+    gamePly = 0,
+    rootBest = 0,
+    rootScore = 0,
+    done = 0;
+  const sign = (s) => (s ? -1 : 1);
+  function evaluate(side) {
+    if (engine._CLASSIC) return sign(side) * base + (options.tempo ?? 24);
+    const mix = useNet ? (options.mix ?? (mixedModel ? 0.35 : 0.55)) : 0;
+    let sum = base;
+    if (mix) sum += Math.round(mix * residual() * Math.min(1, (strength[0] + strength[8] + 12) / 50));
+    let r = strength[0],
+      b = strength[8];
+    let phase = Math.max(0, 65 - r - b);
+    let diff = major[0] - major[8];
+    sum +=
+      (((diff * (options.major ?? 9) - (r - b) * 2) * phase) >> 2) +
+      ((cage * (phase + (options.pressure ?? 13))) >> 5);
+    if (r + b <= 31) {
+      let strong = sum > 0 ? 0 : 8,
+        adv = Math.abs(sum),
+        m = major[strong],
+        k = king[strong ^ 8];
+      if (m < 6) {
+        let slack =
+          m === 0 ? Math.max(0, 1950 - strength[strong] * 90) : Math.max(0, 820 - strength[strong] * 45);
+        adv -= Math.min((adv * 3) >> 2, slack);
+      }
+      if (L(bd[k]) >= 2 && m < 10) adv -= Math.min(adv >> 1, 260);
+      sum = strong ? -adv : adv;
+    }
+    return sign(side) * sum + (options.tempo ?? (hybrid ? 39 : 56));
+  }
+  function storett(i, d, v, flag, m, ply) {
+    if (!ttf[i] || lock[i] !== h2 || d >= ttd[i] - 2 || flag === 3) {
+      lock[i] = h2;
+      ttm[i] = m;
+      ttd[i] = d;
+      ttf[i] = flag;
+      ttv[i] = v > TB ? v + ply : v < -TB ? v - ply : v;
+    }
+  }
+  function order(start, end, side, ply, hash) {
+    const kk = ply << 1,
+      offset = side << 13;
+    for (let i = start; i < end; i++) {
+      let m = moves[i],
+        p = bd[m & 255],
+        v = bd[(m >> 8) & 255],
+        g = gains[i];
+      let b = (m >> 8) & 255,
+        key = ((p & 15) << 8) + b;
+      let sc = hist[offset + (m & 65535)] + (toHist[key] >> 1);
+      if (m === hash) sc = 2000000;
+      else if (g > 0)
+        sc = 200000 + g * 18 - (L(p) === 1 ? mat[p] * 2 : mat[p] >> 1) + chist[(key << 4) + (v & 15)];
+      else if (g < 0) sc = -1000000;
+      else if (m === killers[kk]) sc = 100000;
+      else if (m === killers[kk + 1]) sc = 90000;
+      else if (m === reply[previous[ply]]) sc = 80000;
+      else {
+        sc += sign(side) * (pst[(p << 8) + ((m >> 8) & 255)] - pst[(p << 8) + (m & 255)]) * 5;
+        let dx = Math.abs((b & 15) - (king[side ^ 8] & 15)),
+          dy = Math.abs((b >> 4) - (king[side ^ 8] >> 4));
+        if (
+          ((p & 7) === R && (!dx || !dy)) ||
+          ((p & 7) === H && Math.max(dx, dy) === 2 && Math.min(dx, dy) < 2)
+        )
+          sc += 480;
+        if (m >> 21 === 2) sc += 5000;
+        else if (m >> 21 === 1) sc -= 4000;
+        else if (v && (p & 7) === B) sc += 1300;
+        else if (v && (p & 7) === A) sc += 600;
+      }
+      scores[i] = sc;
+    }
+  }
+  function pick(i, end) {
+    let best = i;
+    for (let j = i + 1; j < end; j++) if (scores[j] > scores[best]) best = j;
+    if (best !== i) {
+      let m = moves[best],
+        g = gains[best];
+      moves[best] = moves[i];
+      gains[best] = gains[i];
+      scores[best] = scores[i];
+      moves[i] = m;
+      gains[i] = g;
+    }
+    return moves[i];
+  }
+  function updateHistory(i, bonus) {
+    hist[i] += bonus - ((hist[i] * Math.abs(bonus)) >> 14);
+  }
+  function reward(arr, i, b) {
+    arr[i] += b - ((arr[i] * Math.abs(b)) >> 13);
+  }
+  function thirdOccurrence(side, ply) {
+    let hits = 0,
+      key = h1 ^ (side ? 0x35bc87df : 0);
+    for (let j = gamePly + ply - 2; j >= 0; j -= 2)
+      if (path1[j] === key && path2[j] === h2 && ++hits === 2) return true;
+    return false;
+  }
+  function repeat(key, ply) {
+    let n = 0;
+    for (let i = gamePly + ply - 2; i >= 0; i -= 2) {
+      if (path1[i] === key && path2[i] === h2 && ++n >= 2) return true;
+    }
+    return false;
+  }
+  const rd = new Int8Array(32 * SZ);
+  for (let i = 1; i < 32; i++)
+    for (let j = 1; j < SZ; j++) rd[i * SZ + j] = Math.max(0, (Math.log(i) * Math.log(j) * 0.58 + 0.43) | 0);
+  function search(side, d, alpha, beta, ply, checked, canNull) {
+    if (++nodes >= limit || ((nodes & 127) === 0 && Date.now() >= stopTime)) {
+      halt = true;
+      return 0;
+    }
+    let key = h1 ^ (side ? 0x35bc87df : 0),
+      index = key & mask,
+      at = ply + gamePly;
+    if (ply) {
+      if (at >= cap || repeat(key, ply)) return 0;
+      alpha = Math.max(alpha, ply - MATE);
+      beta = Math.min(beta, MATE - 1 - ply);
+      if (alpha >= beta) return alpha;
+    }
+    path1[at] = key;
+    path2[at] = h2;
+    let pv = alpha + 1 < beta,
+      orig = alpha,
+      hash = 0,
+      hit = lock[index] === h2 && ttf[index] !== 0;
+    if (hit) {
+      hash = ttm[index];
+      if (!pv && ttd[index] >= Math.max(0, d)) {
+        let v = ttv[index];
+        if (v > TB) v -= ply;
+        else if (v < -TB) v += ply;
+        if (ttf[index] & (v >= beta ? 1 : 2)) return v;
+      }
+    }
+    let ev = evaluate(side),
+      best = -INF,
+      bm = 0,
+      q = d <= 0;
+    if (ply >= MAX - 2 || d <= -16) return ev;
+    if (q) {
+      qnodes++;
+      if (!checked) {
+        best = ev;
+        if (best >= beta) return best;
+        if (best > alpha) alpha = best;
+      }
+    } else if (!pv && !checked && Math.abs(beta) < TB) {
+      if (d <= 4 && ev - 183 * d >= beta) return Math.round((ev + beta) / 2);
+      if (canNull && d >= 3 && ev >= beta && strength[side] > 6) {
+        let r = 3 + ((d / 4) | 0) + Math.min(2, ((ev - beta) / 440) | 0);
+        let v = -search(side ^ 8, d - r, -beta, -beta + 1, ply + 1, false, false);
+        if (halt) return 0;
+        if (v >= beta) return v > TB ? beta : v;
+      }
+    }
+    if (!q && d >= 5 && !hash && ply) d--;
+    let start = ply * SZ,
+      end = gen(side, ply, q && !checked);
+    if (start === end) return best === -INF ? 0 : best;
+    order(start, end, side, ply, hash);
+    let tried = 0,
+      quiets = 0;
+    for (let i = start; i < end; i++) {
+      let m = pick(i, end),
+        g = gains[i];
+      if (g < 0) continue;
+      if (g === DRAW_GAIN) {
+        tried++;
+        if (best < 0) {
+          best = 0;
+          bm = m;
+          if (!ply) {
+            rootBest = m;
+            rootScore = 0;
+          }
+        }
+        if (alpha < 0) alpha = 0;
+        if (alpha >= beta) break;
+        continue;
+      }
+      if (g > 30000) {
+        if (!ply) {
+          rootBest = m;
+          rootScore = MATE - 1;
+        }
+        return MATE - ply - 1;
+      }
+      if (q && !checked && ev + g + 180 < alpha && g < 1200) continue;
+      let a = m & 255,
+        b = (m >> 8) & 255,
+        p = bd[a],
+        t = p & 7,
+        k = king[side],
+        n = sp;
+      let dest = ((p & 15) << 8) + b,
+        captureKey = (dest << 4) + (bd[b] & 15);
+      let quiet = !g,
+        hi = (side << 13) + (m & 65535);
+      if (quiet && !pv && !checked && best > -TB && d > 0 && d <= 3 && quiets > 5 + d * d * 2) break;
+      make(m);
+      if (at + 1 < cap && check(side) && !thirdOccurrence(side ^ 8, ply + 1)) {
+        undo(n);
+        continue;
+      }
+      let gives = check(side ^ 8);
+      if (
+        quiet &&
+        !gives &&
+        !checked &&
+        !pv &&
+        tried &&
+        d === 1 &&
+        best > -TB &&
+        ev + 230 <= alpha &&
+        m >> 21 !== 2
+      ) {
+        undo(n);
+        continue;
+      }
+      previous[ply + 1] = dest;
+      let nd = d - 1;
+      if (gives && d > 0 && ply < done * 2 + 4 && d < 6) nd++;
+      let val;
+      if (!tried) val = -search(side ^ 8, nd, -beta, -alpha, ply + 1, gives, true);
+      else {
+        let r = 0;
+        if (quiet && !gives && !checked && d >= 3 && tried >= 3) {
+          r = rd[Math.min(31, d) * SZ + tried] - (pv ? 1 : 0);
+          if (
+            hist[hi] + (toHist[dest] >> 1) > 2400 ||
+            m >> 21 === 2 ||
+            m === killers[ply << 1] ||
+            m === reply[previous[ply]]
+          )
+            r--;
+          if (hist[hi] < -3000) r++;
+          r = Math.max(0, Math.min(d - 2, r));
+        }
+        val = -search(side ^ 8, nd - r, -alpha - 1, -alpha, ply + 1, gives, true);
+        if (!halt && r && val > alpha) val = -search(side ^ 8, nd, -alpha - 1, -alpha, ply + 1, gives, true);
+        if (!halt && pv && val > alpha && val < beta)
+          val = -search(side ^ 8, nd, -beta, -alpha, ply + 1, gives, true);
+      }
+      undo(n);
+      if (halt) return 0;
+      tried++;
+      if (quiet) quiets++;
+      if (val > best) {
+        best = val;
+        bm = m;
+        if (val > alpha) {
+          alpha = val;
+          if (!ply) {
+            rootBest = m;
+            rootScore = val;
+          }
+          if (alpha >= beta) {
+            if (quiet && !q) {
+              let z = ply << 1;
+              if (killers[z] !== m) {
+                killers[z + 1] = killers[z];
+                killers[z] = m;
+              }
+              reply[previous[ply]] = m;
+              let bonus = Math.min(1700, d * d * 32);
+              reward(toHist, dest, bonus);
+              updateHistory(hi, bonus);
+              for (let j = start; j < i; j++)
+                if (!gains[j]) {
+                  let z = moves[j];
+                  updateHistory((side << 13) + (z & 65535), -bonus);
+                  reward(toHist, ((bd[z & 255] & 15) << 8) + ((z >> 8) & 255), -bonus >> 1);
+                }
+            } else if (!quiet && !q) reward(chist, captureKey, Math.min(1200, d * d * 30));
+            break;
+          }
+        }
+      }
+    }
+    if (best === -INF) best = at === cap - 1 ? 0 : ply + 2 - MATE;
+    storett(index, Math.max(d, 0), best, best >= beta ? 1 : best > orig ? 3 : 2, bm, ply);
+    return best;
+  }
+  // Bounded AND/OR search for a checking sequence. The attacker may only
+  // check; the defender can play every move, including growth, pushes and blasts.
+  // A cutoff is never evidence of a forced win.
+  let probeEnd = 0,
+    probeLimit = 0,
+    probeCount = 0,
+    probeAborted = false;
+  function stepProbe() {
+    ++probeCount;
+    if (probeCount > probeLimit || ((probeCount & 63) === 0 && Date.now() >= probeEnd)) {
+      probeAborted = true;
+      return false;
+    }
+    return true;
+  }
+  function drawnAfter(s, ply) {
+    const at = gamePly + ply;
+    if (at >= cap) return true;
+    const key = h1 ^ (s ? 0x35bc87df : 0);
+    path1[at] = key;
+    path2[at] = h2;
+    let hits = 0;
+    for (let j = at - 2; j >= 0; j -= 2) if (path1[j] === key && path2[j] === h2 && ++hits === 2) return true;
+    return false;
+  }
+  function forced(s, ply, left) {
+    const begin = ply * SZ,
+      end = gen(s, ply, false);
+    for (let i = begin; i < end; i++) if (gains[i] > 30000) return moves[i];
+    if (left <= 1 || gamePly + ply + 3 > cap) return 0;
+    const other = s ^ 8;
+    for (let i = begin; i < end; i++) {
+      if (gains[i] < 0 || gains[i] === DRAW_GAIN) continue;
+      if (!stepProbe()) return 0;
+      const m = moves[i],
+        n = sp;
+      make(m);
+      if (check(s) || drawnAfter(other, ply + 1)) {
+        undo(n);
+        continue;
+      }
+      const first = (ply + 1) * SZ,
+        last = gen(other, ply + 1, false);
+      let won = last > first;
+      for (let j = first; j < last; j++) {
+        if (!stepProbe()) {
+          won = false;
+          break;
+        }
+        if (gains[j] > 30000 || gains[j] === DRAW_GAIN) {
+          won = false;
+          break;
+        }
+        if (gains[j] < 0) continue;
+        const back = sp;
+        make(moves[j]);
+        if (drawnAfter(s, ply + 2) || (!check(other) && (left === 3 || !forced(s, ply + 2, left - 2, true))))
+          won = false;
+        undo(back);
+        if (!won || probeAborted) break;
+      }
+      undo(n);
+      if (probeAborted) return 0;
+      if (won) return m;
+    }
+    return 0;
+  }
+  let proofLength = 0,
+    cap = Infinity;
+  function forcingLine(s, start) {
+    probeCount = proofLength = 0;
+    probeAborted = false;
+    if (strength[0] + strength[8] > 34 || !strength[s]) return 0;
+    probeEnd = start + Math.min(45, Math.max(1, Math.trunc((stopTime - start) * 0.035)));
+    probeLimit = Math.max(20, Math.min(160000, Math.floor(limit * 0.075)));
+    path1[gamePly] = h1 ^ (s ? 0x35bc87df : 0);
+    path2[gamePly] = h2;
+    // Prefer mate in three to any five-ply sequence. Allow a quiet setup at
+    // either attacking turn. A longer forced line is left to the regular search.
+    for (let d = 1; d <= Math.min(5, cap - gamePly); d += 2) {
+      const m = forced(s, 0, d, true);
+      if (m && !probeAborted) {
+        proofLength = d;
+        return m;
+      }
+      if (probeAborted || Date.now() >= probeEnd) break;
+    }
+    return 0;
+  }
+
+  // A file-local policy for a lone defending king. Each entry contains a
+  // distance and a proposed action. It is NEVER accepted by value alone:
+  // replay the policy against every defense using the public rules, accounting
+  // for the actual side, extra pieces, previous positions and remaining clock.
+  const libraryKeys = 'RHCBAP',
+    NT = 63 * 63 * 9;
+  const loadedTables = new Map();
+  // A table lookup is a candidate, never a ruling. Verify it against actual pieces and legal replies.
+  async function preparePalace(board, turn, deadline) {
+    if (engine._CLASSIC || !training.tables || typeof DecompressionStream === 'undefined') return;
+    const active = [],
+      def = [];
+    for (const row of board)
+      for (const p of row)
+        if (p) {
+          if (p.upgraded === false) return;
+          if (p.owner !== turn) def.push(p);
+          else if (p.type !== 'K' && p.groups.length === 1) active.push(p);
+        }
+    if (def.length !== 1 || def[0].type !== 'K' || def[0].layer !== 1) return;
+    active.sort((a, b) => libraryKeys.indexOf(a.type) - libraryKeys.indexOf(b.type));
+    for (let i = 0; i < active.length; i++)
+      for (let j = i + 1; j < active.length; j++) {
+        const a = active[i],
+          b = active[j],
+          id = a.type + b.type + ((a.layer > 1 ? 1 : 0) + (b.layer > 1 ? 2 : 0));
+        if (Date.now() >= deadline) return;
+        if (loadedTables.has(id) || !training.tables[id]) continue;
+        try {
+          const bytes = Uint8Array.from(atob(training.tables[id]), (s) => s.charCodeAt(0));
+          const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+          const data = new Uint8Array(await new Response(stream).arrayBuffer());
+          if (data.length === 2 * NT) loadedTables.set(id, data);
+        } catch {
+          /* Older browsers can fall back to the bounded proof search. */
+        }
+      }
+  }
+  function storedTable(key) {
+    return loadedTables.get(key);
+  }
+
+  function palacePlan(input, cap, deadline) {
+    const us = input.turn,
+      flip = us === 'black',
+      them = flip ? 'red' : 'black';
+    const code = (r, c) => (flip ? 9 - r : r) * 9 + c,
+      rowFor = (n) => (flip ? 9 - Math.floor(n / 9) : Math.floor(n / 9));
+    const attackers = [];
+    let kingIndex = -1;
+    for (let r = 0; r < 10; r++)
+      for (let c = 0; c < 9; c++) {
+        const p = input.board[r][c];
+        if (!p) continue;
+        if (p.upgraded !== true) return;
+        if (p.owner === them) {
+          if (p.type !== 'K' || p.layer !== 1 || c < 3 || c > 5 || code(r, c) >= 27) return;
+          kingIndex = Math.floor(code(r, c) / 9) * 3 + c - 3;
+        } else if (p.type !== 'K' && code(r, c) < 63 && p.groups?.length === 1) {
+          attackers.push({ z: code(r, c), piece: p });
+        }
+      }
+    if (kingIndex < 0 || attackers.length < 2) return;
+    attackers.sort((a, b) => libraryKeys.indexOf(a.piece.type) - libraryKeys.indexOf(b.piece.type));
+    const pairs = [];
+    for (let i = 0; i < attackers.length; i++)
+      for (let j = i + 1; j < attackers.length; j++) {
+        const a = attackers[i],
+          b = attackers[j];
+        const id = a.piece.type + b.piece.type + ((a.piece.layer > 1 ? 1 : 0) + (b.piece.layer > 1 ? 2 : 0));
+        const table = storedTable(id);
+        if (!table) continue;
+        const d = table[(a.z * 63 + b.z) * 9 + kingIndex];
+        if (d && d + input.history.length <= cap) pairs.push({ a, b, table, d });
+      }
+    if (!pairs.length) return;
+    const e = engine;
+    const key = (b, s) =>
+      s +
+      JSON.stringify(b.map((row) => row.map((p) => p && [p.owner, p.type, p.upgraded, p.layer, p.groups])));
+    const counts = new Map();
+    const add = (b, s) => {
+      const k = key(b, s);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    };
+    for (const { board, turn } of input.history) {
+      if (Date.now() >= deadline) return;
+      add(board, turn);
+    }
+    add(input.board, us);
+    let visits = 0;
+    for (const { a, b, table, d } of pairs.sort((a, b) => a.d - b.d)) {
+      // For a fixed pair all extra pieces are stationary. A successful branch
+      // strictly decreases distance, so no new position repeats on that path.
+      const seen = new Map();
+      function certify(board, i, j, k, remaining, at, root) {
+        if (++visits > 24000 || Date.now() >= deadline) return null;
+        const state = (i * 63 + j) * 9 + k,
+          n = table[state],
+          mv = table[NT + state] - 1;
+        if (!n || n > remaining || mv < 0 || at + n > cap) return null;
+        if (seen.has(state)) return seen.get(state);
+        const start = mv < 63 ? i : j,
+          to = mv % 63;
+        const candidates = root ? input.choices : e.genAll(board, us);
+        const index = candidates.findIndex(
+          (v) =>
+            code(v.srcRow, v.srcCol) === start &&
+            code(v.row, v.col) === to &&
+            (v.kind === 'move' || v.kind === 'eat') &&
+            v.layers === board[v.srcRow][v.srcCol].layer,
+        );
+        if (index < 0) return null;
+        const move = candidates[index];
+        const sim = e.applyMove(board, move.srcCol, move.srcRow, move);
+        const valid = () => {
+          seen.set(state, index);
+          return index;
+        };
+        if (sim.kingCaptured === them) return valid();
+        if (sim.kingCaptured || at + 1 >= cap || n < 3 || counts.get(key(sim.board, them)) >= 2) return null;
+        const nextI = mv < 63 ? to : i,
+          nextJ = mv < 63 ? j : to;
+        const replies = e.genAll(sim.board, them);
+        if (!replies.length) return null;
+        for (const v of replies) {
+          const r = e.applyMove(sim.board, v.srcCol, v.srcRow, v);
+          if (r.kingCaptured === them) continue;
+          if (r.kingCaptured || v.kind !== 'move' || at + 2 >= cap || counts.get(key(r.board, us)) >= 2)
+            return null;
+          const nextK = Math.floor(code(v.row, v.col) / 9) * 3 + v.col - 3;
+          if (certify(r.board, nextI, nextJ, nextK, n - 2, at + 2, false) === null) return null;
+        }
+        return valid();
+      }
+      const index = certify(input.board, a.z, b.z, kingIndex, d, input.history.length, true);
+      if (index !== null) return { index, distance: d, visits };
+      if (Date.now() >= deadline) return;
+    }
+  }
+
+  let lastStats = {},
+    cancelled = false;
+  const idx = (owner) => (owner === 'red' ? 0 : 8);
+  const ownerFor = (i) => (i === 0 ? 'red' : 'black');
+  function setPosition(board) {
+    hybrid = !engine._CLASSIC && board.some((row) => row.some((p) => p?.upgraded === false));
+    setup(board);
+  }
+  function hashBoard(board, turn) {
+    setPosition(board);
+    return (h1 ^ (turn === 'red' ? 0 : 0x35bc87df)) + ':' + h2;
+  }
+  function valueFor(board, owner) {
+    setPosition(board);
+    const side = idx(owner);
+    if (!king[side] || !king[side ^ 8]) return king[side] ? 100000 : king[side ^ 8] ? -100000 : 0;
+    return Math.trunc((evaluate(side) - evaluate(side ^ 8)) / 2);
+  }
+  function display(board, next = 'red') {
+    const baseScore = valueFor(board, 'red');
+    if (Math.abs(baseScore) >= 90000 || !king[0] || !king[8]) return baseScore;
+    const side = idx(next);
+    if (check(side ^ 8)) return sign(side) * 95000;
+    const end = gen(side, 0, false);
+    let best = -Infinity;
+    // Stabilize the gauge with one actual reply, including waves and friendly blast casualties.
+    for (let i = 0; i < end; i++) {
+      const m = moves[i],
+        g = gains[i];
+      if (g < 0) continue;
+      if (g === DRAW_GAIN) {
+        best = Math.max(best, 0);
+        continue;
+      }
+      const n = sp;
+      make(m);
+      if (!check(side)) {
+        const k = gen(side ^ 8, 1, true);
+        let loss = 0;
+        for (let j = SZ; j < k; j++) if (gains[j] !== DRAW_GAIN) loss = Math.max(loss, gains[j]);
+        best = Math.max(best, -evaluate(side ^ 8) - Math.min(2000, loss) * 0.56);
+      }
+      undo(n);
+    }
+    return Number.isFinite(best) ? Math.round(baseScore * 0.35 + sign(side) * best * 0.65) : baseScore;
+  }
+  function tactics(board, side) {
+    setPosition(board);
+    const end = gen(idx(side), 0, true),
+      keep = new Set();
+    for (let i = 0; i < end; i++) if (gains[i] > 0) keep.add(moves[i]);
+    return engine.genAll(board, side).filter((m) => {
+      if (!keep.has(pack(m))) return false;
+      if (m.kind !== 'charge' && m.kind !== 'explode') return true;
+      const result = engine.applyMove(board, m.srcCol, m.srcRow, m);
+      if (result.kingCaptured) return result.kingCaptured !== side;
+      const n = sp,
+        prev = base;
+      make(pack(m));
+      const delta = sign(idx(side)) * (base - prev);
+      undo(n);
+      return delta > 0;
+    });
+  }
+  function choose(board, turn, ms = 3000, history = [], opt = {}) {
+    const start = Date.now(),
+      budget = Math.max(1, Math.trunc(ms) || 1);
+    stopTime = start + budget;
+    limit = opt.nodes || Infinity;
+    cancelled = halt = false;
+    nodes = qnodes = done = 0;
+    rootBest = rootScore = 0;
+    previous.fill(0);
+    hist.fill(0);
+    toHist.fill(0);
+    chist.fill(0);
+    reply.fill(0);
+    killers.fill(0);
+    if (!opt.warm) ttf.fill(0);
+    const side = idx(turn),
+      choices = engine.genAll(board, turn);
+    history = history.slice(-360);
+    gamePly = history.length;
+    for (let i = 0; i < gamePly; i++) {
+      const entry = history[i];
+      setup(entry.board);
+      path1[i] = h1 ^ (idx(entry.turn) ? 0x35bc87df : 0);
+      path2[i] = h2;
+    }
+    setPosition(board);
+    cap = opt.matchLimit || Infinity;
+    const byCode = new Map(choices.map((m) => [pack(m), m]));
+    const finish = (code, score, reason) => {
+      lastStats = { depth: done, nodes, qnodes, elapsed: Date.now() - start, score, reason };
+      return byCode.get(code) || choices[0] || null;
+    };
+    if (!choices.length) return finish(0, 0, 'empty');
+    const checked = check(side),
+      end = gen(side, 0, false);
+    let safe = 0,
+      fallback = 0,
+      first = -Infinity;
+    for (let i = 0; i < end; i++) {
+      const code = moves[i],
+        gain = gains[i];
+      if (!byCode.has(code)) continue;
+      if (gain > 30000) return finish(code, MATE - 1, 'capture');
+      if (gain < 0) continue;
+      if (gain === DRAW_GAIN) {
+        safe++;
+        if (first < 0) {
+          fallback = code;
+          first = 0;
+        }
+        continue;
+      }
+      const n = sp;
+      make(code);
+      if (!check(side)) {
+        safe++;
+        const q = -evaluate(side ^ 8);
+        if (q > first) {
+          first = q;
+          fallback = code;
+        }
+      }
+      undo(n);
+    }
+    if (safe === 1 && gamePly + 1 < cap) return finish(fallback, first, 'only');
+    if (!safe) return finish(0, -MATE + 2, 'forced-loss');
+    // No opening shortcut for hybrid boards, repeated positions or deep analysis.
+    if (opt.book && !checked && history.length < 6 && !hybrid && training.book?.[engine._MODE]) {
+      const signature =
+        turn[0] +
+        board
+          .flat()
+          .map((p) =>
+            !p
+              ? '.'
+              : (p.owner === 'red' ? p.type : p.type.toLowerCase()) +
+                p.layer +
+                (p.groups.length > 1 ? 's' : ''),
+          )
+          .join('');
+      const entries = training.book[engine._MODE][signature];
+      const line = entries?.[Math.floor(Math.random() * entries.length)];
+      const choice =
+        line &&
+        choices.find(
+          (z) =>
+            z.srcCol === line[0] &&
+            z.srcRow === line[1] &&
+            z.col === line[2] &&
+            z.row === line[3] &&
+            z.kind === line[4] &&
+            z.layers === line[5],
+        );
+      if (choice && byCode.has(pack(choice))) {
+        const result = engine.applyMove(board, choice.srcCol, choice.srcRow, choice);
+        if (!engine.wouldLeaveOwnerUnsafe(result.board, turn, result.kingCaptured))
+          return finish(pack(choice), 0, 'book');
+      }
+    }
+    const force = limit >= 512 ? forcingLine(side, start) : 0;
+    if (limit >= 512) nodes += probeCount;
+    if (force && byCode.has(force)) return finish(force, MATE - proofLength, 'proof');
+    if (!hybrid && !engine._CLASSIC && loadedTables.size) {
+      const plan = palacePlan(
+        { board, turn, choices, history },
+        cap,
+        Math.min(stopTime, start + Math.min(310, Math.max(5, budget * 0.18))),
+      );
+      if (plan) return finish(pack(choices[plan.index]), MATE - plan.distance, 'palace');
+    }
+    let score = first,
+      best = fallback,
+      stable = 0;
+    for (let d = 1; d <= Math.min(MAX - 3, opt.depth || 64); d++) {
+      if (Date.now() >= stopTime || nodes >= limit) break;
+      const v = search(side, d, -INF, INF, 0, checked, true);
+      if (halt) break;
+      if (byCode.has(rootBest)) {
+        stable = best === rootBest && Math.abs(v - score) < 95 ? stable + 1 : 0;
+        best = rootBest;
+        score = v;
+        done = d;
+        opt.report?.(byCode.get(best), { depth: done, nodes, qnodes, elapsed: Date.now() - start, score });
+      }
+      if (Math.abs(v) > TB || gamePly + d >= cap) break;
+      if (
+        opt.adaptive &&
+        budget >= 450 &&
+        !checked &&
+        d >= 6 &&
+        stable >= 3 &&
+        Date.now() - start >= Math.max(320, budget * 0.19)
+      )
+        break;
+    }
+    if (halt && rootBest && byCode.has(rootBest) && rootScore > score + 160) best = rootBest;
+    return finish(best, score, 'search');
+  }
+  async function chooseAsync(board, turn, ms, history, active = () => true, options = {}) {
+    const startedAt = Date.now();
+    if (!active()) return null;
+    await preparePalace(board, turn, startedAt + Math.min(200, Math.max(1, ms * 0.18)));
+    if (!active()) return null;
+    const onPage = typeof document !== 'undefined';
+    const budget = Math.max(1, ms - (Date.now() - startedAt));
+    const move = choose(board, turn, onPage ? Math.min(220, budget) : budget, history, options);
+    return active() && !cancelled ? move : null;
+  }
+  function clearTT() {
+    ttf.fill(0);
+    hist.fill(0);
+    lastStats = {};
+  }
+  return {
+    bestMove: choose,
+    bestMoveAsync: chooseAsync,
+    clearTT,
+    abortPonder: () => {
+      cancelled = true;
+    },
+    evaluate: valueFor,
+    quickEval: display,
+    displayEval: display,
+    searchStats: () => ({ ...lastStats }),
+    _debugHashBoard: hashBoard,
+    _debugTacticalMoves: tactics,
+    _debugGenAll: engine.genAll,
+    _simulator: {
+      setup: setPosition,
+      pack,
+      bd,
+      L,
+      gen,
+      moves,
+      gains,
+      king,
+      squares,
+      make,
+      undo,
+      check,
+      format,
+      decode,
+      stat: () => [h1, h2, base, sp, king[0], king[8], nh[0], nh[8], cage, ...acc, ...strength, ...major],
+    },
+  };
+}
+if (typeof module !== 'undefined') module.exports = createBoardSearch;

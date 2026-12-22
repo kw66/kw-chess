@@ -1,3 +1,40 @@
+// Playback rate affects recorded moves only. Engine search time stays independent.
+function addReplayRate(container, before, onChange) {
+  const rates = [1, 1.5, 2, .5];
+  const button = document.createElement('button');
+  button.className = 'replay-rate';
+  button.type = 'button';
+  let index = 0;
+  function update() {
+    button.textContent=rates[index]+'×';
+    button.title = `回放速度 ${rates[index]} 倍，点击切换`;
+    button.setAttribute('aria-label',button.title);
+  }
+  button.onclick=()=>{
+    index=(index+1)%rates.length;
+    update();
+    onChange?.();
+  };
+  update();
+  container.insertBefore(button,before);
+  return ()=>rates[index];
+}
+
+document.addEventListener('keydown', event=>{
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.shiftKey || event.metaKey ||
+      event.target.matches('input, select, textarea, [contenteditable=true]')) return;
+  const modal = app.querySelector('dialog[open]');
+  const root = modal ? modal.querySelector('.replay') : app.querySelector('.arena');
+  if (!root) return;
+  const input = root.querySelector('input[type=range]');
+  const pos = Number(input.value), end=Number(input.max);
+  const target = {ArrowLeft:pos-1,ArrowRight:pos+1,Home:0,End:end}[event.key];
+  if (!Number.isFinite(target) || end===0) return;
+  event.preventDefault();
+  input.value=Math.min(end,Math.max(0,target));
+  input.dispatchEvent(new Event('input'));
+});
+
 // A read-only snapshot of one game. The live board stays mounted while reviewing.
 function showReview({frames,moves,side,classic,over}) {
   const end=moves.length;
@@ -11,29 +48,45 @@ function showReview({frames,moves,side,classic,over}) {
   const sheet=openSheet('本局复盘',`<div class="replay">
     <iframe title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}"></iframe>
     <div class="replay-tools">
-      <div class="replay-info"><span>${side==='red'?'我方执红':'我方执黑'}</span><span class="replay-index"></span></div>
-      <h3 aria-live="polite"></h3>
+      <div class="replay-turn">
+        <img src="./assets/story-art/q-champion.webp" alt="">
+        <div><div class="replay-info"><span>${side==='red'?'我方执红':'我方执黑'}</span><span class="replay-index"></span></div>
+          <h3 aria-live="polite"></h3></div>
+      </div>
       <div class="replay-loss"></div>
       <div class="replay-info"><span>我方局势估计</span><strong></strong></div>
       <svg viewBox="-5 0 310 108" preserveAspectRatio="none" aria-label="点击曲线跳到对应手数" class="replay-plot">
+        <defs><linearGradient id="plot-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop stop-color="#eab750" stop-opacity=".53"/><stop offset="1" stop-color="#eab750" stop-opacity=".06"/>
+        </linearGradient></defs>
+        <path d="M0 29H300M0 79H300M75 0V108M150 0V108M225 0V108" stroke="#ba9c6c" stroke-opacity=".28" stroke-width=".6"/>
         <path d="M0 54H300" stroke="#b09166" stroke-dasharray="4 4"/>
-        <polygon points="0,108 ${points} 300,108" fill="#a534171b"/>
+        <polygon points="0,108 ${points} 300,108" fill="url(#plot-fill)"/>
         <polyline points="${points}" fill="none" stroke="#9f301d" stroke-width="2.25" stroke-linejoin="round"/>
+        ${swing?`<path d="M${x(swing)} 4V104" stroke="#226a57" stroke-dasharray="3 2"/><path d="M${x(swing)} ${y(swing)-4}l4 4-4 4-4-4z" fill="#226a57"/>`:''}
         <line y1="4" y2="104" stroke="#802113"/>
         <circle r="4" stroke="white" fill="#9f301d"/>
       </svg>
       <input type="range" aria-label="复盘手数" min="0" max="${end}" value="${end}">
       <div class="replay-actions">
-        <button data-step="0">开局</button><button data-skip="-1">上手</button>
-        <button class="play">播放</button><button data-skip="1">下手</button><button data-step="${end}">最新</button>
+        <button data-step="0">开局</button><button data-skip="-1" aria-label="上一手">${icon('back')}上手</button>
+        <button class="play">播放</button><button data-skip="1" aria-label="下一手">下手${icon('next')}</button><button data-step="${end}">最新</button>
       </div>
-      ${swing?`<button class="swing" data-step="${swing}">跳到变化最大的一手 · 第 ${swing} 手</button>`:''}
+      ${swing?`<button class="swing" data-step="${swing}">${icon('stats')}最大变化 · 第 ${swing} 手　${delta(swing)>0?'+':''}${delta(swing)} 点</button>`:''}
       <small>${over?'本局结束。退出对局或重开后，复盘记录将清空。':'只显示打开时的局面，AI 会继续走棋。关闭复盘即可回到对局。'}</small>
     </div>
   </div>`);
   const get=q=>sheet.querySelector(q);
   const frame=get('iframe'), seek=get('input'), play=get('.play'), plot=get('svg.replay-plot');
   let cursor=end, timer=null;
+  const rate = addReplayRate(get('.sheet-head'),get('[data-action=close-sheet]'),()=>{
+    if (timer) start();
+  });
+  function start() {
+    clearInterval(timer);
+    buttonLabel(play,'pause','暂停');
+    timer=setInterval(()=>sheet.open?draw(cursor+1):stop(),1000/rate());
+  }
   function position(){
     const {board,lastMove}=frames[cursor];
     frame.contentWindow?.postMessage({type:'game-command',command:'position',board,lastMove},'*');
@@ -41,19 +94,25 @@ function showReview({frames,moves,side,classic,over}) {
   function stop(){
     clearInterval(timer);
     timer=null;
-    play.textContent=cursor===end?'重播':'播放';
+    buttonLabel(play,cursor===end?'restart':'play',cursor===end?'重播':'播放');
   }
   function draw(i){
     cursor=Math.max(0,Math.min(end,i));
     const m=moves[cursor-1];
     seek.value=cursor;
     get('.replay-index').textContent=`第 ${cursor} / ${end} 手`;
+    const opponent = m && m.side!==side;
+    const portrait = get('.replay-turn img');
+    const src = opponent ? './assets/story-art/q-ai.webp' : './assets/story-art/q-champion.webp';
+    if (portrait.getAttribute('src')!==src) portrait.src=src;
+    get('.replay-turn').classList.toggle('by-ai',!!opponent);
     get('h3').textContent=m ? (m.side===side?'我方':'AI')+' · '+m.label : '开局 · 红方先行';
     get('.replay-loss').textContent=m ? (m.losses?'损失层数　'+m.losses:'双方均未损失棋子层数'):'用下方滑块查看每一步';
     get('.replay-tools strong').textContent=values[cursor]+'%'+(delta(cursor)?'  ('+(delta(cursor)>0?'+':'')+delta(cursor)+')':'');
     for(const a of ['x1','x2']) plot.querySelector('line').setAttribute(a,x(cursor));
     plot.querySelector('circle').setAttribute('cx',x(cursor));
     plot.querySelector('circle').setAttribute('cy',y(cursor));
+    if (swing) get('.swing').classList.toggle('here',cursor===swing);
     for(const btn of sheet.querySelectorAll('.replay-actions [data-step],.replay-actions [data-skip]')){
       btn.disabled=btn.dataset.step!==undefined ? +btn.dataset.step===cursor : +btn.dataset.skip<0?cursor===0:cursor===end;
     }
@@ -68,8 +127,7 @@ function showReview({frames,moves,side,classic,over}) {
     if(btn===play){
       if(timer) return stop();
       if(cursor===end) draw(0);
-      play.textContent='暂停';
-      timer=setInterval(()=>sheet.open?draw(cursor+1):stop(),1000);
+      start();
     }else if(btn.dataset.step!==undefined || btn.dataset.skip){
       stop();
       draw(btn.dataset.skip?cursor+Number(btn.dataset.skip):Number(btn.dataset.step));
