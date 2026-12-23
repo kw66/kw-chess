@@ -90,6 +90,20 @@
   border: 0;
   touch-action: manipulation;
 }
+.convoy-targets .blast-field,
+.convoy-targets .blast-field i {
+  position: absolute;
+  pointer-events: none;
+}
+.convoy-targets .blast-field {
+  inset: 0;
+}
+.convoy-targets .blast-field i {
+  background: #de5a131f;
+  border: 2px dashed #b13e1a;
+  border-radius: 8px;
+  box-shadow: inset 0 0 17px #ec7c3452;
+}
 .sheet .convoy-targets .landing::before {
   content: '';
   position: absolute;
@@ -114,6 +128,21 @@
   border-radius: 50%;
   color: #fff;
   background: #076954;
+}
+.sheet .convoy-targets .stack {
+  border: 3px solid #3980b3;
+  box-shadow: 0 0 10px #6ba8e3;
+}
+.sheet .convoy-targets .stack::after {
+  content: '叠';
+  position: absolute;
+  right: -6px;
+  bottom: -5px;
+  color: #fff;
+  background: #285e89;
+  border-radius: 50%;
+  width: 1.5em;
+  font: 700 clamp(11px, 1.25vw, 15px)/1.5 var(--body);
 }
 .sheet .convoy-targets .take {
   outline: 3px dashed #a73324;
@@ -149,7 +178,33 @@
   padding: 17px 18px;
   margin: 0 -18px 15px;
 }
-.convoy.exchange .convoy-hero {
+.convoy.study-horse .convoy-hero {
+  --art: url(./story-art/q-jade-horse.webp);
+}
+.convoy.study-pawn .convoy-hero {
+  --art: url(./story-art/q-jade-pawn.webp);
+}
+.convoy.study-advisor .convoy-hero {
+  --art: url(./story-art/q-jade-advisor.webp);
+}
+.convoy-targets .diagonal {
+  position: absolute;
+  width: 3.8%;
+  aspect-ratio: 1;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  border: 2px solid #18715e;
+  background: #c7ecde80;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #fff1cf;
+}
+.convoy-targets .diamond {
+  border-color: #934622;
+  background: #f3cc7580;
+  border-radius: 3px;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.convoy.study-bishop .convoy-hero {
   --art: url(./story-art/q-jade-bishop.webp);
 }
 .convoy .convoy-hero h3 {
@@ -193,6 +248,36 @@
   color: #513b24;
   margin: 14px 0 8px;
   min-height: 4.95em;
+}
+.convoy-skills:not([hidden]) {
+  display: flex;
+  gap: 8px;
+  margin: 3px 0 12px;
+}
+.convoy-skills button {
+  flex: 1;
+  color: #5e4826;
+  border: 1px solid #ccab6c;
+  font: 600 14px var(--body);
+  padding: 7px 5px;
+  background: #f9edcb;
+  border-radius: 9px;
+}
+.convoy-skills button[aria-pressed='true'] {
+  background: #246a58;
+  border-color: #1a5946;
+  color: white;
+}
+.convoy-skills button.explode {
+  color: #a4351a;
+  border-color: #b35528;
+  background: #fff0d6;
+}
+.convoy-skills button.indicated {
+  box-shadow: 0 0 0 3px #e4ad34;
+}
+.convoy-coach:has(.convoy-skills:not([hidden])) p {
+  min-height: 3.3em;
 }
 .convoy-moves {
   font: 700 15px/1.55 var(--serif);
@@ -297,5 +382,53 @@
   .convoy-coach small {
     font-size: 12px;
     margin-top: 10px;
+  }
+}
+
+@media (max-width: 735px) and (max-height: 746px) {
+  .sheet[open]:has(.convoy) {
+    max-width: 97vw;
+    padding: 7px 9px 9px;
+  }
+  .sheet:has(.convoy) .sheet-head {
+    margin-bottom: 4px;
+    padding-bottom: 5px;
+  }
+  .convoy {
+    gap: 7px;
+  }
+  .convoy-board {
+    width: min(100%, clamp(224px, calc((98dvh - 381px) * 0.90361), 320px));
+  }
+  .convoy-coach {
+    padding: 5px 9px 7px;
+  }
+  .convoy-hero {
+    margin: -5px -9px 4px;
+    padding: 3px 9px;
+  }
+  .convoy-track {
+    margin: 3px 0;
+  }
+  .convoy-track i {
+    height: 4px;
+  }
+  .convoy-coach p,
+  .convoy-coach:has(.convoy-skills:not([hidden])) p {
+    line-height: 1.48;
+    min-height: 2.96em;
+    margin: 4px 0;
+  }
+  .convoy-skills:not([hidden]) {
+    margin: 4px 0 6px;
+    gap: 5px;
+  }
+  .convoy-controls {
+    margin-top: 5px;
+    gap: 6px;
+  }
+  .convoy-coach small {
+    margin-top: 6px;
+    line-height: 1.3;
   }
 }

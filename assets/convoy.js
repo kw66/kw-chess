@@ -1,3 +1,65 @@
+const endgameStudies = {
+  rook: {
+    title: '御驾亲征',
+    team: '一车一帅',
+    goal: '二十七手擒将',
+    task: '用车把帅推出九宫',
+    men: [
+      [0, 6, 'R'],
+      [4, 9, 'K'],
+    ],
+    example: [10, 0, 3, 0, 18, 0, 2, 0, 7, 0, 12, 2, 0, 1, 1, 0, 2, 1, 19, 1, 2, 0, 0, 1, 18, 2, 3],
+  },
+  bishop: {
+    title: '移相换路',
+    team: '兑车留相',
+    goal: '十三手擒将',
+    task: '兑车后用单相取胜',
+    men: [
+      [4, 8, 'K'],
+      [2, 9, 'B'],
+      [4, 9, 'R'],
+      [3, 0, 'R', 1, 'black'],
+    ],
+    example: [14, 11, 6, 0, 0, 0, 1, 2, 1, 4, 4, 0, 3],
+  },
+  advisor: {
+    title: '双仕锁宫',
+    team: '两路斜线',
+    goal: '九手擒将',
+    task: '让两枚仕封住不同的退路',
+    men: [
+      [2, 3, 'A'],
+      [8, 6, 'A'],
+      [4, 9, 'K'],
+    ],
+    example: [5, 0, 7, 0, 7, 0, 5, 2, 5],
+  },
+  pawn: {
+    title: '合兵破宫',
+    team: '双兵渡河',
+    goal: '九手擒将',
+    task: '用兵突破九宫',
+    men: [
+      [2, 5, 'P'],
+      [3, 5, 'P'],
+      [4, 9, 'K'],
+    ],
+    example: [0, 0, 6, 0, 6, 0, 6, 0, 8],
+  },
+  horse: {
+    title: '双马分兵',
+    team: '双马夹击',
+    goal: '五手擒将',
+    task: '让两匹马分头封路',
+    men: [
+      [2, 4, 'H', 2],
+      [4, 9, 'K'],
+    ],
+    example: [11, 0, 22, 2, 23],
+  },
+};
+
 // Optional exercises in the guide. The normal referee resolves every move.
 // Their ply targets and the agreed rook trade apply only to the exercises.
 function showConvoy() {
@@ -6,26 +68,35 @@ function showConvoy() {
   const sheet = entry.closest('dialog');
   if (sheet.querySelector('.convoy')) return;
   const title = sheet.querySelector('h2');
-  const trade = entry.dataset.study === 'bishop';
-  const limit = trade ? 13 : 27;
+  const kind = entry.dataset.study;
+  const problem = endgameStudies[kind];
+  // The line doubles as a guided example for browsers without deflate-raw.
+  const example = problem.example,
+    limit = example.length;
+  const trade = kind === 'bishop',
+    horse = kind === 'horse',
+    advisor = kind === 'advisor',
+    pawn = kind === 'pawn';
+  let compare = false;
   const savedTitle = title.textContent;
-  title.textContent = trade ? '移相换路' : '御驾亲征';
+  title.textContent = problem.title;
   const back = document.createElement('button');
   back.className = 'convoy-back';
-  buttonLabel(back, 'back', trade ? '相魂' : '车魂');
+  buttonLabel(back, 'back', PIECE_BY_KEY[kind].title);
   title.before(back);
   const study = document.createElement('section');
-  study.className = trade ? 'convoy exchange' : 'convoy';
+  study.className = 'convoy study-' + kind;
   study.innerHTML = `
     <div class="convoy-board">
-      <iframe tabindex="-1" data-sound-board title="${title.textContent}棋盘" src="./index-legacy.html?spectate&mode=kw&ui=game6"></iframe>
+      <iframe tabindex="-1" data-sound-board title="${title.textContent}棋盘" src="./index-legacy.html?spectate&mode=kw&ui=game7"></iframe>
       <div class="convoy-targets" role="group" aria-label="选择红子或落点"></div>
     </div>
     <div class="convoy-coach">
-      <div class="convoy-hero"><span>七魂全开 · 红先</span><h3>${trade ? '兑车留相' : '一车一帅'}</h3><b>${trade ? '十三手擒将' : '二十七手擒将'}</b></div>
+      <div class="convoy-hero"><span>七魂全开 · 红先</span><h3>${problem.team}</h3><b>${problem.goal}</b></div>
       <div class="convoy-info"><strong>准备棋盘</strong><span></span></div>
       <div class="convoy-track" aria-hidden="true">${'<i></i>'.repeat(limit)}</div>
       <p role="status">正在摆棋…</p>
+      <div class="convoy-skills" hidden></div>
       <div class="convoy-moves"></div>
       <div class="convoy-controls">
         <button data-do="undo" disabled>${icon('undo')}悔棋</button>
@@ -43,20 +114,9 @@ function showConvoy() {
   const e = drillEngine;
   const start = () => {
     const b = e.emptyBoard();
-    const pieces = trade
-      ? [
-          [4, 8, 'red', 'K'],
-          [2, 9, 'red', 'B'],
-          [4, 9, 'red', 'R'],
-          [3, 0, 'black', 'R'],
-        ]
-      : [
-          [0, 6, 'red', 'R'],
-          [4, 9, 'red', 'K'],
-        ];
-    pieces.push([4, 0, 'black', 'K']);
-    for (const [x, y, owner, type] of pieces)
-      b[y][x] = { type, owner, layer: 1, groups: [1], upgraded: true };
+    for (const [x, y, type, layer = 1, owner = 'red'] of problem.men)
+      b[y][x] = { type, owner, layer, groups: [layer], upgraded: true };
+    b[0][4] = { type: 'K', owner: 'black', layer: 1, groups: [1], upgraded: true };
     return b;
   };
   let m,
@@ -70,11 +130,7 @@ function showConvoy() {
     ready = false;
   let moves = [],
     seq = [];
-  // A checked example for browsers without deflate-raw. Never apply it
-  // after the player has diverged from the example.
-  const example = trade
-    ? [14, 11, 6, 0, 0, 0, 1, 2, 1, 4, 4, 0, 3]
-    : [10, 0, 3, 0, 18, 0, 2, 0, 7, 0, 12, 2, 0, 1, 1, 0, 2, 1, 19, 1, 2, 0, 0, 1, 18, 2, 3];
+  let layers = 1;
   const active = () => sheet.open && study.isConnected;
   function leave() {
     clearTimeout(timer);
@@ -86,6 +142,13 @@ function showConvoy() {
     if (sheet.open) entry.focus({ preventScroll: true });
   }
   function board(ms = 0) {
+    if (compare) {
+      const sibling = start();
+      sibling[6][7] = sibling[6][8];
+      sibling[6][8] = null;
+      BoardAssist.position(frame, sibling, null, null, null, false, 0);
+      return;
+    }
     const n = seq.length,
       z = m.moves[n - 1];
     BoardAssist.position(
@@ -140,13 +203,24 @@ function showConvoy() {
   }
   function moveText() {
     const n = seq.length;
+    if (compare) return '右仕的起点往左挪了一格。两枚仕现在都只能走青圈，黑将在菱形标记之间就能守和。';
     if (m.result) {
       if (m.result.winner === 'red') {
-        const ending = trade
+        const ending = advisor
           ? m.result.reason === '波动杀王'
-            ? '相落在九宫中心，十字波正好击中黑将。'
-            : '相飞进九宫，捉住了黑将。'
-          : '车和帅封住了黑将的退路。';
+            ? '一枚仕封住退路，另一枚仕落地，斜线光波击中黑将。'
+            : '一枚仕封路，另一枚仕捉住了黑将。'
+          : horse
+            ? '两匹马分头封路，黑将没能逃出去。'
+            : pawn
+              ? m.result.reason === '爆炸杀王'
+                ? '两层兵能炸到两格外，刚好够到黑将。'
+                : '红兵进了九宫，擒住黑将。'
+              : trade
+                ? m.result.reason === '波动杀王'
+                  ? '相落在九宫中心，十字波正好击中黑将。'
+                  : '相飞进九宫，捉住了黑将。'
+                : '车和帅封住了黑将的退路。';
         return '第 ' + n + ' 手，红方擒将！' + ending;
       }
       if (m.result.winner === 'black') return '红帅失守。悔一步，先避开黑将的攻击。';
@@ -166,6 +240,12 @@ function showConvoy() {
         : '红帅回吃黑车，长到两层。留心红相现在的位置。';
     }
     if (hint) {
+      if (advisor && !n) return '先动右仕。它离九宫更远，左仕留在原处就能封路。';
+      if (horse && !n) return '先拆一层。金圈里的落点能让两匹马分守两路。';
+      if (pawn && !n) return '点金圈里的友兵。两兵立刻合体，下一手就能一起过河。';
+      if (hint.kind === 'explode') return '黑将已经进入爆炸范围。点「自爆」，让爆炸波及黑将。';
+      if (hint.kind === 'merge') return '先点「合体」，再决定要不要拆开。';
+      if (horse || pawn || advisor) return '试试「' + ArenaDesk.label(m.board, hint) + '」。金圈标出了落点。';
       if (!n) return '先退车。把车和帅摆在同一条底线上，中间留出空位。';
       if (trade && !missed() && m.board[hint.srcRow][hint.srcCol].type === 'K')
         return '相先别动。走一步帅，把行棋权交给黑将，等它自己走进相的攻击范围。';
@@ -173,6 +253,19 @@ function showConvoy() {
       return '试试「' + ArenaDesk.label(m.board, hint) + '」。金圈标出了落点。';
     }
     if (selected !== null) {
+      const unit = m.board[Math.floor(selected / 9)][selected % 9];
+      if (unit.type === 'A') return '选中的仕只走自己这一路，光波也落在同一路。看九宫里的标记，哪边还缺人？';
+      if (unit.type === 'H') {
+        if (unit.layer === 2 && unit.groups.length === 1)
+          return layers === 2
+            ? '两匹马还在一起。整叠走，还是先拆开？'
+            : '现在只走一匹马，另一匹留在原地，可以相互接应。';
+        return '留意另一匹马能跳到哪儿。两匹马分守不同的落点，更容易困住黑将。';
+      }
+      if (unit.type === 'P') {
+        if (unit.layer > 1) return '两层兵的爆炸能波及两格。拆开以后，每个兵只能炸到一格。';
+        return '绿点可以走，蓝圈可以合兵。兵走到友兵头上会立即合体。';
+      }
       if (moves.some((z) => z.srcRow * 9 + z.srcCol === selected && z.kind === 'charge'))
         return '点帅就能发动冲撞。想改走帅，先点车取消选择。';
       if (trade && m.board[Math.floor(selected / e.COLS)][selected % e.COLS].type === 'B')
@@ -182,13 +275,37 @@ function showConvoy() {
         : '绿点可以落车。让车和帅站在同一行或同一列，试试冲撞。';
     }
     if (!playing && !pending && m.turn === 'black') return '推演已暂停。点「黑方应手」看对方如何防守。';
+    if (!n && advisor) return '左仕能走到九宫里的青圈，右仕能走到菱形。要把退路都封住，先动哪一枚？';
+    if (!n && horse) return '两匹马已经合体。点红马，想想怎样在五手内擒将。';
+    if (!n && pawn) return '河边的两个兵能在九手内拿下黑将。先动哪一枚？';
     if (!n) return '你执红，黑将会尽量拖延。点红车或红帅，试着在 27 手内拿下这盘棋。';
     const d = suggestion.distance;
     if (trade && n <= 4)
       return m.moves[0].kind === 'move'
         ? '平车后，相还在原路，怎么跳也到不了九宫中心，黑方能守和。悔棋试试冲撞。'
         : '相被推到了角上，终于能飞到黑方九宫的正中央。现在轮到它主攻了。';
-    if (missed()) return '黑方能撑到第 ' + limit + ' 手。悔一步，换条路线试试。';
+    if (missed()) {
+      if (advisor && n <= 2) return '左仕已经够近了。悔一步，让右仕先往九宫赶。';
+      if (horse && n <= 2 && m.moves[0].layers === 2)
+        return '整叠走慢了一步。悔棋后选「拆一层」，留一匹马接应。';
+      if (pawn && n <= 2 && m.moves[0].kind !== 'stack')
+        return '分开进兵赶不及。点「悔棋」，试着把一个兵叠到另一个兵上。';
+      return '黑方能撑到第 ' + limit + ' 手。悔一步，换条路线试试。';
+    }
+    if (advisor) {
+      if (n <= 4) return '右仕往九宫靠，左仕先别动。黑将能走到另一组斜线上，仕却不能换路。';
+      if (n <= 6) return '两枚仕各守一路。光波还能多打斜前方一格，留意黑将的退路。';
+      return '看清黑将站在哪一组斜线上。直接吃将和斜线光波都能取胜。';
+    }
+    if (horse) {
+      if (n <= 2) return '同一个落点，只走上面的一层，就能在原位再留一匹马。';
+      return '一匹马看住退路，另一匹马等黑将靠近。';
+    }
+    if (pawn) {
+      if (n <= 2) return '兵一叠上就自动合体。两层一起过河，爆炸能波及两格。';
+      if (n >= 7) return '从兵的位置横竖各数两格。黑将落在这个方框里，自爆就能命中。';
+      return '两层兵一起过河。黑将每走一步，能躲开爆炸的位置就更少。';
+    }
     if (trade && (playing || m.turn === 'black')) {
       if (n < 9) return '相沿着新的路线过河。它落在九宫中心时，连上下左右四格也能打到。';
       return '不必急着飞相。有时横走一步帅，就能等到黑将离开角落。';
@@ -214,12 +331,107 @@ function showConvoy() {
     b.onclick = click;
     targets.append(b);
   }
+  function previewBlast(z) {
+    targets.querySelector('.blast-field')?.remove();
+    if (!z) return;
+    // Use the same round-by-round resolution as the actual move.
+    const outcome = e.applyMove(m.board, z.srcCol, z.srcRow, z, true);
+    const area = document.createElement('div');
+    area.className = 'blast-field';
+    area.setAttribute('aria-hidden', 'true');
+    for (const round of outcome.explosionRounds)
+      for (const point of round.sources) {
+        const radius = point.radius;
+        const left = Math.max(0, point.col - radius),
+          right = Math.min(e.COLS - 1, point.col + radius);
+        const top = Math.max(0, point.row - radius),
+          bottom = Math.min(e.ROWS - 1, point.row + radius);
+        const rect = document.createElement('i');
+        rect.style.left = ((e.PAD + e.CELL * (left - 0.45)) * 100) / e.W + '%';
+        rect.style.top = ((e.PAD + e.CELL * (top - 0.45)) * 100) / e.H + '%';
+        rect.style.width = (e.CELL * (right - left + 0.9) * 100) / e.W + '%';
+        rect.style.height = (e.CELL * (bottom - top + 0.9) * 100) / e.H + '%';
+        area.append(rect);
+      }
+    targets.prepend(area);
+  }
+  function skills(blocked) {
+    const box = get('.convoy-skills');
+    box.replaceChildren();
+    box.hidden = true;
+    if (blocked || responding() || (selected === null && !(advisor && !seq.length))) return;
+    const actions = moves.filter((z) => z.srcRow * 9 + z.srcCol === selected);
+    const button = (label, on, callback) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.onclick = callback;
+      if (on != null) b.setAttribute('aria-pressed', String(on));
+      box.append(b);
+      box.hidden = false;
+      return b;
+    };
+    const canChoose =
+      actions.some((z) => z.layers === 2 && z.kind !== 'merge' && z.kind !== 'explode') &&
+      actions.some((z) => z.layers === 1);
+    if (advisor && !seq.length) {
+      button(compare ? '回到原题' : '对照摆法 · 右仕左移一格', compare, () => {
+        compare = !compare;
+        selected = hint = null;
+        board();
+        paint();
+        box.firstElementChild.focus({ preventScroll: true });
+      });
+      return;
+    }
+    if (canChoose)
+      for (const n of [2, 1])
+        button(n === 2 ? '整叠走' : '拆一层', layers === n, () => {
+          layers = n;
+          hint = null;
+          paint();
+          box.children[2 - n].focus({ preventScroll: true });
+        });
+    for (const z of actions)
+      if (z.kind === 'explode' || z.kind === 'merge') {
+        const label = z.kind === 'merge' ? '合体' : canChoose && layers === 1 ? '整叠自爆' : '自爆';
+        const b = button(label, null, () => go(z));
+        b.className = z.kind + (hint === z ? ' indicated' : '');
+        if (z.kind === 'explode') {
+          if (hint === z) previewBlast(z);
+          b.onmouseenter = b.onfocus = () => previewBlast(z);
+          b.onmouseleave = b.onblur = () => {
+            if (hint !== z && !b.matches(':focus-visible')) previewBlast(null);
+          };
+        }
+      }
+  }
+  // A diagonal step and its wave both preserve (file + rank) parity.
+  // Only the king may cross between these two sets of palace squares.
+  function routes() {
+    const focus = selected !== null && m.board[(selected / 9) | 0][selected % 9]?.type === 'A';
+    for (let y = 0; y < 3; y++)
+      for (let x = 3; x < 6; x++) {
+        if (m.board[y][x]) continue;
+        const even = !((x + y) & 1);
+        if (focus && ((x + y) & 1) !== (selected & 1)) continue;
+        const mark = document.createElement('i');
+        mark.className = even ? 'diagonal diamond' : 'diagonal ring';
+        mark.setAttribute('aria-hidden', 'true');
+        mark.style.left = ((e.PAD + x * e.CELL) * 100) / e.W + '%';
+        mark.style.top = ((e.PAD + y * e.CELL) * 100) / e.H + '%';
+        targets.append(mark);
+      }
+  }
   function controls() {
     targets.replaceChildren();
     const blocked = !ready || playing || pending || !!m.result;
-    ctl('hint').disabled = blocked;
+    if (advisor && !blocked) routes();
+    skills(blocked);
+    ctl('hint').disabled = blocked || compare;
     ctl('undo').disabled = !seq.length;
-    ctl('reset').disabled = ctl('play').disabled = !ready;
+    ctl('reset').disabled = !ready;
+    ctl('play').disabled = !ready || compare;
     buttonLabel(
       ctl('hint'),
       'spark',
@@ -230,14 +442,16 @@ function showConvoy() {
       playing ? 'pause' : 'play',
       playing ? '暂停' : m.result || !seq.length ? '看解法' : missed() ? '从头看解法' : '自动推演',
     );
-    if (blocked) return;
+    if (blocked || compare) return;
     if (responding()) return;
     const used = new Set();
     for (const z of moves) {
       if (z.srcRow * 9 + z.srcCol !== selected || (setup() && !isChoice(z))) continue;
+      if (z.kind === 'merge' || z.kind === 'explode' || z.layers !== layers) continue;
       const at = z.row * 9 + z.col;
       used.add(at);
-      const type = z.kind === 'charge' ? 'push' : z.kind === 'eat' ? 'take' : 'landing';
+      const type =
+        z.kind === 'charge' ? 'push' : z.kind === 'eat' ? 'take' : z.kind === 'stack' ? 'stack' : 'landing';
       target(z.col, z.row, type + (z === hint ? ' indicated' : ''), ArenaDesk.label(m.board, z), () => go(z));
     }
     if (setup()) {
@@ -255,6 +469,7 @@ function showConvoy() {
         if (p?.owner !== 'red' || used.has(at)) continue;
         target(x, y, selected === at ? 'chosen' : 'own', '选择红' + MatchAlbum.glyph(p), () => {
           selected = selected === at ? null : at;
+          layers = p.groups[0];
           hint = null;
           playStone();
           paint();
@@ -264,30 +479,33 @@ function showConvoy() {
   function paint() {
     const n = seq.length;
     controls();
-    get('.convoy-info strong').textContent = m.result
-      ? m.result.winner === 'red'
-        ? '擒将成功'
-        : m.result.winner
-          ? '红帅失守'
-          : '和棋'
-      : playing
-        ? '推演中'
-        : m.turn === 'black'
-          ? '黑方应手'
-          : '红方走棋';
+    get('.convoy-info strong').textContent = compare
+      ? '摆棋对照 · 黑可守和'
+      : m.result
+        ? m.result.winner === 'red'
+          ? '擒将成功'
+          : m.result.winner
+            ? '红帅失守'
+            : '和棋'
+        : playing
+          ? '推演中'
+          : m.turn === 'black'
+            ? '黑方应手'
+            : '红方走棋';
     get('.convoy-info span').textContent = n + ' / ' + limit + ' 手';
     Array.from(get('.convoy-track').children).forEach(
       (s, i) => (s.className = i >= n ? '' : i % 2 ? 'dark' : 'lit'),
     );
     note.textContent = moveText();
-    get('.convoy-moves').textContent =
-      m.moves
-        .slice(-2)
-        .map((z, i) => {
-          const j = Math.max(0, n - 2) + i;
-          return j + 1 + '　' + ArenaDesk.label(m.history[j].board, z);
-        })
-        .join('　') || (trade ? '目标　兑车后用单相取胜' : '目标　用车把帅推出九宫');
+    get('.convoy-moves').textContent = compare
+      ? '只改变初始摆法，仕仍然只能斜走。'
+      : m.moves
+          .slice(-2)
+          .map((z, i) => {
+            const j = Math.max(0, n - 2) + i;
+            return j + 1 + '　' + ArenaDesk.label(m.history[j].board, z);
+          })
+          .join('　') || '目标　' + problem.task;
   }
   function go(z) {
     if (!active() || m.result) return;
@@ -316,9 +534,11 @@ function showConvoy() {
   }
   function reset(line = []) {
     clearTimeout(timer);
+    compare = false;
     playing = pending = false;
     selected = hint = null;
     seq = line;
+    layers = 1;
     if (trade && !seq.length) selected = 9 * e.COLS + 4;
     m = createMatch({ ...e, initBoard: start }, limit);
     for (const index of seq) m.play(index);
@@ -333,6 +553,7 @@ function showConvoy() {
     if (responding()) return go(suggestion.z);
     hint = suggestion.z;
     selected = hint.srcRow * 9 + hint.srcCol;
+    layers = hint.kind === 'merge' ? 1 : hint.layers;
     paint();
   };
   ctl('play').onclick = () => {
@@ -365,12 +586,19 @@ function showConvoy() {
       reset();
     })
     .catch(() => {
-      if (active()) note.textContent = '棋手载入失败。请返回车魂页再试。';
+      if (active()) note.textContent = '棋手载入失败。请返回图鉴再试。';
     });
 }
 document.addEventListener('DOMContentLoaded', () => {
-  if (['#convoy', '#bishop'].includes(location.hash)) {
-    guide(location.hash === '#bishop' ? 'bishop' : 'rook');
+  const kind = {
+    '#convoy': 'rook',
+    '#bishop': 'bishop',
+    '#pawn': 'pawn',
+    '#advisor': 'advisor',
+    '#horse': 'horse',
+  }[location.hash];
+  if (kind) {
+    guide(kind);
     showConvoy();
   }
 });

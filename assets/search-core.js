@@ -1405,7 +1405,7 @@ function createBoardSearch(engine, training, options) {
       }
     }
     // All immediate self-captures lose on this ply, even at the move limit.
-    // A king left exposed can only be captured on the opponent閳ユ獨 next ply.
+    // A king left exposed can only be captured on the opponent’s next ply.
     if (best === -INF) best = ply + (escape ? 2 : 1) - MATE;
     storett(index, Math.max(d, 0), best, best >= beta ? 1 : best > orig ? 3 : 2, bm, ply);
     return best;
@@ -1633,6 +1633,14 @@ function createBoardSearch(engine, training, options) {
         if (lastUnits) {
           if (++count > 4 || p.upgraded !== true) return;
           needed.add(p.type);
+          if (p.type !== 'R') {
+            if (p.layer > 1) needed.add(p.type + p.type);
+            for (const other of men) {
+              const [a, b] = types.indexOf(p.type) < types.indexOf(other.type) ? [p, other] : [other, p];
+              needed.add(a.type + (a.owner === b.owner ? b.type : b.type.toLowerCase()));
+            }
+            men.push(p);
+          }
           continue;
         }
         if (++count > 6 || p.upgraded !== false || p.layer !== 1) return;
@@ -1645,7 +1653,7 @@ function createBoardSearch(engine, training, options) {
     await loadEndings(library, needed);
   }
   // The spectator can jump between games and material classes on every frame.
-  // Only its neutral evaluator keeps all seven small awakened tables in memory.
+  // Only its neutral evaluator keeps all awakened tables in memory.
   async function prepareAnalysis() {
     if (!lastUnits || typeof DecompressionStream === 'undefined') return;
     await loadEndings(lastUnits, new Set(Object.keys(lastUnits)));
@@ -1693,35 +1701,93 @@ function createBoardSearch(engine, training, options) {
     return index * 2 + Number(turnBlack);
   }
 
+  // Two non-royal layers with single-layer kings inside their home palaces.
+  // A rook could launch a king out of its palace, so we leave it to search.
+  // Normalize ownership and fold the 81 king pairs into 45 by reflection.
+  function pairDistance(red, black, first, at, second, to, turnBlack) {
+    const flip = (i) => 81 + (i % 9) - 9 * ((i / 9) | 0);
+    const mirror = (i) => i + 8 - 2 * (i % 9);
+    const home = (i) => i >= 0 && i < 27 && i % 9 >= 3 && i % 9 <= 5;
+    if (!home(black) || !home(flip(red)) || (first & 7) <= R || (second & 7) <= R) return;
+    if ((first & 7) > (second & 7) || ((first & 7) === (second & 7) && first & 8 && !(second & 8))) {
+      [first, second] = [second, first];
+      [at, to] = [to, at];
+    }
+    const a = types[first & 7],
+      b = types[second & 7];
+    const id = a + ((first ^ second) & 8 ? b.toLowerCase() : b);
+    const table = endCache.get(id);
+    if (!table) return;
+    if (first & 8) {
+      [red, black] = [flip(black), flip(red)];
+      at = flip(at);
+      to = flip(to);
+      turnBlack = !turnBlack;
+    }
+    let i = (((red / 9) | 0) - 7) * 3 + (red % 9) - 3;
+    let j = ((black / 9) | 0) * 3 + (black % 9) - 3;
+    if (i % 3 === 2 || (i % 3 === 1 && j % 3 === 2)) {
+      i += 2 - 2 * (i % 3);
+      j += 2 - 2 * (j % 3);
+      at = mirror(at);
+      to = mirror(to);
+    }
+    const kings = ((i / 3) | 0) * 15 + (i % 3 === 0 ? j : 9 + ((j / 3) | 0) * 2 + (j % 3));
+    // Each unordered pair of different squares takes a triangular slot.
+    // A joined stack and two separate groups on one square stay distinct.
+    const hi = Math.max(at, to);
+    const loc =
+      at === to
+        ? 4005 + at + (first & 512 ? 90 : 0)
+        : id[0] === id[1]
+          ? (hi * (hi - 1)) / 2 + Math.min(at, to)
+          : at * 90 + to;
+    return table[(45 * loc + kings) * 2 + Number(turnBlack)];
+  }
+
   function lastUnitDistance(board, turn) {
     let red = -1,
       black = -1,
       rHP = 0,
       bHP = 0,
+      first = 0,
+      second = 0,
       at = -1,
-      type = '-',
-      redPiece = true;
+      to = -1;
     for (let y = 0; y < 10; y++)
       for (let x = 0; x < 9; x++) {
         const p = board[y][x];
         if (!p) continue;
         if (p.upgraded !== true) return;
+        const square = y * 9 + x;
         if (p.type === 'K') {
           if (p.owner === 'red') {
-            red = y * 9 + x;
+            red = square;
             rHP = p.layer;
           } else {
-            black = y * 9 + x;
+            black = square;
             bHP = p.layer;
           }
         } else {
-          if (at !== -1 || p.layer !== 1) return;
-          type = p.type;
-          at = y * 9 + x;
-          redPiece = p.owner === 'red';
+          if (second || p.layer > 2 || (first && p.layer > 1)) return;
+          const unit =
+            types.indexOf(p.type) + (p.owner === 'black' ? 8 : 0) + (p.groups?.length > 1 ? 512 : 0);
+          if (first || p.layer === 2) {
+            second = unit;
+            to = square;
+          }
+          if (!first) {
+            first = unit;
+            at = square;
+          }
         }
       }
-    const ix = lastUnitIndex(type, red, black, rHP, bHP, at, redPiece, turn === 'black');
+    if (second) {
+      if (rHP === 1 && bHP === 1) return pairDistance(red, black, first, at, second, to, turn === 'black');
+      return;
+    }
+    const type = first ? types[first & 7] : '-';
+    const ix = lastUnitIndex(type, red, black, rHP, bHP, at, !(first & 8), turn === 'black');
     if (ix !== undefined) return endCache.get(type)?.[ix];
   }
 
@@ -1740,22 +1806,38 @@ function createBoardSearch(engine, training, options) {
     probeEndings = false;
   function afterExchange(side, ply) {
     if (lastUnits) {
-      if (major[0] + major[8] > 5 || strength[0] + strength[8] > 6) return;
+      if (strength[0] + strength[8] > 10) return;
       let piece = 0,
-        at = -1;
+        at = -1,
+        second = 0,
+        to = -1;
       for (let word = 1; word <= 5; word++)
         for (let bits = occupancy[word] | occupancy[word + 8]; bits; bits &= bits - 1) {
           const square = word * 32 + 31 - Math.clz32(bits & -bits);
           const p = bd[square];
           if ((p & 7) === K) continue;
-          if (piece || L(p) !== 1 || p & DORMANT) return;
-          piece = p;
-          at = row(square) * 9 + col(square);
+          if (second || L(p) > 2 || (piece && L(p) > 1) || p & DORMANT) return;
+          const cell = row(square) * 9 + col(square);
+          if (piece || L(p) === 2) {
+            second = p;
+            to = cell;
+          }
+          if (!piece) {
+            piece = p;
+            at = cell;
+          }
         }
       const a = king[0],
         b = king[8],
         type = piece ? types[piece & 7] : '-';
       if (!a || !b || (bd[a] | bd[b]) & DORMANT) return;
+      if (second) {
+        if (L(bd[a]) !== 1 || L(bd[b]) !== 1) return;
+        return distanceScore(
+          pairDistance(row(a) * 9 + col(a), row(b) * 9 + col(b), piece, at, second, to, !!side),
+          ply,
+        );
+      }
       const ix = lastUnitIndex(
         type,
         row(a) * 9 + col(a),
@@ -1809,19 +1891,26 @@ function createBoardSearch(engine, training, options) {
     // If the losing side can outlast the match clock, its longest defence
     // secures a draw. A win exactly on the final ply still counts.
     const limited = Math.abs(d) > remaining;
-    if (!limited && remaining !== Infinity) {
+    // Repetition can shorten a forced win into a draw. A line that already
+    // guarantees a draw cannot be spoiled by an earlier draw.
+    if ((d || !lastUnits) && !limited && remaining !== Infinity) {
       const visited = new Set();
       for (let i = history.length - 1; i >= 0; i--) {
         const x = history[i];
         if (!x?.board) return;
-        // Only kings and a single unstacked unit can be reached from
-        // these awakened tables. Earlier crowded boards cannot recur.
-        if (lastUnits && x.board.flat().filter(Boolean).length > 3) continue;
+        // A stack can separate again, so count layers, not occupied cells.
+        if (lastUnits && x.board.flat().reduce((n, p) => n + (p && p.type !== 'K' ? p.layer : 0), 0) > 2)
+          continue;
         const key =
           x.turn +
           x.board
             .flat()
-            .map((p) => (p ? (p.owner === 'red' ? p.type : p.type.toLowerCase()) : '.'))
+            .map((p) =>
+              p
+                ? (p.owner === 'red' ? p.type : p.type.toLowerCase()) +
+                  (lastUnits ? p.layer + (p.groups?.length > 1 ? 's' : '') : '')
+                : '.',
+            )
             .join('');
         if (visited.has(key)) return;
         visited.add(key);
@@ -1844,7 +1933,7 @@ function createBoardSearch(engine, training, options) {
       }
       if (!d && q === 0) allowed.add(pack(z));
     }
-    if (!d && allowed.size) return { allowed };
+    if (!d && allowed.size) return { allowed, exactDraw: !!lastUnits };
   }
 
   // A file-local policy for a lone defending king. Each entry contains a
@@ -2115,6 +2204,12 @@ function createBoardSearch(engine, training, options) {
     drawingChoices = guide?.allowed || null;
     if (drawingChoices && (opt.analyze || drawingChoices.size === 1))
       return finish(drawingChoices.values().next().value, 0, 'hold');
+    // Choose between proven holds without consuming a full thinking turn.
+    // Unknown or contested positions keep the entire search budget.
+    if (guide?.exactDraw) {
+      limit = Math.min(limit, 4096);
+      stopTime = Math.min(stopTime, start + 35);
+    }
     const checked = check(side),
       end = gen(side, 0, false);
     let safe = 0,
@@ -2205,7 +2300,7 @@ function createBoardSearch(engine, training, options) {
     const force = proof ? forcingLine(side, start) : 0;
     if (proof) nodes += probeCount;
     if (force && byCode.has(force)) return finish(force, MATE - proofLength, 'proof');
-    if (!hybrid && !engine._CLASSIC && loadedTables.size) {
+    if (!drawingChoices && !hybrid && !engine._CLASSIC && loadedTables.size) {
       const plan = palacePlan(
         { board, turn, choices, history },
         cap,
@@ -2232,12 +2327,18 @@ function createBoardSearch(engine, training, options) {
         else beta = Math.min(INF, v + delta);
       }
       if (halt) break;
-      if (byCode.has(rootBest)) {
+      if (byCode.has(rootBest) && (!drawingChoices || drawingChoices.has(rootBest))) {
         stable = best === rootBest && Math.abs(v - score) < 95 ? stable + 1 : 0;
         best = rootBest;
         score = v;
         done = d;
-        opt.report?.(byCode.get(best), { depth: done, nodes, qnodes, elapsed: Date.now() - start, score });
+        opt.report?.(byCode.get(best), {
+          depth: done,
+          nodes,
+          qnodes,
+          elapsed: Date.now() - start,
+          score: drawingChoices ? 0 : score,
+        });
       }
       if (Math.abs(v) > TB || gamePly + d >= cap) break;
       if (

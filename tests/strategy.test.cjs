@@ -106,8 +106,20 @@ test('单马守和要先吃马，残局表不能替裁判结束对局', async ()
   const game = make('?mode=kw'),
     other = game.createAI();
   const awake = b.map((row) => row.map((x) => (x ? { ...x, upgraded: true } : null)));
-  await other.bestMoveAsync(awake, 'red', 3000, [], undefined, { nodes: 4096 });
-  assert.ok(!['endgame', 'hold'].includes(other.searchStats().reason));
+  const answer = await other.bestMoveAsync(awake, 'red', 3000, [], undefined, { nodes: 4096 });
+  assert.equal(other.searchStats().reason, 'hold');
+  assert.equal(other.searchStats().score, 0);
+  assert.deepEqual([answer.kind, answer.col, answer.row], ['eat', 5, 8]);
+  const after = game.applyMove(awake, answer.srcCol, answer.srcRow, answer);
+  assert.equal(after.kingCaptured, null);
+  assert.equal(after.board[8][5].layer, 2);
+  assert.equal(m.board[8][5].layer, 1);
+  // With the awakened tables unavailable the classic ones must stay disconnected.
+  const classicOnly = require('../assets/search-core.js')(game, {
+    endings: require('../assets/search-data.js')().endings,
+  });
+  await classicOnly.bestMoveAsync(awake, 'red', 3000, [], undefined, { nodes: 4096 });
+  assert.ok(!['endgame', 'hold'].includes(classicOnly.searchStats().reason));
 });
 
 test('无安全着时仍实际落子，优先压缩对方一步制胜的选择', () => {
