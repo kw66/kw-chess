@@ -382,8 +382,12 @@ const Cinema = (() => {
       const ticket = sequence,
         start = startTime;
       const readingTime = Math.max(1890, 570 + Array.from(text).length * 163);
-      const minTime =
-        cue && soundOn && SceneSound.levels.voice ? seconds * 1000 + (last() ? 500 : 100) : readingTime;
+      // Time a single pause after the recorded line actually ends. A scene
+      // change gets a longer beat. Silent reading retains its own pace.
+      const voiced = cue && soundOn && SceneSound.levels.voice;
+      const cut = index === parts[part].beats.length - 1;
+      const pauseMs = !voiced ? 200 : last() ? 500 : cut ? 300 : 160;
+      const minTime = voiced ? seconds * 1000 + pauseMs : readingTime;
       function wait() {
         if (ticket !== sequence || !playing() || closed) return;
         timer = setTimeout(
@@ -392,7 +396,7 @@ const Cinema = (() => {
             if (!last()) step(1);
             else exit(next !== null);
           },
-          Math.max(200, minTime - (performance.now() - start)),
+          Math.max(pauseMs, minTime - (performance.now() - start)),
         );
       }
       if (!cue || !SceneSound.perform(cue, words, wait, inherit)) wait();

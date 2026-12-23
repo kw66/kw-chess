@@ -151,7 +151,7 @@ const SceneSound = (() => {
       line.element?.classList.remove('talking');
       clearTimeout(pending);
       ramp();
-      if (line.then) pending = setTimeout(line.then, 190);
+      line.then?.();
     };
     line.end = end;
     audio.preload = 'auto';
@@ -161,8 +161,8 @@ const SceneSound = (() => {
       line.element?.classList.add('talking');
       ramp();
     };
-    const version = VoiceBook[id][0] === '裁' ? 'sisi2' : 'cast4';
-    audio.src = './assets/audio/voice/' + id + '.mp3?v=' + version;
+    // Tempo is baked into each recording, including previews and replays.
+    audio.src = './assets/audio/voice/' + id + '.mp3?v=tempo110';
     audio.volume = levels.voice * 0.01;
     pending = setTimeout(end, Math.max(4800, (VoiceBook[id][3] + 3) * 1000));
     audio.play().catch(end);
@@ -412,7 +412,10 @@ const SceneSound = (() => {
         return;
       }
       side?.classList.add('announcing');
-      if (!speak(decision, document.querySelector('.game-verdict'), reactAfter))
+      const afterVerdict = () => {
+        pendingEnd = setTimeout(reactAfter, 190);
+      };
+      if (!speak(decision, document.querySelector('.game-verdict'), afterVerdict))
         pendingEnd = setTimeout(reactAfter, 1000);
     };
     clearTimeout(pendingEnd);

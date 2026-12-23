@@ -89,6 +89,21 @@ test('场景切换与悔棋时停止语音，离开旧页面后不再接话', ()
   call("SceneSound.replay({dataset:{cue:'myCheck'},classList:{add(){},remove(){}}})");
   call('SceneSound.reset()');
   assert.ok(active.filter((x) => x.src?.includes('voice')).every((x) => x.paused));
+
+  // The reader owns the pause between lines. Completing a clip signals it
+  // immediately, once, and leaving the scene cancels the next callback.
+  let endings = 0;
+  ctx.done = () => endings++;
+  assert.ok(call("SceneSound.perform('free',null,done,false)"));
+  const end = active.at(-1).onended;
+  end();
+  end();
+  assert.equal(endings, 1);
+  call("SceneSound.perform('meet',null,done,false)");
+  const stale = active.at(-1).onended;
+  call('SceneSound.enter()');
+  stale();
+  assert.equal(endings, 1);
 });
 
 test('剧情十个场景的插画可用，按角色或按天生成的文件名也纳入美术清单', () => {
