@@ -15,9 +15,9 @@ test('对白、字幕、三段配乐和插图一一对应', () => {
       .map((k) => k + '.mp3')
       .sort(),
   );
-  const pages = script('scene-sound.js') + script('story.js') + script('chronicle.js');
+  const pages = script('scene-sound.js') + script('story.js') + script('chronicle.js') + script('lessons.js');
   for (const [key, [actor, text, mood, length]] of Object.entries(clips)) {
-    assert.match(actor, /^[机心我裁车马炮兵仕相帅]$/);
+    assert.match(actor, /^[旁机心我裁]$/);
     assert.ok(text.length > 1 && mood && length > 0.34 && length < 15);
     assert.ok(fs.statSync(path.join(dir, key + '.mp3')).size > 4096);
     assert.ok(
@@ -79,14 +79,14 @@ test('场景切换与悔棋时停止语音，离开旧页面后不再接话', ()
   vm.runInContext(script('voice-book.js') + '\n' + script('scene-sound.js'), ctx);
   ctx.unlock();
   const call = (s) => vm.runInContext(s, ctx);
-  call("SceneSound.replay({dataset:{cue:'cup'},classList:{add(){},remove(){}}})");
+  call("SceneSound.perform('firstCup',null,null,false)");
   const old = active.at(-1);
-  assert.match(old.src, /cup/);
+  assert.match(old.src, /firstCup/);
   assert.equal(old.paused, false);
   call("SceneSound.enter({id:'after-loss'})");
   assert.equal(old.paused, true);
   assert.equal(old.onended, null);
-  call("SceneSound.replay({dataset:{cue:'myCheck'},classList:{add(){},remove(){}}})");
+  call("SceneSound.perform('myCheck',null,null,false)");
   call('SceneSound.reset()');
   assert.ok(active.filter((x) => x.src?.includes('voice')).every((x) => x.paused));
 
@@ -94,12 +94,12 @@ test('场景切换与悔棋时停止语音，离开旧页面后不再接话', ()
   // immediately, once, and leaving the scene cancels the next callback.
   let endings = 0;
   ctx.done = () => endings++;
-  assert.ok(call("SceneSound.perform('free',null,done,false)"));
+  assert.ok(call("SceneSound.perform('challenge',null,done,false)"));
   const end = active.at(-1).onended;
   end();
   end();
   assert.equal(endings, 1);
-  call("SceneSound.perform('meet',null,done,false)");
+  call("SceneSound.perform('aiMeet',null,done,false)");
   const stale = active.at(-1).onended;
   call('SceneSound.enter()');
   stale();
@@ -123,21 +123,29 @@ test('剧情十个场景的插画可用，按角色或按天生成的文件名�
     .map(script)
     .join('\n');
   const host = { addEventListener() {} };
-  const button = vm.runInNewContext(script('scene-sound.js') + '\nSceneSound.button', {
+  const cast = vm.runInNewContext(script('scene-sound.js') + '\nSceneSound', {
     window: host,
     document: host,
     VoiceBook: clips,
     localStorage: { getItem: () => null },
   });
   const faces = new Set();
-  for (const key of Object.keys(clips)) {
-    const html = button(key);
+  for (const [role, text, mood] of Object.values(clips)) {
+    assert.doesNotMatch(text, /小鲸|小蓝鲸|AI 生成配音/);
+    assert.doesNotMatch(cast.byline(role), /AI 生成配音/);
+    if (role === '旁') continue;
+    const html = cast.face(role, mood);
     assert.doesNotMatch(html, /undefined|NaN/);
-    if (clips[key][0] === '裁') assert.match(html, /AI 生成配音/);
     const src = html.match(/<img src="\.\/assets\/story-art\/([^"]+)"/)?.[1];
-    assert.ok(available.includes(src), key);
+    assert.ok(available.includes(src), role);
     faces.add(src);
   }
+  assert.equal(cast.byline('旁'), '旁白');
+  assert.equal(cast.byline('心'), '八冠王 · 心声');
+  assert.equal(cast.byline('机'), '大肥鱼');
+  assert.equal((sources.match(/AI 生成配音/g) || []).length, 1);
+  assert.match(script('story.js'), /class="cast-credit".+AI 生成配音/);
+  assert.doesNotMatch(sources, /看演出|小鲸|小蓝鲸|view-cinema|data-film="view"/);
   for (const name of available) {
     assert.ok(sources.includes(name) || srcs.includes(name) || faces.has(name), name);
   }

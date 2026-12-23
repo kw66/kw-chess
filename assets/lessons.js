@@ -335,7 +335,7 @@ function letterProblem() {
 
 function showLetter() {
   const {board,moves,answer}=letterProblem();
-  const pane=openSheet('一马两兵 · 小鲸来信',`<div class="letter">
+  const pane=openSheet('一马两兵 · 大肥鱼的来信',`<div class="letter">
     <div class="trial">
       <div class="trial-top"><b>红方半场 · 七魂全开</b>
         <button type="button" class="blast" hidden>自爆</button>
@@ -347,7 +347,7 @@ function showLetter() {
     </div>
     <div class="letter-note">
       ${SceneSound.face('机','wonder')}
-      <div><b>小鲸</b><p role="status"></p></div>
+      <div><b>大肥鱼</b><p role="status"></p></div>
     </div></div>`);
   const grid=pane.querySelector('.trial-grid'),status=pane.querySelector('[role=status]');
   const heading=pane.querySelector('.trial-top b'),again=pane.querySelector('.again'),blast=pane.querySelector('.blast');
@@ -452,6 +452,26 @@ function showLetter() {
     reset();playStone();
     if(keyboard)cells.get(square(5,6)).focus({preventScroll:true});
   });
-  pane.addEventListener('close',()=>clearTimeout(scheduled),{once:true});
+  let introducing = true;
+  const announce = (cue, next) => {
+    if (!introducing || !pane.open) return;
+    say(VoiceBook[cue][1], 'wonder');
+    pane.querySelector('.letter-note b').textContent = SceneSound.byline(VoiceBook[cue][0]);
+    pane.querySelector('picture').hidden = cue === 'note';
+    if (!SceneSound.perform(cue, pane, next) && next) next();
+  };
+  function stopLetter() {
+    introducing = false;
+    if (['note','puzzle'].some(k => SceneSound.playhead(k) !== null)) SceneSound.stop();
+    pane.querySelector('picture').hidden = false;
+    pane.querySelector('.letter-note b').textContent = '大肥鱼';
+  }
+  pane.addEventListener('click', stopLetter, { capture: true, once: true });
+  pane.addEventListener('close', () => {
+    clearTimeout(scheduled);
+    stopLetter();
+  }, { once: true });
   reset();
+  // Let the timeline suspend before speaking. A move always takes precedence.
+  queueMicrotask(() => announce('note', () => announce('puzzle')));
 }

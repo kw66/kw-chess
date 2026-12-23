@@ -191,6 +191,7 @@ function normalizeState(saved) {
   const handicapDisabled = sanitizeHandicapIds(saved.handicapDisabled || saved.handicapDisabledPieces || []);
   return {
     currentScene: Math.max(0, Math.trunc(Number(saved.currentScene) || 0)),
+    storyLine: clampInt(saved.storyLine, 0, 100),
     maxScene: Math.max(0, Math.trunc(Number(saved.maxScene) || 0)),
     selected,
     handicapDisabled,
@@ -217,6 +218,7 @@ function saveState() {
     STORAGE_KEY,
     JSON.stringify({
       currentScene: state.currentScene,
+      storyLine: state.storyLine,
       maxScene: state.maxScene,
       selected: state.selected,
       handicapDisabled: state.handicapDisabled,
@@ -261,6 +263,7 @@ function createSaveSnapshot(extra = {}) {
     version: 1,
     savedAt: new Date().toISOString(),
     currentScene: state.currentScene,
+    storyLine: state.storyLine,
     maxScene: state.maxScene,
     selected: [...state.selected],
     handicapDisabled: [...state.handicapDisabled],
@@ -465,41 +468,42 @@ function formatCompactCount(value) {
 function buildScenes() {
   const scenes = [
     {
-      id:'prologue',act:'序章',title:'明天没事',kind:'story',scoreHidden:true,
-      image:{src:'./assets/story-art/q-champion.webp',alt:'八冠王举起金杯，窗外飘来几片银杏叶'},
-      quote:'捧杯那天，我说了句大话。', body:[{cue:'cup'}, {cue:'free'}],
+      id: 'prologue', act: '序章', title: '八冠王', kind: 'story', scoreHidden: true,
+      image: { src: './assets/story-art/q-champion.webp', alt: '八冠王举起金杯，窗外飘来几片银杏叶' },
+      body: [
+        { cue: 'firstCup' }, { cue: 'foresight' }, { cue: 'case' }, { cue: 'peak' }, { cue: 'sure' },
+      ],
     },
     {
-      id:'prologue-future',act:'序章',title:'白送的马',kind:'story',scoreHidden:true,
-      image:{src:'./assets/story-art/q-morning.webp',alt:'八冠王盯着手机上的棋谱，早饭还没动'},
-      quote:'天亮了，最后一盘棋我还没看完。',
-      body:[{cue:'sunrise'}, {cue:'drop'}, {cue:'river'}],
+      id: 'prologue-future', act: '序章', title: '陌生的棋谱', kind: 'story', scoreHidden: true,
+      image: { src: './assets/story-art/q-morning.webp', alt: '你盯着手机上的棋谱，早饭还没动' },
+      body: [{ cue: 'dawn' }, { cue: 'stranger' }, { cue: 'fish' }],
     },
     {
-      id:'ai-era',act:'第一幕',title:'小蓝鲸回了我',kind:'story',scoreHidden:true,
-      image:{src:'./assets/story-art/q-ai.webp',alt:'蓝发的鲸鱼少女从电脑后探出头，窗外游过一条星光凝成的蓝鲸'},
-      quote:'头像是一条鲸，名字叫 DeepSeek。',
-      body:[{cue:'notice'}, {cue:'hello'}, {cue:'erase'}, {cue:'meet'},
-        {cue:'profile'}],
+      id: 'ai-era', act: '第一幕', title: 'AI 崛起', kind: 'story', scoreHidden: true,
+      image: { src: './assets/story-art/q-ai.webp', alt: '大肥鱼从电脑后探出头，窗外游过一条星光凝成的蓝鲸' },
+      body: [{ cue: 'alias' }, { cue: 'reveal' }, { cue: 'rivals' }, { cue: 'alone' }],
     },
     {
-      id:'human-hope',act:'第一幕',title:'一盘变十五盘',kind:'story',scoreHidden:true,
-      image:{src:'./assets/story-art/q-chief.webp',alt:'裁判豆包穿着深色西装，手边是棋钟和记谱夹'},
-      quote:'签字以前，小鲸还有个问题。',
-      body:[{cue:'terms'}, {cue:'judgeSign'}, {cue:'both'}, {cue:'notes'}],
+      id: 'human-hope', act: '第一幕', title: '人机大战', kind: 'story', scoreHidden: true,
+      image: { src: './assets/story-art/q-chief.webp', alt: '裁判豆包手边摆着棋钟和记谱夹' },
+      body: [{ cue: 'invitation' }, { cue: 'challenge' }, { cue: 'finePrint' }, { cue: 'clause' }, { cue: 'edge' }],
     },
     {
-      id:'match-1-before',act:'第二幕',title:'进场',kind:'story',scoreHidden:true,
-      image:{src:'./assets/story-art/q-broadcast.webp',alt:'广场大屏上，八冠王和小鲸隔空对视，女孩骑在爸爸肩上挥手'},
-      quote:'头一回，有这么多人等着我赢。',
-      body:[{cue:'crowd'}, {cue:'palm'}, {cue:'first'}, {cue:'judgeStart'}],
+      id: 'match-1-before', act: '第二幕', title: '万众瞩目', kind: 'story', scoreHidden: true,
+      image: { src: './assets/story-art/q-broadcast.webp', alt: '广场大屏上两人隔空对视，女孩骑在爸爸肩上挥手' },
+      body: [
+        { cue: 'plaza' },
+        { cue: 'hall', shot: 'opening-duel', alt: '八冠王执红，大肥鱼执黑。两人隔着棋盘坐定。' },
+        { cue: 'judgeStart' },
+      ],
     },
     {
-      id:'match-1',act:'第二幕',title:'第一局',kind:'match',day:1,scoreHidden:true,
-      matchTitle:'第一局 · 初次交手',
-      objective:'双方按传统走法下棋。下完或认输后继续故事。',
-      resultText:getDayWinner(1)==='draw'?'首局握手言和。':getDayWinner(1)==='player'?'第一局，我赢了。':'小鲸先赢一局。',
-      quote:'裁判按下棋钟。你执红，先行。',body:[{cue:'lost'},{cue:'admit'},{cue:'ask'}],
+      id: 'match-1', act: '第二幕', title: '初次交手', kind: 'match', day: 1, scoreHidden: true,
+      matchTitle: '第一局 · 初次交手',
+      objective: '双方按传统走法下棋。你执红先行。',
+      resultText: getDayWinner(1) === 'draw' ? '首局握手言和。' : getDayWinner(1) === 'player' ? '首局告捷。' : '第一局，大肥鱼胜。',
+      body: [{ cue: 'question' }, { cue: 'style' }, { cue: 'seen' }, { cue: 'learn' }],
     },
   ];
 
@@ -507,23 +511,26 @@ function buildScenes() {
 
   if (getDayWinner(1) === 'player') {
     scenes.push({
-      id:'first-win-ending',image:Chronicle.art(9),act:'尾声',title:'换她熬夜',kind:'story',restartOnly:true,
-      quote:'这一次，等着复盘的人坐在对面。',
-      body:[{cue:'short'},{cue:'again'},{cue:'tomorrow'},{cue:'nap'}],
+      id: 'first-win-ending', image: Chronicle.art(9), act: '尾声', title: '暂时的胜利', kind: 'story', restartOnly: true,
+      body: [{ cue: 'oldWin' }, { cue: 'awake' }, { cue: 'again' }],
     });
     return clampScenes(scenes);
   }
 
-  const opener=getMatchResultForDay(1);
-  const noMove=opener?.plies===0;
-  const line=opener?.playerLabel ? escapeHtml(opener.playerLabel) : '';
+  const opener = getMatchResultForDay(1);
+  const noMove = opener?.plies === 0;
+  const drawn = getDayWinner(1) === 'draw';
+  const line = noMove ? '' : opener?.playerLabel || '';
   scenes.push({
-    id:'after-loss',act:'第二幕',title:noMove?'没落下的那一手':'凌晨两点',kind:'story',
-    image:{src:'./assets/story-art/q-rain.webp',alt:'雨夜的台灯下，八冠王趴在棋盒旁盯着手机'},
-    quote:noMove?'第一手，该从哪儿开始呢？':line?`「${line}。」我把这步棋退了回来。`:'关掉直播，屋里只剩下雨声。',
-    body:[{cue:'rain'},
-      noMove?{cue:'unplayed'}:{cue:'rewind'},
-      {cue:'gambit'},{cue:'miss'}],
+    id: 'after-loss', act: '第二幕', kind: 'story',
+    title: noMove ? '没落下的那一手' : drawn ? '那盘和棋' : '道心崩塌',
+    image: { src: './assets/story-art/q-rain.webp', alt: '雨夜的台灯下，你独自趴在棋盒旁' },
+    quote: line ? `你把棋摆回「${line}」之前。这一次，你迟迟没能落子。` : '',
+    body: [
+      { cue: 'window' }, { cue: 'reflection' },
+      ...(noMove || drawn ? [] : [{ cue: 'doubt' }]),
+      { cue: 'hand' }, { cue: 'wish' },
+    ],
   });
 
   for (let slot = 0; slot < 7; slot += 1) {
@@ -538,41 +545,35 @@ function buildScenes() {
   }
 
   if (state.selected.length === 7 && isDayCompleted(8)) {
+    const last = PIECE_BY_KEY[state.selected[6]];
     scenes.push({
-      id: 'before-final',
-      act: '终幕',
-      title: '决战清晨',
-      kind: 'story',
-      image: {
-        src: './assets/story-art/q-final.webp',
-        alt: '八冠王与小鲸隔着晨光相望，身后战马与青龙迎面相逢',
-        className: 'final-night-visual',
-      },
-      quoteCue:'beside',
-      body:[
-        {cue:'trade'},
-        `昨晚刚刚醒来的${PIECE_BY_KEY[state.selected[6]].title}，今天也在小鲸那边亮了起来。`,
-        {cue:'even'},
+      id: 'before-final', act: '终幕', title: '第九局前', kind: 'story',
+      image: { src: './assets/story-art/q-final.webp', alt: '八冠王与大肥鱼在晨光中相望，战马与青龙迎面相逢' },
+      body: [
+        { cue: 'overnight' }, { cue: 'today' }, { cue: 'even' }, { cue: 'trade' },
       ],
     });
     scenes.push({
-      id:'match-9',act:'终幕',title:'全魂对决',kind:'match',day:9,matchTitle:'最终决战 · 全魂对决',
-      objective:'双方七魂全开。拿下第八胜，赢得十五番棋。',
-      resultText:getDayWinner(1)==='draw'?'八胜一和，十五番棋到此结束。':'八胜一负，十五番棋到此结束。',
-      quote:'棋钟一响，我们各自伸手扶正了面前的马。',body:Chronicle.passage(9),
+      id: 'match-9', act: '终幕', title: '全魂对决', kind: 'match', day: 9,
+      matchTitle: '第九局 · 全魂对决',
+      objective: `大肥鱼也学会了${last.title}。双方七魂全开，拿下第八胜就能捧杯。`,
+      resultText: getDayWinner(1) === 'draw' ? '八胜一和，十五番棋到此结束。' : '八胜一负，十五番棋到此结束。',
+      body: Chronicle.passage(9),
     });
   }
   if (isDayCompleted(9)) {
     scenes.push({
-      id:'ending',act:'尾声',title:'明天也没事',kind:'story',
-      image:{src:'./assets/story-art/victory.svg',alt:'第九座奖杯，底座上刻着第九冠'},
-      quote:'记者还记得，我欠他一个回答。',
-      body:[{cue:'quote'},{cue:'inbox'},{cue:'mail'},{cue:'puzzle'}],
+      id: 'ending', act: '尾声', title: '人类的奖杯', kind: 'story',
+      image: { src: './assets/story-art/victory.svg', alt: '第九座奖杯，底座上刻着第九冠' },
+      body: [{ cue: 'ninth' }, { cue: 'future' }, { cue: 'now' }],
     });
     scenes.push({
-      id:'handicap-intro',image:{src:PIECE_BY_KEY.horse.image,alt:PIECE_BY_KEY.horse.imageAlt},
-      act:'番外',title:'让你一匹马？',kind:'story',quote:'不计入正赛的第十局，条件随便开。',
-      body:[{cue:'handicap'},{cue:'tail'},{cue:'stay'}],
+      id: 'handicap-intro', image: { src: PIECE_BY_KEY.horse.image, alt: PIECE_BY_KEY.horse.imageAlt },
+      act: '番外', title: '让你一匹马？', kind: 'story',
+      body: [
+        '后来，棋院在窗边给你们留了张桌子。桌上没有棋钟，只有一盒棋。',
+        { cue: 'handicap' }, { cue: 'stay' },
+      ],
     });
     scenes.push({
       id: 'handicap-choice',
@@ -593,9 +594,8 @@ function buildScenes() {
       day: 10,
       matchTitle: '极限让魂：最终分数',
       objective: '你先手执红。AI 七魂全开，你按选择让出对应棋魂。获胜后记录让魂分。',
-      resultText: '这盘让魂棋，小鲸也没能拿下。',
-      quote: state.handicapDisabled.some(id=>id.startsWith('horse-'))?'「小马，这盘先好好走个日字。」':'「小鲸，先说好。这盘不许悔棋。」',
-      body:[{cue:'more'}, {cue:'chair'}],
+      resultText: '让魂挑战成功。',
+      body: ['这一次，你把手伸进了棋盒，等着她开条件。', { cue: 'more' }],
     });
     if (isDayCompleted(10)) {
       scenes.push({
@@ -604,7 +604,7 @@ function buildScenes() {
         title: '最终分数',
         kind: 'ending',
         quote: '「再让一枚，试试？」',
-        body: ['对面的椅子已经拉开。小鲸在等你摆棋。'],
+        body: ['对面的椅子已经拉开。大肥鱼在等你摆棋。'],
       });
     }
   }
@@ -628,14 +628,10 @@ function makeAwakeningPreludeScene(day) {
       src: './assets/story-art/q-awaken.webp',
       alt: '棋盒突然打开，一匹小马踏着金光跃到你面前',
     },
-    quote:'咚，咚。桌上的棋盒自己掀开了一条缝。',
-    body:[
-      {cue:'lid'},
-      {cue:'hear'},
-      {cue:'vault'},
-      {cue:'proposal'}, {cue:'cosign'}, {cue:'accept'},
-      {cue:'morning'}, {cue:'judgeAllow'},
-      {cue:'printMark'},
+    body: [
+      { cue: 'pulse' }, { cue: 'seven' }, { cue: 'child' },
+      { cue: 'letter' }, { cue: 'pact' }, { cue: 'accept' }, { cue: 'agreement' },
+      { cue: 'plan' }, { cue: 'windowSeven' },
     ],
   };
 }
@@ -652,14 +648,14 @@ function makeChoiceScene(day, slot) {
     selectedKey,
     quote: day === 2
       ? '七枚棋魂，今天只能唤醒一种。'
-      : '小鲸学会了昨天的招。今天，轮到谁出场？',
+      : '大肥鱼学会了昨天的招。今天，轮到谁出场？',
     body: [
       day === 2
-        ? '第一种棋魂由你挑。明天，小鲸的同类棋子也会觉醒。'
+        ? '第一种棋魂由你挑。明天，大肥鱼的同类棋子也会觉醒。'
         : '已经唤醒的棋魂会继续留在棋盘上。',
       day === 2
         ? '可以先试走，再决定让谁上场。'
-        : '先看看小鲸新学的招，再挑今天的棋魂。',
+        : '先看看大肥鱼新学的招，再挑今天的棋魂。',
     ],
   };
 }
@@ -681,8 +677,8 @@ function makeAwakeningScene(day, slot, pieceKey) {
     },
     quote: piece.quote,
     body: [
-      {cue:piece.memory},
-      ...(day === 2 ? [{cue:'circle'}] : day === 8 ? [{cue:'lastBox'}] : []),
+      { cue: piece.memory },
+      ...(day === 2 ? [{ cue: 'lead' }] : []),
     ],
   };
 }
@@ -814,7 +810,7 @@ function getActiveRenderScene(scene) {
 function isMatchCompleted(scene) {
   if (scene.kind !== 'match' || !isDayCompleted(scene.day)) return false;
   if (scene.day !== 10) return true;
-  // Another handicap line still needs its own briefing. Keep the unlocked ending.
+  // A saved result belongs to its exact set of disabled pieces.
   const previous = sanitizeHandicapIds(getMatchResultForDay(10)?.handicapDisabled || []);
   const selected = sanitizeHandicapIds(state.handicapDisabled);
   return previous.length === selected.length && previous.every(id=>selected.includes(id));
@@ -844,21 +840,24 @@ function completeCurrentScene() {
   }
   if (scene.kind === 'handicap-choice') {
     state.handicapDisabled = sanitizeHandicapIds(state.handicapDisabled);
-    saveState();
-    moveToScene(state.currentScene + 1);
+    // Confirming a handicap always starts a new attempt, even for a previously won setup.
+    const match = scenes[state.currentScene + 1];
+    state.currentScene++;
+    state.maxScene = Math.max(state.maxScene, state.currentScene);
+    startMatch(match);
     return;
   }
   moveToScene(state.currentScene + 1);
 }
 
-function moveToScene(index,follow=true) {
+function moveToScene(index) {
+  state.storyLine = 0;
   const scenes = buildScenes();
   state.currentScene = clamp(index, 0, scenes.length - 1);
   state.maxScene = Math.max(state.maxScene, state.currentScene);
   state.activeMatch = null;
   saveState();
-  render();
-  if(follow&&index>0)Cinema.follow();
+  renderPassageChange();
   window.scrollTo({ top: 0, behavior: SoulStage.reduced() ? 'instant' : 'smooth' });
 }
 
@@ -874,6 +873,7 @@ function goScene(index) {
   if (!nextScene || nextScene.kind !== 'choice' || nextScene.slot !== state.editingSlot) {
     state.editingSlot = null;
   }
+  state.storyLine = 0;
   state.currentScene = nextIndex;
   state.activeMatch = null;
   saveState();
@@ -882,6 +882,7 @@ function goScene(index) {
 }
 
 function startMatch(scene) {
+  state.storyLine = 0;
   state.activeMatch = scene.id;
   saveState();
   render();
@@ -889,9 +890,7 @@ function startMatch(scene) {
   window.scrollTo({ top: 0, behavior: SoulStage.reduced() ? 'instant' : 'smooth' });
 }
 
-let suspendedMatch = null;
 function startPracticeMatch() {
-  suspendedMatch = state.activeMatch;
   state.activeMatch = PRACTICE_MATCH_SCENE.id;
   delete state.matchResults[PRACTICE_MATCH_SCENE.id];
   render();
@@ -904,69 +903,85 @@ function closeMatch() {
   const scenes = buildScenes();
   const isPractice = state.activeMatch === PRACTICE_MATCH_SCENE.id;
   const scene = isPractice ? PRACTICE_MATCH_SCENE : scenes[state.currentScene];
-  const goFirstWinEnding = scene?.id === 'match-1' && isDayCompleted(1) && getMatchResultForDay(1)?.win;
   state.activeMatch = null;
   postGameCommand('abort-ai');
   if (isPractice) {
-    state.activeMatch = suspendedMatch;
-    atHome = !practiceFromStory;
-    practiceFromStory = false;
+    atHome = true;
     delete state.matchResults[PRACTICE_MATCH_SCENE.id];
     render();
     window.scrollTo({ top: 0, behavior: SoulStage.reduced() ? 'instant' : 'smooth' });
     return;
   }
-  if (goFirstWinEnding) {
-    moveToScene(state.currentScene + 1);
-    return;
-  }
+  if (!isMatchCompleted(scene)) atHome = true;
+  state.storyLine = 0;
   saveState();
-  render();
-  if(scene&&isMatchCompleted(scene))Cinema.follow();
+  renderPassageChange();
+}
+
+// Crossfade the illustration and the board in place. The chapter bar stays put.
+function renderPassageChange() {
+  if (atHome || SoulStage.reduced() || !document.startViewTransition) return render();
+  const shell = app.querySelector('main.campaign');
+  if (!shell) return render();
+  Cinema.stop();
+  shell.inert = true;
+  document.startViewTransition(() => {
+    shell.inert = false;
+    render();
+  });
 }
 
 function render() {
+  Cinema.stop();
   BoardAudio.stop();
   cancelFollow?.();
   if (atHome) return renderHome();
   const scenes = buildScenes();
   const scene = scenes[state.currentScene];
+  if (!state.activeMatch && scene.kind === 'match' && !isMatchCompleted(scene)) {
+    state.activeMatch = scene.id;
+    resetMatchPanel();
+  }
   const activeScene = getActiveRenderScene(scene);
-  const activeMatch = isCurrentMatchActive(activeScene);
-  app.innerHTML = `
-    <main class="shell${activeMatch ? ' is-playing' : ''}">
-      ${activeMatch ? masthead(activeScene.practice ? '自由对弈' : activeScene.matchTitle,true) : renderStoryTrack(scenes)}
-      <article class="story-panel kind-${activeMatch ? activeScene.kind : scene.kind}${activeMatch ? ' is-playing' : ''}">
+  const playing = isCurrentMatchActive(activeScene);
+  const practice = playing && activeScene.practice;
+  const playingStory = !playing && Cinema.canPlay(scene);
+  // The whole route shares a stage. Opening a menu never detaches a live board.
+  let shell = !practice && app.querySelector('main.campaign');
+  if (!shell) {
+    app.innerHTML = '<main></main>';
+    shell = app.querySelector('main');
+  } else {
+    for (const modal of app.querySelectorAll(':scope > dialog')) modal.remove();
+    state.gameInfoOpen = false;
+  }
+  shell.className = 'shell' + (practice ? '' : ' campaign') + (playing ? ' is-playing' : playingStory ? ' telling' : '');
+  shell.innerHTML = `
+    ${practice ? masthead('自由对弈', true) : renderStoryTrack(scenes)}
+    ${playingStory ? Cinema.frame() : `
+      <article class="story-panel kind-${playing ? activeScene.kind : scene.kind}${playing ? ' is-playing' : ''}">
         <div class="story-content">
-          ${activeMatch ? renderEmbeddedMatch(activeScene) : renderStoryScene(scene)}
+          ${playing ? renderEmbeddedMatch(activeScene) : renderStoryScene(scene)}
         </div>
       </article>
-      ${activeMatch ? '' : renderSceneActions(scene)}
-    </main>
-  `;
+      ${playing ? '' : renderSceneActions(scene)}`}`;
   bindEvents();
-  SceneSound.enter(activeMatch?activeScene:scene,activeMatch);
-  if (!activeMatch) {
-    bindStoryTrack();
-    SoulStage.transition(scene);
-    Cinema.decorate(scene);
-  }
+  SceneSound.enter(playing ? activeScene : scene, playing);
+  if (!practice) bindStoryTrack();
+  if (playingStory) Cinema.start(scenes);
+  else if (!playing) SoulStage.transition(scene);
 }
 
 function renderSceneActions(scene) {
   const isEnding = scene.kind === 'ending';
-  const primaryAction = isEnding ? 'retry-challenge' : scene.restartOnly ? (retainedOpening()?'return-route':'restart') : 'complete';
-  const previousAction = state.currentScene > 0 ? 'prev' : 'practice';
-  const previousLabel = state.currentScene > 0 ? '上一段' : '自由对弈';
+  const primaryAction = isEnding ? 'retry-challenge' : 'complete';
   const previewKey = scene.kind === 'choice' ? getChoicePreviewKey(scene.slot) : null;
-  const primaryDisabled = !isEnding
-    && !scene.restartOnly
-    && scene.kind === 'choice'
+  const primaryDisabled = scene.kind === 'choice'
     && isChoiceEditing(scene.slot)
     && (!previewKey || !canUseSoulAtSlot(scene.slot, previewKey));
   return `
     <div class="scene-actions">
-      <button type="button" class="nav-btn secondary" data-action="${previousAction}">${icon(state.currentScene ? 'previous' : 'practice')}${previousLabel}</button>
+      <button type="button" class="nav-btn secondary" data-action="prev">${icon('previous')}回看上段</button>
       <button type="button" class="nav-btn primary" data-action="${primaryAction}" ${primaryDisabled ? 'disabled' : ''}>${getPrimaryActionLabel(scene)}${icon(primaryAction === 'complete' ? 'arrow' : 'restart')}</button>
     </div>
   `;
@@ -976,11 +991,17 @@ function renderSceneActions(scene) {
 function renderStoryTrack(scenes) {
   const scene = scenes[state.currentScene];
   const collapsed = state.mobileTrackCollapsed;
+  const playing = !!state.activeMatch;
+  const chapter = scene.kind === 'match' && !playing ? Chronicle.art(scene.day).place : scene.title;
+  const day = scene.day || ({ 'first-win-ending': 1, 'after-loss': 1, 'awakening-prelude-2': 2, 'before-final': 9, ending: 9 })[scene.id] || 0;
+  const finished = !playing && (isMatchCompleted(scene) || ['first-win-ending','ending','after-loss'].includes(scene.id));
+  const score = getScoreAfterDay(finished ? day : day - 1);
   return `
     <section class="story-track" aria-label="剧情进度">
       <header class="mast">
         <button class="back" data-action="home" aria-label="返回首页">${icon('back')}<span>首页</span></button>
-        <h2><span>${scene.act}</span><b>${scene.title}</b></h2>
+        <h2><span>${scene.act}</span><b>${chapter}</b></h2>
+        ${day && day <= 9 ? `<span class="series-score" aria-label="十五番棋比分"><i>你</i> ${score.playerWins} <em>∶</em> ${score.aiWins} <i>大肥鱼</i></span>` : ''}
         <button class="directory" data-action="directory" aria-label="剧情目录，第${state.currentScene+1}段，共${scenes.length}段" title="剧情目录">
           ${icon('list')}<span>${state.currentScene + 1} / ${scenes.length}</span>
         </button>
@@ -1152,6 +1173,7 @@ function renderInfoSettingsPage() {
       <button data-action="audio" aria-label="切换全部声音" class="nav-btn compact" aria-pressed="${soundOn}" title="切换全部声音">${icon(soundOn?'sound':'mute')}</button>
     </div>
     ${SceneSound.control()}
+    <small class="cast-credit">旁白、八冠王、大肥鱼（DeepSeek）和裁判豆包均为 AI 生成配音。</small>
     <button type="button" class="motion-option" data-action="motion" aria-pressed="${SoulStage.reduced()}" ${SoulStage.prefers()?'disabled':''}>
       ${icon('spark')} 减少动效 <b>${SoulStage.prefers()?'跟随系统':SoulStage.reduced()?'已开启':'已关闭'}</b>
     </button>
@@ -1218,68 +1240,15 @@ function renderChallengeResult(scene) {
   </section>`;
 }
 
-function renderPassage(line) {
-  return line.cue ? SceneSound.button(line.cue) : `<p>${line}</p>`;
-}
-
+// Narrative passages play directly in Cinema. These are the interactive chapters.
 function renderStoryScene(scene) {
-  if (scene.id==='handicap-ending') return renderChallengeResult(scene);
-  if (isMatchCompleted(scene)) return renderAfterMatch(scene);
+  if (scene.id === 'handicap-ending') return renderChallengeResult(scene);
   return `
     <div class="desktop-heading">
-      <div class="scene-heading">
-        <p class="scene-act">${scene.act}</p>
-        <h1>${scene.title}</h1>
-      </div>
-      ${scene.kind==='choice'&&scene.slot>0?Chronicle.learned(scene):SceneSound.quote(scene)}
+      <div class="scene-heading"><p class="scene-act">${scene.act}</p><h1>${scene.title}</h1></div>
+      ${scene.kind === 'choice' && scene.slot > 0 ? Chronicle.learned(scene) : SceneSound.quote(scene)}
     </div>
-    ${shouldShowScoreStrip(scene) ? renderScoreStrip(scene) : ''}
-    ${renderSceneImage(scene)}
-    ${(scene.kind === 'choice' || scene.kind === 'match' || scene.kind === 'handicap-choice') ? '' : `
-      <div class="story-text">
-        ${scene.body.map(renderPassage).join('')}
-        ${scene.id==='first-win-ending'?Chronicle.card(1):''}
-      </div>
-    `}
-    ${scene.kind === 'choice' ? renderChoice(scene) : ''}
-    ${scene.kind === 'handicap-choice' ? renderHandicapChoice(scene) : ''}
-    ${scene.kind === 'awakening' ? renderAbility(scene) : ''}
-    ${scene.kind === 'match' ? renderMatchBrief(scene) : ''}
-    ${scene.kind === 'match' && getRetryText(scene) ? `<p class="retry-text">${getRetryText(scene)}</p>` : ''}
-  `;
-}
-
-function renderSceneImage(scene) {
-  if (scene.id==='ending') return `<figure class="story-visual championship">
-    <img src="${scene.image.src}" alt="${scene.image.alt}"><figcaption>第 九 冠</figcaption>
-    <button class="nav-btn letter-open" data-action="last-letter">${icon('practice')}打开小鲸的残局图${icon('next')}</button></figure>`;
-  if (scene.id==='human-hope') return `<figure class="story-visual contract">
-      <span>中国象棋 · 人机邀请赛</span><strong>十五番棋</strong>
-      <p>每日一局　八胜为先</p><p>双方轮流执红先行</p>
-      <small>每局结束后，允许更新模型。</small><b>棋院</b></figure>`;
-  if (!scene.image) return '';
-  return `
-    <figure class="story-visual ${scene.image.className || ''}">
-      <img src="${escapeAttr(scene.image.src)}" alt="${escapeAttr(scene.image.alt || '')}" loading="eager" decoding="async">
-    </figure>
-  `;
-}
-
-function shouldShowScoreStrip(scene) {
-  if (scene.scoreHidden) return false;
-  if (scene.kind === 'match') return true;
-  return scene.id === 'before-final' || scene.id === 'ending';
-}
-
-function renderScoreStrip(scene) {
-  const day = scene.id === 'before-final' ? 8 : (scene.day || 9);
-  const score = getScoreAfterDay(isDayCompleted(day) ? day : day-1);
-  return `
-    <div class="story-score">
-      <span>十五局八胜</span>
-      <strong>AI ${score.aiWins} : ${score.playerWins} 你</strong>
-      <span>觉醒 ${Math.min(state.selected.length, (scene.day || 9)-1)} / 7</span>
-    </div>
+    ${scene.kind === 'choice' ? renderChoice(scene) : renderHandicapChoice(scene)}
   `;
 }
 
@@ -1296,9 +1265,9 @@ function renderChoice(scene) {
     : `先试${sample.title}，再点牌选择`;
   const hint = selectedPiece
     ? (confirmed
-      ? '下一段进入觉醒'
+      ? '已唤醒，可以回看'
       : (editing
-        ? (usable ? '确认后进入觉醒剧情' : '这枚棋魂已觉醒，请换一枚')
+        ? (usable ? '确认后即将入局' : '这枚棋魂已觉醒，请换一枚')
         : '这里只是查看，下一段仍按当前路线继续'))
     : '确认前可以反复试走';
   return `
@@ -1423,145 +1392,37 @@ function renderSoulButton(scene, piece, selectedKey) {
   `;
 }
 
-function renderAbility(scene) {
-  const pieceKey = scene.pieceKey;
-  const piece = PIECE_BY_KEY[pieceKey];
-  if (!piece) return '';
-  return `
-    <div class="awakening-actions soul-adjust" aria-label="${piece.name}魂调整">
-      <button class="soul-rule" data-action="guide" data-piece="${piece.key}">${icon('spark')}试试${movesGuide[piece.key][0]}</button>
-      <button type="button" class="nav-btn secondary compact" data-action="back-choice" data-day="${scene.day}" data-slot="${scene.slot}">${icon('undo')}重新选择棋魂</button>
-    </div>
-  `;
-}
-
 function getMatchResultText(scene) {
   if (scene.day === 10) return `本局让魂分 ${state.matchResults[scene.id]?.handicapScore || 0}，历史最佳 ${getBestHandicapScore()}。`;
-  if (scene.id === 'match-1' && getMatchResultForDay(1)?.win) {
-    return '首局告捷。小鲸还坐在棋盘前。';
-  }
   return scene.resultText;
 }
 
 function getMatchBody(scene) {
-  if (scene.day===1) {
-    if (getDayWinner(1)==='player')return [];
-    if (getDayWinner(1)==='draw')return [{cue:'drawn'},{cue:'tied'}];
-    if (getMatchResultForDay(1)?.plies===0)return [{cue:'silent'},{cue:'silentQ'}];
-  }
+  if (scene.day !== 1) return scene.body;
+  if (getDayWinner(1) === 'player') return [];
+  if (getDayWinner(1) === 'draw') return [
+    { cue: 'drawn' }, { cue: 'relieved' }, { cue: 'tied' }, { cue: 'learn' },
+  ];
+  if (getMatchResultForDay(1)?.plies === 0) return [
+    { cue: 'unplayed' }, { cue: 'falter' }, { cue: 'guess' },
+  ];
   return scene.body;
 }
 
-function renderAfterMatch(scene) {
-  const result = state.matchResults[scene.id] || {};
-  const won = getDayWinner(scene.day)==='player';
-  const artwork = Chronicle.art(scene.day);
-  const side = getPlayerSideForDay(scene.day)==='red' ? '执红' : '执黑';
-  const moves = result.plies ? ` · 共 ${result.plies} 手` : '';
-  const caption = scene.day===10 ? '让魂挑战' : `第 ${scene.day} 局`;
-  return `<section class="after-match">
-    <div class="after-art"><div class="after-still" data-shot="${artwork.name}">
-      <img src="${artwork.src}" alt="${artwork.alt}"><span class="shot-place">${artwork.place}</span>
-    </div></div>
-    <div class="after-copy">
-      <div class="after-top">
-        <span class="outcome-seal ${won?'win':''}">${icon(won?'crown':'flag')}${won?'胜局':result.outcome==='draw'?'和局':'负局'}</span>
-        <span>${caption} · ${side}${moves}</span>
-      </div>
-      <h2>${getMatchResultText(scene)}</h2>
-      ${result.lastLabel && result.detail && !String(result.detail).includes('认输') ? `<p class="last-stroke">${icon('stats')} ${escapeHtml(result.lastLabel)}　${escapeHtml(result.detail)}</p>`:''}
-      <div class="story-text">${getMatchBody(scene).map(renderPassage).join('')}</div>
-      ${Chronicle.card(scene.day)}
-      <button type="button" class="nav-btn compact" data-action="replay-match">${icon('restart')}重下本局</button>
-    </div>
-  </section>`;
-}
-
-function renderMatchBrief(scene) {
-  const brief = getMatchBrief(scene);
-  const art = PIECE_BY_KEY[scene.pieceKey]?.image || './assets/story-art/q-final.webp';
-  return `
-    <section class="match-brief${scene.day === 1 ? ' first-duel' : ''}" aria-label="本局提示">
-      ${scene.day === 1 ? '<img class="first-duel-art" src="./assets/story-art/q-opening-duel.webp" width="2508" height="1412" alt="首局开场，系红发带的棋手在左侧执红，小鲸在右侧执黑，双方隔着棋盘相对而坐。">' : `
-      <div class="duel-art ${scene.pieceKey?'soul-duel':'opening-duel'}" style="--art:url('${escapeAttr(new URL(art,document.baseURI).href)}')">
-        <span>第 ${'一二三四五六七八九十'[scene.day-1]} 局</span>
-        <strong>${getPlayerSideForDay(scene.day)==='red'?'你执红 · 先行':'你执黑 · 后手'}</strong>
-      </div>`}
-      <div class="match-brief-title">
-        <strong>${scene.matchTitle}</strong>
-        <span>${brief.badge}</span>
-      </div>
-      <div class="match-brief-grid">
-        ${brief.items.map((item) => `
-          <div class="match-brief-item">
-            <span>${item.label}</span>
-            <strong>${item.value}</strong>
-          </div>
-        `).join('')}
-      </div>
-      <p>${brief.tip}</p>
-    </section>
-  `;
-}
-
-function getMatchBrief(scene) {
-  if (scene.day === 10) {
-    return {
-      badge: `让魂分 ${getHandicapScore()}`,
-      items: [
-        { label: '保留觉醒', value: formatSoulKeys(getHandicapEnabledKeys()) },
-        { label: '你方让出', value: formatHandicapKeys() },
-        { label: 'AI 状态', value: '七魂全开' },
-      ],
-      tip: '你先手执红。获胜后，当前让魂分会写入最佳挑战分。',
-    };
-  }
-  if (scene.day === 1) {
-    return {
-      badge: '旧棋对决',
-      items: [
-        { label: '你的执子', value: '红方先行' },
-        { label: 'AI 状态', value: '传统走法' },
-        { label: '推进方式', value: '下完或认输' },
-      ],
-      tip: '这一局没有棋魂，也没有新规则。获胜进入短结局，和棋、落败或认输开启棋魂篇。',
-    };
-  }
-  if (scene.day === 9) {
-    return {
-      badge: '全魂决战',
-      items: [
-        { label: '你方觉醒', value: '车、马、炮、兵、仕、相、帅' },
-        { label: 'AI 已掌握', value: '七枚棋魂' },
-        { label: '开局比分', value: `AI ${getScoreAfterDay(8).aiWins} : 7 你` },
-      ],
-      tip: '你执红先行。再下一城，就能拿下十五番棋的第八胜。',
-    };
-  }
-  const piece = PIECE_BY_KEY[scene.pieceKey];
-  const player = state.selected.slice(0, scene.slot + 1).map((key) => PIECE_BY_KEY[key].name).join('、');
-  const ai = state.selected.slice(0, scene.slot).map((key) => PIECE_BY_KEY[key].name).join('、') || '仍是旧棋';
-  return {
-    badge: '今日独有',
-    items: [
-      { label: '今日新魂', value: `${piece.name}魂` },
-      { label: '你方觉醒', value: player },
-      { label: 'AI 已掌握', value: ai },
-    ],
-    tip: `对手明天才会学会${piece.name}魂。${piece.role}`,
-  };
+function resultCaption(scene) {
+  const { plies } = getMatchResultForDay(scene.day) || {};
+  const side = getPlayerSideForDay(scene.day) === 'red' ? '执红' : '执黑';
+  return `${side}${plies ? ' · 共 ' + plies + ' 手' : ''}`;
 }
 
 function getPrimaryActionLabel(scene) {
   if (scene.kind === 'ending') return '再选一组';
-  if (scene.id==='ending') return '前往让魂挑战';
-  if (scene.restartOnly) return retainedOpening()?'回到棋魂篇':'重新开始';
   if (scene.kind === 'handicap-choice') return '开始让魂挑战';
   if (scene.kind === 'choice') {
     const previewKey = getChoicePreviewKey(scene.slot);
     if (!previewKey) return '请点选棋魂';
     if (isChoiceEditing(scene.slot)) return `唤醒${PIECE_BY_KEY[previewKey].title}`;
-    return '下一段';
+    return '重温觉醒';
   }
   if (scene.kind === 'awakening') return `前往第${scene.day}局`;
   if (scene.kind !== 'match') return '下一段';
@@ -1572,8 +1433,8 @@ function getPrimaryActionLabel(scene) {
 function renderEmbeddedMatch(scene) {
   const firstDay = scene.day === 1;
   const actionClass = firstDay ? ' five' : ' four';
-  const exitLabel = scene.practice && !practiceFromStory ? '返回首页' : '返回剧情';
-  const metaLabel = scene.practice ? (practice.side === 'red' ? '执红 · 先手' : '执黑 · 后手') : firstDay ? '可认输推进' : '必须获胜';
+  const exitLabel = scene.practice ? '返回首页' : scene.pieceKey ? '改选棋魂' : scene.day === 10 ? '改让魂' : '离席';
+  const metaLabel = scene.practice ? (practice.side === 'red' ? '执红 · 先手' : '执黑 · 后手') : firstDay ? '传统走法' : scene.day === 10 ? '加赛' : '先取八胜';
   const liveHint = getDefaultLiveHint(scene);
   const side = scene.practice ? practice.side : getPlayerSideForDay(scene.day);
   const meRed = side==='red';
@@ -1599,7 +1460,7 @@ function renderEmbeddedMatch(scene) {
           <button type="button" class="nav-btn secondary compact" data-game-command="undo" disabled>${icon('undo')}悔棋</button>
           <button type="button" class="nav-btn secondary compact" data-game-command="review" disabled>${icon('review')}复盘</button>
           ${firstDay ? `<button type="button" class="nav-btn primary compact" data-game-command="resign">${icon('flag')}认输</button>` : ''}
-          <button type="button" class="nav-btn secondary compact" data-action="exit-match">${icon(scene.practice && !practiceFromStory ? 'home' : 'story')}${exitLabel}</button>
+          <button type="button" class="nav-btn secondary compact" data-action="exit-match" data-idle-label="${exitLabel}">${icon(scene.practice ? 'home' : 'story')}${exitLabel}</button>
         </div>
       </div>
       <div class="story-game-side" data-side="${side}" data-turn="red" data-soul="${scene.pieceKey||''}">
@@ -1612,7 +1473,7 @@ function renderEmbeddedMatch(scene) {
           <div class="opponents">
             <div data-player="${side}">${SceneSound.face('我','grit')}<span>你<small>${meRed?'红':'黑'}方</small></span></div>
             <div class="estimate"><strong id="story-player-pct">${DEFAULT_MATCH_PROGRESS.playerPct}%</strong><span>我方局势</span><b class="result-seal"></b></div>
-            <div data-player="${meRed?'black':'red'}">${SceneSound.face('机','grit')}<span>${escapeHtml(opponent?.name||(scene.practice?'AI':'小鲸'))}<small>${meRed?'黑':'红'}方</small></span></div>
+            <div data-player="${meRed?'black':'red'}">${SceneSound.face('机','grit')}<span>${escapeHtml(opponent?.name||(scene.practice?'AI':'大肥鱼'))}<small>${meRed?'黑':'红'}方</small></span></div>
           </div>
           <div class="story-winrate-track" aria-hidden="true">
             <div id="story-player-fill" class="story-player-fill" style="width:${DEFAULT_MATCH_PROGRESS.playerPct}%"></div>
@@ -1651,7 +1512,7 @@ function renderEmbeddedMatch(scene) {
 function getDefaultLiveHint(scene) {
   if (scene.practice && practice.mode==='classic') return '点己方棋子，再点落点。红点可能让对手直接吃将。';
   if (scene.practice) return '点带星的棋子看新走法。选中兵或叠层棋子后，点「特殊操作」或双击棋子。';
-  if (scene.day === 1) return '首局按传统走法。赢棋进入短结局，和棋、落败或认输开启棋魂篇。';
+  if (scene.day === 1) return '你执红，先行。点一枚棋子，再点亮起的落点。这一局按传统走法下。';
   if (scene.day === 10) return `让魂挑战：你已让出${formatHandicapKeys()}，当前让魂分 ${getHandicapScore()}。`;
   if (scene.day === 9) return '双方全魂觉醒。点击带星棋子，查看它此刻能打出的能力。';
   const piece = PIECE_BY_KEY[scene.pieceKey];
@@ -1873,15 +1734,6 @@ function matchGoalReached(scene, stats) {
   return !!stats?.win;
 }
 
-function getRetryText(scene) {
-  if (isMatchCompleted(scene)) return '';
-  const result = state.matchResults[scene.id];
-  if (!result || result.win) return '';
-  if (scene.day === 1) return '';
-  if (result.outcome === 'draw') return '上一局和棋。赢下这局才能继续剧情。';
-  return '这一局必须获胜。失败不会推进剧情，请重开或悔棋再试。';
-}
-
 function getChoicePreviewKey(slot) {
   if (state.pendingChoice?.[slot]) return state.pendingChoice[slot];
   if (state.editingSlot === slot) return null;
@@ -2078,14 +1930,14 @@ function updateMatchStatusPanel(data) {
     const label = data.turn==='draw'?'和棋':data.playerWon?'本局获胜':'本局落败';
     setText('.result-seal', data.turn === 'draw' ? '和' : data.playerWon ? '胜' : '负');
     verdict.classList.toggle('won',data.playerWon);
-    verdict.innerHTML = practice?icon(data.playerWon?'crown':'flag'):SceneSound.face('裁','smile')+'<b>豆包'+SceneSound.voiceCredit+'</b>';
+    verdict.innerHTML = practice?icon(data.playerWon?'crown':'flag'):SceneSound.face('裁','smile')+'<b>豆包</b>';
     verdict.append(document.createTextNode([practice ? label : VoiceBook[decision][1].replace(/[！。]$/,''), data.endDetail].filter(Boolean).join(' · ')));
   }else{
     const exit=document.querySelector('.story-game-actions [data-action="exit-match"]');
     if (exit) {
-      const home = state.activeMatch === PRACTICE_MATCH_SCENE.id && !practiceFromStory;
+      const home = state.activeMatch === PRACTICE_MATCH_SCENE.id;
       exit.classList.remove('advance');
-      buttonLabel(exit, home ? 'home' : 'story', home ? '返回首页' : '返回剧情');
+      buttonLabel(exit, home ? 'home' : 'story', exit.dataset.idleLabel);
     }
   }
   const side = document.querySelector('.story-game-side');
@@ -2140,7 +1992,7 @@ function showNextChapter(button){
   cancelFollow?.();
   const badge=document.querySelector('.game-verdict');
   if(!button?.isConnected||!badge||document.hidden)return;
-  let left=9;
+  let left=6;
   const stop=document.createElement('button');
   stop.className='stay-board';stop.type='button';stop.title='取消自动连播';
   stop.textContent='留在棋盘';
@@ -2151,14 +2003,14 @@ function showNextChapter(button){
     document.removeEventListener('click',check,true);
     document.removeEventListener('keydown',check,true);
     stop.remove();
-    if(button.isConnected&&button.classList.contains('advance'))buttonLabel(button,'story','继续剧情');
+    if(button.isConnected&&button.classList.contains('advance'))buttonLabel(button,'story','下一幕');
     cancelFollow=null;
   };
   const check=e=>{if(!button.contains(e.target)&&!stop.contains(e.target)&&e.key!=='Tab')reset()};
   const tick=()=>{
     if(!button.isConnected||!button.classList.contains('advance')||app.querySelector('dialog[open]')||!state.activeMatch)return reset();
     if(left<=0){reset();closeMatch();return}
-    buttonLabel(button,'story',`继续剧情 ${left--}`);
+    buttonLabel(button,'story',`下一幕 ${left--}`);
   };
   const timer=setInterval(tick,1000);
   cancelFollow=reset;stop.onclick=reset;
@@ -2171,15 +2023,15 @@ function showMatchFinishedPanel(scene, goalReached, result = state.matchResults[
   const hint = document.querySelector('#story-live-hint');
   if (hint) {
     if (result?.outcome === 'draw') {
-      hint.textContent = scene.practice ? '本局和棋，不影响剧情进度。' : scene.day===1 ? '双方和棋，回到剧情继续。' : '本局和棋。需要获胜才能过关，可以悔棋或重开。';
+      hint.textContent = scene.practice ? '本局和棋，不影响剧情进度。' : scene.day===1 ? '双方握手言和。' : '本局和棋。需要获胜才能过关，可以悔棋或重开。';
     } else if (scene.practice) {
       hint.textContent = result?.win
         ? '这局你赢了。练习结果不影响剧情进度。'
         : '这局 AI 获胜。练习结果不影响剧情进度。';
     } else if (scene.day === 1) {
       hint.textContent = result?.win
-        ? '首局告捷！小鲸把棋盘转了半圈，想再看一次那步棋。'
-        : '第一局结束。回到剧情，看看棋盒里发生了什么。';
+        ? '首局告捷！你守住了人类的擂台。'
+        : '第一局结束。场外的记者还在等你。';
     } else if (scene.day === 9 && goalReached) {
       hint.textContent = '第八胜！你赢下了这场十五番棋。';
     } else if (scene.day === 10) {
@@ -2193,15 +2045,20 @@ function showMatchFinishedPanel(scene, goalReached, result = state.matchResults[
     }
     hint.classList.add('active');
   }
+  const score = document.querySelector('.series-score');
+  if (goalReached && !scene.practice && score && scene.day <= 9) {
+    const { playerWins, aiWins } = getScoreAfterDay(scene.day);
+    score.innerHTML = `<i>你</i> ${playerWins} <em>∶</em> ${aiWins} <i>大肥鱼</i>`;
+  }
   const exitButton = document.querySelector('.story-game-actions [data-action="exit-match"]');
   if (exitButton) {
     const label = scene.practice
-      ? (practiceFromStory ? '返回剧情' : '返回首页')
+      ? '返回首页'
       : scene.day === 1 && result?.win
       ? '查看结局'
-      : goalReached ? '继续剧情' : '返回剧情';
+      : goalReached ? '下一幕' : exitButton.dataset.idleLabel;
     exitButton.classList.toggle('advance', !scene.practice && goalReached);
-    buttonLabel(exitButton, scene.practice && !practiceFromStory ? 'home' : 'story', label);
+    buttonLabel(exitButton, scene.practice ? 'home' : 'story', label);
     if(goalReached&&!scene.practice)showNextChapter(exitButton);
   }
 }
@@ -2316,7 +2173,21 @@ function bindEvents() {
   }
 }
 
+function confirmBoardExit(leave) {
+  const review = app.querySelector('[data-game-command="review"]');
+  if (!review || review.disabled || app.querySelector('.game-verdict:not([hidden])')) return leave();
+  askInGame('离开这盘棋？', '当前棋局不会保存，已完成的章节和棋谱会保留。', '离开', leave);
+}
+
+function leaveBoard() {
+  postGameCommand('abort-ai');
+  state.activeMatch = null;
+  atHome = true;
+  render();
+}
+
 function handleStoryAction(button, event) {
+  if (state.activeMatch && button.dataset.action === 'home') return confirmBoardExit(leaveBoard);
   if (handleHallAction(button)) return;
   if (button.dataset.action==='skip-entry') return SoulStage.finish();
   if (button.dataset.action==='motion') return SoulStage.toggle(button);
@@ -2324,10 +2195,8 @@ function handleStoryAction(button, event) {
   const action = button.dataset.action;
   if (action === 'recent-move')return postGameCommand('review',{ply:Number(button.dataset.ply)});
   if (action === 'preview-mode')return BoardAssist.toggle(button);
-  if (action === 'view-cinema') return Cinema.show();
   if (action === 'read-game') return Chronicle.open(Number(button.dataset.day),button);
   if (action === 'reel-shelf') return Chronicle.shelf(button);
-  if (action === 'return-route') return resumeRoute();
   if (action === 'soul-roster') SoulStage.showRoster(buildScenes()[state.currentScene]);
   if (action === 'roster-guide') {
     button.closest('dialog').close();
@@ -2339,10 +2208,27 @@ function handleStoryAction(button, event) {
   if (action === 'next') goScene(state.currentScene + 1);
   if (action === 'track') {
     const index = Number(button.dataset.index);
-    if (index === state.currentScene) button.closest('dialog')?.close();
+    if (index === state.currentScene) {
+      button.closest('dialog')?.close();
+      if (!state.activeMatch && app.querySelector('.novel')) goScene(index);
+    }
+    else if (state.activeMatch) {
+      button.closest('dialog')?.close();
+      confirmBoardExit(() => goScene(index));
+    }
     else goScene(index);
   }
-  if (action === 'exit-match') closeMatch();
+  if (action === 'exit-match') {
+    const scene = buildScenes()[state.currentScene];
+    if (state.activeMatch === PRACTICE_MATCH_SCENE.id || button.classList.contains('advance')) return closeMatch();
+    return confirmBoardExit(() => {
+      if (scene.pieceKey) {
+        state.editingSlot = scene.slot;
+        goScene(state.currentScene - 2);
+      } else if (scene.day === 10) goScene(state.currentScene - 1);
+      else leaveBoard();
+    });
+  }
   if (action === 'jump-trial') {
     const trial = app.querySelector('.trial');
     trial.scrollIntoView({block:'start',behavior:SoulStage.reduced()?'instant':'smooth'});
@@ -2371,15 +2257,17 @@ function handleStoryAction(button, event) {
       goScene(target);
     }
   }
-  if (action === 'restart') {
-    askInGame('重新开始剧情？', '本次剧情进度、赛果和棋谱将被清除。手动存档、通关存档和图鉴练习记录会保留。', '重新开始', () => {
-      if (state.activeMatch) postGameCommand('abort-ai');
-      toggleGameInfoPanel(false);
-      restoreProgress({});
-      saveState();
-      render();
-    });
-  }
+  if (action === 'restart') askRestart();
+}
+
+function askRestart() {
+  askInGame('重新开始剧情？', '本次剧情进度、赛果和棋谱将被清除。手动存档、通关存档和图鉴练习记录会保留。', '重新开始', () => {
+    if (state.activeMatch) postGameCommand('abort-ai');
+    toggleGameInfoPanel(false);
+    restoreProgress({});
+    saveState();
+    render();
+  });
 }
 
 function toggleStoryTrack(button) {
@@ -2452,7 +2340,7 @@ window.addEventListener('keydown',event=>{
     app.querySelector(`.soul-list [data-piece="${PIECES[(current+direction+7)%7].key}"]`).click();
     return;
   }
-  if (!app.querySelector('.story-track') || event.repeat || event.target.closest('.choice-panel,.track-scroll')) return;
+  if (state.activeMatch || app.querySelector('.novel') || !app.querySelector('.story-track') || event.repeat || event.target.closest('.choice-panel,.track-scroll')) return;
   const scene = buildScenes()[state.currentScene];
   if (scene.kind==='choice' || scene.kind==='handicap-choice') return;
   if (direction===-1 && state.currentScene>0) {
@@ -2470,6 +2358,7 @@ window.render_game_to_text = () => {
   return JSON.stringify({
     type: app.querySelector('.arena') ? 'arena' : atHome ? 'home' : state.activeMatch ? 'match' : 'narrative',
     currentScene: state.currentScene,
+    storyLine: state.storyLine,
     maxScene: state.maxScene,
     sceneId: scene?.id,
     sceneTitle: scene?.title,

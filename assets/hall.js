@@ -1,6 +1,5 @@
 let atHome = true;
 let featured = 'horse';
-let practiceFromStory = false;
 let practice = { mode: 'kw', side: 'red' };
 let soundOn = localStorage.getItem('kw_sound') !== 'off';
 let audioContext;
@@ -92,7 +91,7 @@ function toolsBar(match=false) {
   </nav>`;
 }
 function masthead(title,match=false) {
-  return `<header class="mast"><button class="back" data-action="${match?'exit-match':'home'}">${icon('back')}${match && (state.activeMatch !== 'practice-match' || practiceFromStory)?'剧情':'首页'}</button><strong>${title}</strong>${toolsBar(match)}</header>`;
+  return `<header class="mast"><button class="back" data-action="${match?'exit-match':'home'}">${icon('back')}首页</button><strong>${title}</strong>${toolsBar(match)}</header>`;
 }
 function renderHome() {
   SceneSound.enter();
@@ -166,7 +165,6 @@ function setupPractice() {
     practice=Object.fromEntries(new FormData(e.target));
     PRACTICE_MATCH_SCENE.matchTitle=practice.mode==='kw'?'七魂全开':'传统象棋';
     el.close();
-    practiceFromStory=!atHome;
     atHome=false;
     startPracticeMatch();
   };
@@ -208,6 +206,7 @@ function handleHallAction(button) {
     case 'audio':
       soundOn=!soundOn;
       SceneSound.sync();
+      Cinema.soundChanged();
       localStorage.setItem('kw_sound',soundOn?'on':'off');
       for (const control of app.querySelectorAll('[data-action=audio]')) {
         control.setAttribute('aria-pressed',soundOn);
@@ -215,13 +214,12 @@ function handleHallAction(button) {
         control.innerHTML=icon(soundOn?'sound':'mute');
       }
       break;
-    case 'hear-line': SceneSound.replay(button);return true;
     case 'home': atHome=true; render(); break;
     case 'feature':
       switchFeatured(piece);
       app.querySelector('.soul-list [aria-pressed=true]').focus({preventScroll:true});
       break;
-    case 'story': atHome=false; render(); if(state.activeMatch) resetMatchPanel(); else Cinema.follow(); break;
+    case 'story': atHome=false; playStone(); render(); return true;
     case 'guide': guide(piece); break;
     case 'last-letter': showLetter(); break;
     case 'practice': setupPractice(); break;

@@ -4,7 +4,8 @@ const SceneSound = (() => {
     裁: '裁判 · 豆包',
     心: '八冠王 · 心声',
     我: '八冠王',
-    机: '小鲸',
+    机: '大肥鱼',
+    旁: '旁白',
     马: '马魂',
     兵: '兵魂',
     炮: '炮魂',
@@ -48,15 +49,6 @@ const SceneSound = (() => {
     setFace(actors[0], '我', mine ? mood : reply);
     setFace(actors[1], '机', mine ? reply : mood);
   }
-  const declaim = {
-    rook: 'heroRook',
-    horse: 'heroHorse',
-    cannon: 'heroCannon',
-    pawn: 'heroPawn',
-    bishop: 'heroBishop',
-    advisor: 'heroAdvisor',
-    king: 'heroKing',
-  };
   const marks = { wry: '…', star: '✦', grit: '!', sweat: '…', smile: '♪', shock: '!?', wonder: '?' };
   const defaults = { music: 22, voice: 86, effects: 75 };
   const levels = { ...defaults };
@@ -162,38 +154,17 @@ const SceneSound = (() => {
       ramp();
     };
     // Tempo is baked into each recording, including previews and replays.
-    audio.src = './assets/audio/voice/' + id + '.mp3?v=tempo110';
+    audio.src = './assets/audio/voice/' + id + '.mp3?v=novel1';
     audio.volume = levels.voice * 0.01;
     pending = setTimeout(end, Math.max(4800, (VoiceBook[id][3] + 3) * 1000));
     audio.play().catch(end);
     return true;
   }
-  function lines(scene) {
-    if (scene.quoteCue) return [scene.quoteCue];
-    if (scene.kind === 'awakening') return [declaim[scene.pieceKey]];
-    return [];
-  }
   function quote(scene) {
-    const ids = lines(scene);
-    return ids.length
-      ? '<div class="spoken-lines">' + ids.map(button).join('') + '</div>'
-      : '<blockquote>' + scene.quote + '</blockquote>';
+    return '<blockquote>' + scene.quote + '</blockquote>';
   }
-  // Shown with the announcer in the reader, full-screen playback and verdict.
-  const voiceCredit = '<small class="voice-credit">AI 生成配音</small>';
-  function speaker(role, cue) {
-    return cue === 'hello' ? '小鲸 · DeepSeek' : names[role] || '';
-  }
-  function byline(role, cue) {
-    return speaker(role, cue) + (role === '裁' ? voiceCredit : '');
-  }
-  function button(id) {
-    const [role, text, mood] = VoiceBook[id],
-      color = role === '机' || role === '裁' ? 'jade' : role === '心' ? 'thought' : 'warm';
-    return `<button type="button" class="voice-line ${color}" data-action="hear-line" data-cue="${id}" aria-label="重听${names[role]}${role === '裁' ? '，AI 生成配音' : ''}，${text}">
-      <span class="portrait">${face(role, mood)}<i>${marks[mood] || ''}</i></span>
-      <span class="delivery"><b>${byline(role, id)}</b><span>${text}</span></span>
-      <span class="waveform" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>`;
+  function byline(role) {
+    return names[role] || '';
   }
   function score(scene, match = false) {
     mode = match
@@ -217,8 +188,7 @@ const SceneSound = (() => {
     ramp();
   }
   function perform(id, element, done, inherit) {
-    // When the same line is already playing on the page, move the caption
-    // and completion callback to the theatre without repeating its opening.
+    // Resume the same take without repeating the beginning of the paragraph.
     if (inherit && playhead(id) !== null) {
       const take = channel;
       take.element?.classList.remove('talking');
@@ -242,7 +212,7 @@ const SceneSound = (() => {
     lastLine = lastPly = historyPly = peak = 0;
     lead = 50;
     score(scene, match);
-    // Story playback belongs to Cinema. Manual pages only speak when tapped.
+    // Only the active chapter can start or resume a spoken paragraph.
   }
   function line(id, didMove = 0, force = false) {
     const card = document.querySelector('.soul-voice');
@@ -435,23 +405,10 @@ const SceneSound = (() => {
       lastLine = 0;
     }
   }
-  function replay(el) {
-    if (!el.dataset.cue) return;
-    const playing = el === channel?.element;
-    stop();
-    if (!playing && soundOn && levels.voice) speak(el.dataset.cue, el);
-    else if (!soundOn || !levels.voice) {
-      el.querySelector('b').textContent = '语音已关闭';
-      setTimeout(() => {
-        if (el.isConnected)
-          el.querySelector('b').innerHTML = byline(VoiceBook[el.dataset.cue][0], el.dataset.cue);
-      }, 1300);
-    }
-  }
   function control() {
     return `<div class="sound-mix">${[
       ['music', '配乐'],
-      ['voice', '对白'],
+      ['voice', '配音'],
       ['effects', '音效'],
     ]
       .map(
@@ -505,17 +462,14 @@ const SceneSound = (() => {
     perform,
     playhead,
     hold,
-    lines,
     names,
     byline,
-    voiceCredit,
     quote,
     control,
     respond,
     swing,
     finish,
     verdict,
-    replay,
     reset,
     sync,
     levels,
@@ -523,7 +477,6 @@ const SceneSound = (() => {
     stop,
     face,
     setFace,
-    button,
     react,
   };
 })();

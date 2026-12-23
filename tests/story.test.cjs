@@ -64,13 +64,13 @@ test('旧档可以读，赛后手数取双方落子，重赛失利保留原胜�
     const match = buildScenes().find(s=>s.id==='match-2');
     completeMatchFromGame(match,{win:true,outcome:'win',totalMoves:9,plies:18})
   `);
-  assert.match(run('renderAfterMatch(match)'), /共 18 手/);
+  assert.match(run('resultCaption(match)'), /共 18 手/);
   run("completeMatchFromGame(match,{win:false,outcome:'loss',totalMoves:5,plies:9})");
   assert.equal(run('getMatchResultForDay(2).plies'), 18);
   assert.equal(run('loadState().matchResults["match-2"].win'), true);
   assert.equal(run('getScore().playerWins'), 1);
   run('delete state.matchResults["match-2"].plies');
-  assert.doesNotMatch(run('renderAfterMatch(match)'), /共 9 手/);
+  assert.doesNotMatch(run('resultCaption(match)'), /共 9 手/);
 });
 
 test('换让魂组合时显示新挑战，已解锁的结局和最佳分数保留', () => {
@@ -125,7 +125,7 @@ test('尾声残局只有一手能解围，其他七种都有实际杀王应手',
   );
 });
 
-test('连播会停在开局与选魂前，结尾保留残局图，浏览不写进度', () => {
+test('连播衔接实战与选魂，奖杯后可选残局或番外，计算播放顺序不改进度', () => {
   const run = storySession();
   run(`const initial=buildScenes(),snapshot=JSON.stringify(state);
         const intro=Cinema.program(initial,0)`);
@@ -140,14 +140,15 @@ test('连播会停在开局与选魂前，结尾保留残局图，浏览不写�
   assert.equal(run("to('match-1')"), 'choice-2');
   assert.equal(run("to('match-8')"), 'match-9');
   assert.equal(run("show('match-9').letter"), true);
-  assert.equal(run("to('match-9')"), 'ending');
+  assert.equal(run("to('match-9')"), 'handicap-intro');
+  assert.equal(run("show('match-9').parts.at(-1).scene.id"), 'ending');
   assert.equal(run("to('handicap-intro')"), 'handicap-choice');
   for (let day = 2; day <= 8; day++) {
     assert.equal(run(`to('awakening-${day}')`), 'match-' + day);
     if (day < 8) assert.equal(run(`to('match-${day}')`), 'choice-' + (day + 1));
     assert.equal(
       run(`show('awakening-${day}').parts[0].beats[0].words`),
-      run(`VoiceBook[SceneSound.lines(all[start('awakening-${day}')])[0]][1]`),
+      run(`VoiceBook[PIECE_BY_KEY[state.selected[${day}-2]].memory][1]`),
     );
   }
   assert.doesNotMatch(run("getMatchBody(all[start('match-1')]).join('')"), /借.*棋谱|带回去/);
@@ -195,7 +196,7 @@ test('让魂复盘保留当时的逐枚觉醒状态；旧档和损坏棋谱都�
   assert.equal(run('first[9][7].upgraded'), true);
   assert.equal(run('Chronicle.card(3)'), '');
   assert.equal(run("getMatchResultForDay(10).reel='baddata1';Chronicle.card(10)"), '');
-  assert.match(run("renderAfterMatch(buildScenes().find(s=>s.day===3&&s.kind==='match'))"), /粉笔/);
+  assert.match(run("Cinema.program(buildScenes(),buildScenes().findIndex(s=>s.id==='match-3')).parts[0].beats.map(b=>b.words).join('')"), /粉笔/);
 });
 
 test('遍历七魂的全部唤醒顺序，末两夜、先后手和对手已学棋魂随所选路线变化', () => {
@@ -214,7 +215,7 @@ test('遍历七魂的全部唤醒顺序，末两夜、先后手和对手已学�
       const scenes=buildScenes(),find=id=>scenes.find(s=>s.id===id);
       const last=PIECE_BY_KEY[order[6]];
       if(!find('match-7').body.at(-1).includes('没醒的'+last.name)||
-         !find('match-8').body[1].includes(last.title)||!find('before-final').body[1].includes(last.title))throw Error(order.join());
+         !find('match-8').body[1].includes(last.title)||!find('match-9').objective.includes(last.title))throw Error(order.join());
       for(let i=0;i<7;i++){
         const d=i+2,selected=order[i];
         const config=getMatchConfig(find('match-'+d));
@@ -256,22 +257,28 @@ test('图鉴七个练习的线路从真实落点生成，试走和其他可选�
   assert.equal(drill.king[0], 'eat');
 });
 
-test('首章按场次发声，七魂出场各有旁白，短结局不重复接话', () => {
+test('以第二人称叙述为主，主角的心声与对白、裁判开局、七魂旁白和短结局衔接正确', () => {
   const run = storySession();
   const cues = run('Cinema.program(buildScenes(),0).parts.flatMap(p=>p.beats.map(b=>b.cue))');
   assert.ok(cues.every(Boolean));
-  assert.ok(cues.includes('judgeSign'));
+  assert.equal(cues[0], 'firstCup');
+  assert.ok(cues.includes('clause'));
+  const roles = run("Cinema.program(buildScenes(),0).parts.flatMap(p=>p.beats.map(b=>b.role))");
+  assert.ok(roles.filter(r=>r==='旁').length / roles.length > .7);
+  assert.ok(roles.includes('心') && roles.includes('我'));
+  assert.match(run("VoiceBook.firstCup[1]"), /你第一次夺得全国冠军时/);
+  assert.doesNotMatch(run('Cinema.frame()'), /dialog|看演出|全屏演出|图文阅读/);
   assert.equal(cues.at(-1), 'judgeStart');
   run("state.completedDays=[1]; state.matchResults={'match-1':{outcome:'win',win:true,plies:3}}");
   const short = run(
     'Cinema.program(buildScenes(),5).parts.flatMap(p=>p.beats.map(b=>b.cue).filter(Boolean))',
   );
-  assert.deepEqual(Array.from(short), ['short', 'again', 'tomorrow', 'nap']);
+  assert.deepEqual(Array.from(short), ['oldWin', 'awake', 'again']);
   run(
     "state.matchResults['match-1']={outcome:'loss',win:false,plies:3};state.selected=ALL_PIECE_KEYS;state.completedDays=[1,2,3,4,5,6,7,8,9]",
   );
   const cast = run(`const route=buildScenes();
-    route.map((scene,i)=>scene.kind==='awakening'?Cinema.program(route,i).parts[0].beats[1].cue:null).filter(Boolean)`);
+    route.map((scene,i)=>scene.kind==='awakening'?Cinema.program(route,i).parts[0].beats[0].cue:null).filter(Boolean)`);
   assert.equal(new Set(cast).size, 7);
   assert.ok(cast.every((cue) => cue.startsWith('see')));
   assert.equal(run('SceneSound.verdict(getPlayerSideForDay(2))'), 'judgeBlack');
@@ -317,4 +324,48 @@ test('七种演练的拟音与实走阶段一致，连爆按轮次，弱动效�
     seq.blast(1,[{col:2},{col:6}]);echoes;`);
   assert.equal(result.length, 1);
   assert.equal(result[0].col, 4);
+});
+
+
+test('首局按真实赛果讲述，未落子不提棋风，和棋不说输棋，最终冠军呼应序章', () => {
+  const run = storySession();
+  run(`
+    state.completedDays=[1,2,3,4,5,6,7,8,9];
+    state.selected=[...ALL_PIECE_KEYS];
+    const result=state.matchResults['match-1']={win:false,plies:0,outcome:'loss'};
+    const play=id=>{
+      const list=buildScenes();
+      return Cinema.program(list,list.findIndex(s=>s.id===id)).parts.flatMap(p=>p.beats);
+    };
+    const prose=id=>play(id).map(b=>b.words).join(' ');
+  `);
+  assert.match(run("prose('match-1')"),/还没走出第一步/);
+  assert.doesNotMatch(run("prose('match-1')"),/掌握了你的棋风|长考|过去的输棋/);
+  run("Object.assign(result,{outcome:'draw',plies:70,playerLabel:'马二进三'})");
+  assert.match(run("prose('match-1')"),/下成了和棋.*马二进三/);
+  assert.doesNotMatch(run("prose('match-1')"),/过去的输棋|没走出第一步/);
+  run("result.outcome='loss'");
+  assert.match(run("prose('match-1')"),/掌握了你的棋风.*怀疑棋盘本身.*七次先机/);
+  assert.match(run("prose('match-9')"),/第九座奖杯.*属于人类/);
+  assert.match(run("prose('match-8')"),/只差一局.*没有被追上.*棋子一样了/);
+  assert.equal(run("restoreProgress({storyLine:3});saveState();loadState().storyLine"),3);
+  assert.equal(run("normalizeState({}).storyLine"),0);
+});
+
+
+test('让魂选择页确认相同组合会开新局，浏览旧赛果仍保留棋谱', () => {
+  const run = storySession();
+  run(`
+    state.selected = [...ALL_PIECE_KEYS];
+    state.completedDays = [1,2,3,4,5,6,7,8,9,10];
+    state.handicapDisabled = ['horse-left'];
+    state.matchResults['match-handicap'] = { win: true, handicapDisabled: ['horse-left'], plies: 44 };
+    state.currentScene = buildScenes().findIndex(s => s.id === 'handicap-choice');
+    let launched;
+    startMatch = scene => launched = scene.id;
+    completeCurrentScene();
+  `);
+  assert.equal(run('launched'), 'match-handicap');
+  assert.equal(run('getMatchResultForDay(10).plies'), 44);
+  assert.equal(run('isMatchCompleted(buildScenes()[state.currentScene])'), true);
 });

@@ -73,6 +73,43 @@ test('预判不能跨越实际手数、棋层、合体情况、觉醒状态或�
   }
 });
 
+
+test('离线预判在后台线程启动前保留脚本，回复、失败和提前取消后均能释放', () => {
+  for (const signal of ['message', 'error', 'cancel', 'throw']) {
+    let released = 0;
+    let timer = null;
+    const ctx = {
+      location: { protocol: 'file:' },
+      Blob,
+      URL: {
+        createObjectURL: () => 'blob:story',
+        revokeObjectURL(url) { assert.equal(url, 'blob:story'); released++; },
+      },
+      Worker: class extends EventTarget {
+        constructor() {
+          super();
+          if (signal === 'throw') throw new Error('launch failed');
+        }
+      },
+      setTimeout(fn) { timer = fn; return 1; },
+      clearTimeout() { timer = null; },
+    };
+    for (const file of ['search-data', 'search-core', 'engine']) {
+      vm.runInNewContext(fs.readFileSync(require.resolve('../assets/' + file + '.js'), 'utf8'), ctx);
+    }
+    if (signal === 'throw') assert.throws(() => ctx.startSearchWorker(''), /launch failed/);
+    else {
+      const worker = ctx.startSearchWorker('?mode=mixed');
+      assert.equal(released, 0);
+      if (signal === 'cancel') timer();
+      else worker.dispatchEvent(new Event(signal));
+      worker.dispatchEvent(new Event('message'));
+    }
+    assert.equal(released, 1);
+    assert.equal(timer, null);
+  }
+});
+
 test('预判已找到可验证的开局应手时不重复启动搜索', async () => {
   const { forecast, send, calls, messages } = scenario('book');
   const input = await forecast();

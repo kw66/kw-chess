@@ -2,80 +2,55 @@
 // Older save files have the same story route but no recorded moves.
 const Chronicle = (() => {
   const places = {
-    1: ['opening-duel','第一局 · 散场','八冠王和小鲸坐在棋盘两侧'],
-    2: ['post','发送之前','八冠王的手指停在键盘上，小鲸从屏幕后探出头'],
+    1: ['opening-duel','第一局 · 散场','八冠王和大肥鱼坐在棋盘两侧'],
+    2: ['post','屏幕一角','八冠王的手指停在键盘上，大肥鱼从屏幕后探出头'],
     3: ['chalk','棋院门口','八冠王和两个孩子蹲在石板路上，用粉笔拆棋'],
-    4: ['fold','还你一匹马','小鲸在掌心里托着一匹折纸小马'],
+    4: ['fold','纸马里的棋谱','大肥鱼在掌心里托着一匹折纸小马'],
     5: ['interview','记者席','八冠王朝围上来的记者竖起一根手指'],
-    6: ['club','换边','三个年轻棋手围着一块磁性棋盘拆棋'],
-    7: ['lamp','最后一个位置','看台空了，八冠王手掌上立着那匹纸马'],
-    8: ['midnight','第七缕光','月光下，小鲸从棋盒中轻轻牵起一缕金光'],
-    9: ['promise','剩下六盘','朝阳照进来，八冠王与小鲸隔着棋盒碰拳'],
-    10: ['final','加赛','棋手和小鲸隔着晨光相望，战马与青龙迎面相逢'],
+    6: ['club','换一边想','三个年轻棋手围着一块磁性棋盘拆棋'],
+    7: ['lamp','最后一枚','看台空了，八冠王手掌上立着那匹纸马'],
+    8: ['midnight','第七缕光','月光下，大肥鱼从棋盒中轻轻牵起一缕金光'],
+    9: ['promise','第八胜','朝阳照进来，八冠王与大肥鱼隔着棋盒碰拳'],
+    10: ['final','加赛','棋手和大肥鱼隔着晨光相望，战马与青龙迎面相逢'],
   };
   function art(day) {
     const [name, place, alt] = places[day];
     return { name, place, src: './assets/story-art/q-' + name + '.webp', alt };
   }
+  // Only the new soul and the remaining one vary with the chosen route.
   function passage(day, key) {
-    const soul=PIECE_BY_KEY[key]?.title;
+    const soul = PIECE_BY_KEY[key]?.title;
     switch (day) {
       case 2:
         return [
-          {cue:'post'}, {cue:'send'},
-          {cue:'appendix'},
-          {cue:'reply'}, {cue:'winfair'},
+          { cue: 'cheers' }, { cue: 'log' },
+          `「第 2 局棋谱已收录。正在学习${soul}。」`,
         ];
       case 3:
-        return [
-          {cue:'chalk'},
-          {cue:'chalkLine'},
-          {cue:'side'}, {cue:'answer'},
-          {cue:'switchLine'},
-        ];
+        return [{ cue: 'chalk' }, { cue: 'kids' }, { cue: 'outrun' }];
       case 4:
-        return [
-          {cue:'fold'}, {cue:'why'},
-          {cue:'paper'},
-          {cue:'debt'}, {cue:'lesson'},
-          {cue:'foldBack'},
-        ];
+        return [{ cue: 'fold' }, { cue: 'threats' }, { cue: 'anticipate' }];
       case 5:
-        return [
-          {cue:'press'},
-          {cue:'finger'},
-          {cue:'fair'},
-          {cue:'wish'},
-        ];
+        return [{ cue: 'press' }, { cue: 'fair' }];
       case 6:
-        return [
-          {cue:'turn'}, {cue:'otherSide'},
-          {cue:'three'},
-          {cue:'seat'}, {cue:'prove'},
-          '「他们把照片发群里啦。你坐我那边，怎么连眉毛都跟我皱得一样？」',
-        ];
+        return [{ cue: 'lights' }, { cue: 'turn' }, { cue: 'reverse' }];
       case 7: {
-        const last=ALL_PIECE_KEYS.find(k=>!state.selected.slice(0,6).includes(k));
-        const name=PIECE_BY_KEY[last]?.name||'棋子';
+        const last = ALL_PIECE_KEYS.find(k => !state.selected.slice(0, 6).includes(k));
         return [
-          {cue:'ear'},
-          {cue:'empty'},
-          `我把纸马的耳朵捋直，放到还没醒的${name}旁边。「明天我能不能赢，就看咱俩了。」`,
+          { cue: 'stands' },
+          `纸上最后一处空白，你留给了唯一还没醒的${PIECE_BY_KEY[last].name}。`,
         ];
       }
       case 8:
         return [
-          {cue:'passBox'},
-          `最后一缕金光绕上她的指尖。是${soul}。从明天起，我俩的棋子就一模一样了。`,
-          {cue:'night'}, {cue:'scared'}, {cue:'fear'}, {cue:'true'},
+          { cue: 'oneLeft' },
+          `午夜，${soul}在大肥鱼的棋盘上亮了起来。你摸了摸棋盒，里面已经空了。`,
+          { cue: 'caught' },
         ];
       case 9:
-        return [
-          {cue:'eight'}, {cue:'fist'},
-          {cue:'promise'},
-          {cue:'tomorrow'},
-        ];
+        return [{ cue: 'clock' }, { cue: 'fist' }, { cue: 'newMove' }];
     }
+    return [];
   }
   // Retain at most one decoded game. A save contains just coordinates, action,
   // layers and score per ply. Each new match is replayed under its own setup.

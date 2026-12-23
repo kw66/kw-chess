@@ -44,10 +44,10 @@ const SoulStage = (() => {
       king: '这回换我打头阵。',
     };
     let who = p?.title || '八冠王',
-      phrase = p ? '「' + lines[p.key] + '」' : '「这个开局，我昨晚摆了十几遍。」';
+      phrase = p ? '「' + lines[p.key] + '」' : '「第一手，我来。」';
     if (scene.day === 9) {
-      who = '小鲸';
-      phrase = '「纸马放在那儿，我看得见。」';
+      who = '大肥鱼';
+      phrase = '「今天，你可别让着我。」';
     }
     if (scene.day === 10) {
       who = '八冠王';
@@ -108,7 +108,7 @@ const SoulStage = (() => {
     const key = TYPE_TO_PIECE_KEY[data.piece],
       p = PIECE_BY_KEY[key];
     const mine = data.owner === document.querySelector('.story-game-side')?.dataset.side;
-    const character = mine ? '八冠王' : '小鲸';
+    const character = mine ? '八冠王' : '大肥鱼';
     const skill = data.awake && p && data.skill && (data.signature||data.skill==='shoot'||(data.skill==='wave'&&data.capture));
     const actor = skill ? p.title : character;
     if (SceneSound.respond(data, mine, key)) return;
@@ -167,59 +167,15 @@ const SoulStage = (() => {
     const scene = buildScenes()[state.currentScene];
     if (scene?.kind === 'match') card.outerHTML = stageLine(scene);
   }
-  function atmosphere(panel, scene) {
-    const photo = panel.querySelector('figure.story-visual:not(.contract) img');
-    if (!photo) return;
-    const stage = photo.parentElement;
-    const rain = scene.id === 'after-loss',
-      leaves = ['prologue', 'prologue-future', 'ending'].includes(scene.id);
-    const overlay = document.createElement('div');
-    overlay.setAttribute('aria-hidden', 'true');
-    overlay.className = 'scene-weather ' + (rain ? 'drizzle' : leaves ? 'ginkgo' : 'starlight');
-    const count = rain ? 18 : leaves ? 7 : 12;
-    for (let i = 0; i < count; i++) {
-      const dot = document.createElement('i');
-      dot.style.setProperty('--i', i);
-      const x = rain ? 4 + ((i * 47) % 93) : (i % 2 ? 79 : 2) + ((i * 7) % 17);
-      dot.style.left = x + '%';
-      dot.style.top = rain ? '-12%' : leaves ? '-8%' : 14 + ((i * 13) % 82) + '%';
-      dot.style.animationDelay = -(i * 0.771) + 's';
-      dot.style.animationDuration =
-        (rain ? 0.77 + (i % 3) * 0.17 : leaves ? 6 + (i % 5) : 2.1 + (i % 5) * 0.56) + 's';
-      if (leaves)
-        dot.innerHTML =
-          '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffa931" d="M11 17C1 17-1 10 2 5c1-2 4-3 7-3l3 7 1-7c5 0 8 2 9 6 1 5-3 9-10 10l2 5h-2Z"/><path fill="#ffe16e" d="M10 16 3 6q2-3 6-3l3 9 2-9 4 1-6 12Z"/></svg>';
-      overlay.append(dot);
-    }
-    const place = () => {
-      if (!photo.isConnected || !photo.naturalWidth || !photo.clientHeight) return;
-      const w = Math.min(photo.clientWidth, (photo.clientHeight * photo.naturalWidth) / photo.naturalHeight);
-      const h = Math.min(photo.clientHeight, (w * photo.naturalHeight) / photo.naturalWidth);
-      Object.assign(overlay.style, {
-        width: w + 'px',
-        height: h + 'px',
-        left: photo.offsetLeft + (photo.clientWidth - w) * 0.5 + 'px',
-        top: photo.offsetTop + (photo.clientHeight - h) * 0.5 + 'px',
-      });
-    };
-    stage.classList.add('illustrated');
-    stage.append(overlay);
-    photo.addEventListener('load', place, { once: true });
-    if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(place);
-      observer.observe(photo);
-    }
-    place();
-  }
   // Keep the chapter arrows predictable. Long pages get a separate reading
   // control which scrolls this panel only, never changes progress or starts a game.
-  let observer, pageSize;
+  let pageSize;
   function readingControl(content) {
     const panel = content.parentElement;
     const actions = panel.nextElementSibling;
     if (
       !actions?.matches('.scene-actions') ||
-      !content.querySelector('.story-text,.after-copy,.record-detail,.match-brief')
+      !content.querySelector('.record-detail')
     )
       return;
     const more = document.createElement('button');
@@ -260,14 +216,12 @@ const SoulStage = (() => {
   }
   function transition(scene) {
     pageSize?.disconnect();
-    observer?.disconnect();
     const panel = document.querySelector('.story-panel:not(.is-playing) .story-content');
     if (!panel) return;
     readingControl(panel);
     if (reduced()) return;
-    atmosphere(panel, scene);
     for (const [i, el] of [
-      ...panel.querySelectorAll('.story-visual,blockquote,.story-text>p,.soul-button'),
+      ...panel.querySelectorAll('blockquote,.soul-button'),
     ].entries()) {
       el.animate(
         [
@@ -276,10 +230,6 @@ const SoulStage = (() => {
         ],
         { duration: 310, delay: Math.min(6, i) * 45, fill: 'backwards', easing: 'ease-out' },
       );
-    }
-    if (scene.kind === 'awakening') {
-      const picture = panel.querySelector('.story-visual');
-      picture?.classList.add('soul-reveal');
     }
   }
   function sync() {

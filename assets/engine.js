@@ -1181,7 +1181,24 @@ function startSearchWorker(query) {
   const body = [createXiangqi,createBoardSearch,gameSearchData,reviewedContestants,installSearchHandler]
     .map(f=>f.toString()).concat('installSearchHandler(' + JSON.stringify(query) + ');').join('\n');
   const url = URL.createObjectURL(new Blob([body],{type:'text/javascript'}));
-  try { return new Worker(url); } finally { URL.revokeObjectURL(url); }
+  // WebKit opens the local script asynchronously. Keep it available until
+  // startup completes, with a fallback for workers cancelled before replying.
+  try {
+    const worker = new Worker(url);
+    const release = () => {
+      clearTimeout(timeout);
+      worker.removeEventListener('message', release);
+      worker.removeEventListener('error', release);
+      URL.revokeObjectURL(url);
+    };
+    const timeout = setTimeout(release, 15000);
+    worker.addEventListener('message', release);
+    worker.addEventListener('error', release);
+    return worker;
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
 }
 function installSearchHandler(query) {
   const rules=createXiangqi(query);
