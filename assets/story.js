@@ -2078,7 +2078,7 @@ function updateMatchStatusPanel(data) {
     const label = data.turn==='draw'?'和棋':data.playerWon?'本局获胜':'本局落败';
     setText('.result-seal', data.turn === 'draw' ? '和' : data.playerWon ? '胜' : '负');
     verdict.classList.toggle('won',data.playerWon);
-    verdict.innerHTML = practice?icon(data.playerWon?'crown':'flag'):SceneSound.face('裁','smile')+'<b>豆包</b>';
+    verdict.innerHTML = practice?icon(data.playerWon?'crown':'flag'):SceneSound.face('裁','smile')+'<b>豆包'+SceneSound.voiceCredit+'</b>';
     verdict.append(document.createTextNode([practice ? label : VoiceBook[decision][1].replace(/[！。]$/,''), data.endDetail].filter(Boolean).join(' · ')));
   }else{
     const exit=document.querySelector('.story-game-actions [data-action="exit-match"]');

@@ -264,6 +264,31 @@
   width: 33px;
   border: 1px solid #ffe7aa;
 }
+.voice-credit {
+  display: inline-block;
+  margin-inline-start: 0.7em;
+  color: inherit;
+  font: 500 12px/1.5 var(--body);
+  letter-spacing: normal;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.theatre .caption b:has(.voice-credit) {
+  gap: 0;
+  letter-spacing: 0.03em;
+}
+.theatre .caption b:has(.voice-credit)::after {
+  display: none;
+}
+.game-verdict b .voice-credit {
+  display: block;
+  margin: 1px 0 0;
+}
+@media (max-width: 360px) {
+  .theatre .caption b:has(.voice-credit) {
+    font-size: 14px;
+  }
+}
 .game-verdict b {
   white-space: nowrap;
   font-size: 0.83em;

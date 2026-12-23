@@ -62,4 +62,4 @@
 
 ---
 
-小鲸（DeepSeek）和裁判豆包是剧情角色。棋局由游戏内的本地引擎计算，配音预先录制。书法字体使用 Ma Shan Zheng。字体授权与声音制作说明见 `assets/fonts/OFL.txt` 和 `assets/audio/credits.txt`。
+小鲸（DeepSeek）和裁判豆包是剧情角色。棋局由游戏内的本地引擎计算，角色对白均为 AI 生成配音，豆包裁判使用「爽快思思 2.0」。书法字体使用 Ma Shan Zheng。字体授权与声音制作说明见 `assets/fonts/OFL.txt` 和 `assets/audio/credits.txt`。

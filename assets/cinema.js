@@ -289,7 +289,7 @@ const Cinema = (() => {
           (v.role === '心' || !v.role ? ' prose' : '');
         if (v.role && v.role !== '心')
           line.innerHTML =
-            SceneSound.face(v.role, v.mood) + '<span><b>' + SceneSound.speaker(v.role, v.cue) + '</b></span>';
+            SceneSound.face(v.role, v.mood) + '<span><b>' + SceneSound.byline(v.role, v.cue) + '</b></span>';
         const content = document.createElement('span');
         content.textContent = decode(v.words);
         (line.querySelector('span') || line).appendChild(content);
@@ -351,11 +351,11 @@ const Cinema = (() => {
       index = i;
       const beat = parts[part].beats[index];
       const { role, mood, words: text, cue, seconds } = beat;
-      const name = SceneSound.speaker(role, cue);
+      const byline = SceneSound.byline(role, cue);
       words.className =
         'subtitles' + (role ? ' actor' : '') + (role === '机' ? ' jade' : role === '心' ? ' thought' : '');
       get('.performer').innerHTML = role ? SceneSound.face(role, mood) : '';
-      get('.caption b').textContent = name;
+      get('.caption b').innerHTML = byline;
       get('.caption p').textContent = decode(text);
       if (!SoulStage.reduced()) {
         words.animate(

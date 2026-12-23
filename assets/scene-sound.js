@@ -161,7 +161,8 @@ const SceneSound = (() => {
       line.element?.classList.add('talking');
       ramp();
     };
-    audio.src = './assets/audio/voice/' + id + '.mp3?v=cast4';
+    const version = VoiceBook[id][0] === '裁' ? 'sisi2' : 'cast4';
+    audio.src = './assets/audio/voice/' + id + '.mp3?v=' + version;
     audio.volume = levels.voice * 0.01;
     pending = setTimeout(end, Math.max(4800, (VoiceBook[id][3] + 3) * 1000));
     audio.play().catch(end);
@@ -178,15 +179,20 @@ const SceneSound = (() => {
       ? '<div class="spoken-lines">' + ids.map(button).join('') + '</div>'
       : '<blockquote>' + scene.quote + '</blockquote>';
   }
+  // Shown with the announcer in the reader, full-screen playback and verdict.
+  const voiceCredit = '<small class="voice-credit">AI 生成配音</small>';
   function speaker(role, cue) {
     return cue === 'hello' ? '小鲸 · DeepSeek' : names[role] || '';
+  }
+  function byline(role, cue) {
+    return speaker(role, cue) + (role === '裁' ? voiceCredit : '');
   }
   function button(id) {
     const [role, text, mood] = VoiceBook[id],
       color = role === '机' || role === '裁' ? 'jade' : role === '心' ? 'thought' : 'warm';
-    return `<button type="button" class="voice-line ${color}" data-action="hear-line" data-cue="${id}" aria-label="重听${names[role]}，${text}">
+    return `<button type="button" class="voice-line ${color}" data-action="hear-line" data-cue="${id}" aria-label="重听${names[role]}${role === '裁' ? '，AI 生成配音' : ''}，${text}">
       <span class="portrait">${face(role, mood)}<i>${marks[mood] || ''}</i></span>
-      <span class="delivery"><b>${speaker(role, id)}</b><span>${text}</span></span>
+      <span class="delivery"><b>${byline(role, id)}</b><span>${text}</span></span>
       <span class="waveform" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>`;
   }
   function score(scene, match = false) {
@@ -435,7 +441,7 @@ const SceneSound = (() => {
       el.querySelector('b').textContent = '语音已关闭';
       setTimeout(() => {
         if (el.isConnected)
-          el.querySelector('b').textContent = speaker(VoiceBook[el.dataset.cue][0], el.dataset.cue);
+          el.querySelector('b').innerHTML = byline(VoiceBook[el.dataset.cue][0], el.dataset.cue);
       }, 1300);
     }
   }
@@ -498,7 +504,8 @@ const SceneSound = (() => {
     hold,
     lines,
     names,
-    speaker,
+    byline,
+    voiceCredit,
     quote,
     control,
     respond,

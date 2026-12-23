@@ -118,6 +118,7 @@ test('剧情十个场景的插画可用，按角色或按天生成的文件名�
   for (const key of Object.keys(clips)) {
     const html = button(key);
     assert.doesNotMatch(html, /undefined|NaN/);
+    if (clips[key][0] === '裁') assert.match(html, /AI 生成配音/);
     const src = html.match(/<img src="\.\/assets\/story-art\/([^"]+)"/)?.[1];
     assert.ok(available.includes(src), key);
     faces.add(src);
