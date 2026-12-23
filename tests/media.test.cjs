@@ -126,3 +126,58 @@ test('剧情十个场景的插画可用，按角色或按天生成的文件名�
     assert.ok(sources.includes(name) || srcs.includes(name) || faces.has(name), name);
   }
 });
+
+test('离线和缺少 Web Audio 的浏览器都能播放独立棋盘音效，静音能截停尾音', () => {
+  const events = [];
+  class Player {
+    play() {
+      events.push(this);
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+    }
+  }
+  const board = fs.readdirSync(path.join(assets, 'audio/board'));
+  const browser = vm.createContext({
+    soundOn: true,
+    Audio: Player,
+    audioContext: undefined,
+    SceneSound: { levels: { effects: 75 } },
+    window: { location: { protocol: 'file:' }, addEventListener() {} },
+    document: { hidden: false, addEventListener() {} },
+  });
+  const mixer = vm.runInContext(script('board-audio.js') + '\nBoardAudio;', browser);
+  const keys = [
+    'lift',
+    'wood',
+    'take',
+    'hoof',
+    'dash',
+    'ram',
+    'fire',
+    'fuse',
+    'blast',
+    'blade',
+    'quake',
+    'stack',
+    'join',
+    'rise',
+  ];
+  for (const key of keys) mixer.play({ key });
+  assert.deepEqual(board.sort(), keys.map((k) => k + '.mp3').sort());
+  assert.deepEqual(
+    events.map((p) => p.src),
+    keys.map((k) => './assets/audio/board/' + k + '.mp3'),
+  );
+  assert.ok(events.every((p) => p.volume > 0 && p.volume <= 0.75));
+  assert.ok(events.every((p) => fs.statSync(path.join(assets, '..', p.src)).size > 1024));
+  browser.soundOn = false;
+  mixer.sync();
+  assert.ok(events.every((p) => p.paused));
+  mixer.play({ key: 'wood' });
+  browser.soundOn = true;
+  browser.document.hidden = true;
+  mixer.play({ key: 'take' });
+  assert.equal(events.length, keys.length);
+});

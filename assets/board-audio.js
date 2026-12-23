@@ -1,4 +1,4 @@
-// All boards share one decoded sample bank, including offline games.
+// All boards share the same effects. Direct file opens also work without fetch.
 // Maintain a few independent tails for consecutive footsteps and blasts.
 const BoardAudio = (() => {
   const gainByKey = {
@@ -17,69 +17,90 @@ const BoardAudio = (() => {
     join: 0.45,
     rise: 0.48,
   };
-  const live = new Set(),
+  const samples = new Map(),
+    live = new Map(),
     timers = new Set();
-  let ready,
-    bus,
-    revision = 0;
+  let bus;
   const enabled = () => soundOn && SceneSound.levels.effects > 0 && !document.hidden;
+  const level = () => SceneSound.levels.effects / 100;
+  const path = (key) => './assets/audio/board/' + key + '.mp3';
   function prepare() {
-    if (!enabled() || !window.AudioContext) return;
-    if (!audioContext) audioContext = new AudioContext();
+    if (!enabled() || !window.AudioContext || window.location.protocol === 'file:') return;
+    audioContext ??= new AudioContext();
     const ctx = audioContext;
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    if (!ready) {
-      bus = ctx.createGain();
-      bus.gain.value = SceneSound.levels.effects / 100;
-      bus.connect(ctx.destination);
-      const bytes = Uint8Array.from(atob(BoardBank.mp3), (c) => c.charCodeAt(0));
-      ready = ctx.decodeAudioData(bytes.buffer).catch(() => null);
+    if (bus) return;
+    bus = ctx.createGain();
+    bus.gain.value = level();
+    bus.connect(ctx.destination);
+    // Each sample can become available independently. If an action is
+    // triggered before decoding completes, let a media element play it once.
+    for (const key of Object.keys(gainByKey)) {
+      fetch(path(key))
+        .then((r) => r.arrayBuffer())
+        .then((bytes) => ctx.decodeAudioData(bytes))
+        .then((buffer) => samples.set(key, buffer))
+        .catch(() => {
+          /* playMedia also covers browsers without an MP3 decoder in Web Audio. */
+        });
     }
-    return ready;
+  }
+  function stopOne(node) {
+    if (live.get(node)?.media) node.pause();
+    else node.stop();
+    live.delete(node);
   }
   function stop() {
-    revision++;
     for (const id of timers) clearTimeout(id);
     timers.clear();
-    for (const node of live) node.stop();
-    live.clear();
+    for (const node of live.keys()) stopOne(node);
   }
   function sync() {
     if (!enabled()) stop();
-    if (bus) bus.gain.setTargetAtTime(SceneSound.levels.effects / 100, audioContext.currentTime, 0.008);
+    if (bus) bus.gain.setTargetAtTime(level(), audioContext.currentTime, 0.008);
+    for (const [node, info] of live) if (info.media) node.volume = info.amount * level();
+  }
+  function watch(node, media = false, amount = 1) {
+    if (live.size >= 10) stopOne(live.keys().next().value);
+    live.set(node, { media, amount });
+    node.onended = () => {
+      live.delete(node);
+      if (!media) node.disconnect();
+    };
+  }
+  // Some WebKit ports can play MP3 but expose no AudioContext.
+  function playMedia(key, amount, rate) {
+    if (typeof Audio === 'undefined') return;
+    const clip = new Audio();
+    clip.src = path(key);
+    clip.volume = level() * amount;
+    clip.preservesPitch = false;
+    clip.playbackRate = rate;
+    watch(clip, true, amount);
+    clip.onerror = clip.onended;
+    clip.play().catch(() => live.delete(clip));
   }
   function play({ key, col = 4, gain = 1, rate = 1 }) {
     if (!Object.hasOwn(gainByKey, key) || ![col, gain, rate].every(Number.isFinite) || !enabled()) return;
-    const current = revision;
-    prepare()?.then((buffer) => {
-      if (current !== revision || !enabled()) return;
-      if (!buffer) {
-        playStone(key === 'take');
-        return;
-      }
-      const ctx = audioContext;
-      if (ctx.state !== 'running') return;
-      const player = ctx.createBufferSource(),
-        volume = ctx.createGain();
-      const [offset, duration] = BoardBank.clips[key];
-      player.buffer = buffer;
-      player.playbackRate.value = Math.max(0.7, Math.min(1.55, rate));
-      volume.gain.value = gainByKey[key] * Math.max(0, Math.min(1, gain));
-      player.connect(volume);
-      if (ctx.createStereoPanner) {
-        const pan = ctx.createStereoPanner();
-        pan.pan.value = Math.max(-0.36, Math.min(0.36, (col - 4) * 0.085));
-        volume.connect(pan).connect(bus);
-      } else volume.connect(bus);
-      if (live.size >= 10) live.values().next().value.stop();
-      live.add(player);
-      player.onended = () => {
-        live.delete(player);
-        player.disconnect();
-        volume.disconnect();
-      };
-      player.start(0, offset, duration);
-    });
+    const amount = gainByKey[key] * Math.max(0, Math.min(1, gain));
+    const speed = Math.max(0.7, Math.min(1.55, rate));
+    prepare();
+    const buffer = samples.get(key);
+    const ctx = audioContext;
+    if (!buffer || ctx?.state !== 'running') return playMedia(key, amount, speed);
+    const player = ctx.createBufferSource(),
+      volume = ctx.createGain();
+    player.buffer = buffer;
+    player.playbackRate.value = speed;
+    volume.gain.value = amount;
+    player.connect(volume);
+    if (ctx.createStereoPanner) {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = Math.max(-0.36, Math.min(0.36, (col - 4) * 0.085));
+      volume.connect(pan).connect(bus);
+    } else volume.connect(bus);
+    watch(player);
+    player.start();
   }
   function receive(e) {
     if (e.data?.type !== 'board-foley') return;
