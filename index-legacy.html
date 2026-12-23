@@ -392,10 +392,10 @@ body.in-iframe #board-canvas{display:block;width:100%;height:auto;border:0;borde
 </style>
 </head>
 <body>
-<script src="./assets/search-data.js?v=game5"></script>
-<script src="./assets/search-core.js?v=game5"></script>
-<script src="./assets/engine.js?v=game5"></script>
-<script src="./assets/position-meter.js?v=game5"></script>
+<script src="./assets/search-data.js?v=game6"></script>
+<script src="./assets/search-core.js?v=game6"></script>
+<script src="./assets/engine.js?v=game6"></script>
+<script src="./assets/position-meter.js?v=game6"></script>
 <script src="./assets/album.js?v=voices2"></script>
 <script src="./assets/move-trace.js?v=voices2"></script>
 <script src="./assets/move-audio.js?v=voices2"></script>
@@ -1069,9 +1069,9 @@ async function executeMove(move) {
     parent.postMessage({type:'soul-play',...impact,skill:trace.action},'*');
   }
 
-  // Warm only the relevant classic slice while the pieces are in motion.
-  const endgameReady = _CLASSIC && impact.left<=5 && !kingCaptured
-    ? getAI().prepareClassic(newBoard,enemy(game.turn),Date.now()+180) : null;
+  // Load the relevant endgame tables while the pieces are in motion.
+  const endgameReady = (_CLASSIC || _MODE==='kw') && impact.left<=5 && !kingCaptured
+    ? getAI().prepareEndgames(newBoard,enemy(game.turn),Date.now()+180) : null;
   const sound = MoveAudio.track(trace, MoveAudio.board, quietMotion());
   sound.start();
   // 清除选择UI

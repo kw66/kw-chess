@@ -187,12 +187,29 @@ function createBoardSearch(engine, training, options) {
     const index = syncAccumulator();
     return acc.subarray(index, index + count + 1);
   }
+  // Preserve some curvature in mirrored pairs when both wings are densely occupied.
+  // A hard clip can otherwise give every flipped file the same contribution.
+  const shoulder = engine._MODE === 'kw' && odd ? new Int16Array(32768) : null;
+  if (shoulder) {
+    const scale = 128;
+    for (let i = 0; i < shoulder.length; i++) {
+      const v = i - 14336,
+        extra = v < 0 ? v : v > 4096 ? v - 4096 : 0;
+      shoulder[i] =
+        Math.min(4096, Math.max(0, v)) +
+        Math.sign(extra) * Math.round((scale * Math.abs(extra)) / (2048 + Math.abs(extra)));
+    }
+  }
+
   function residual() {
     const offset = syncAccumulator();
     let n = 0;
     for (let h = 0; h < hidden; h++) {
-      const r = Math.max(0, Math.min(4096, acc[offset + h] + firstBias[h]));
-      const b = Math.max(0, Math.min(4096, acc[offset + h + hidden] + firstBias[h]));
+      const x = acc[offset + h] + firstBias[h],
+        y = acc[offset + h + hidden] + firstBias[h];
+      const use = shoulder && h >= standard - odd;
+      const r = use ? shoulder[Math.max(0, Math.min(32767, x + 14336))] : Math.max(0, Math.min(4096, x));
+      const b = use ? shoulder[Math.max(0, Math.min(32767, y + 14336))] : Math.max(0, Math.min(4096, y));
       n += (r - b) * outputs[h];
     }
     return n * (1200 / 4096) + acc[offset + count];
@@ -1323,7 +1340,8 @@ function createBoardSearch(engine, training, options) {
       let nd = d - 1;
       if (gives && d > 0 && ply < done * 2 + 4 && d < 6) nd++;
       let val;
-      const exact = probeEndings && captureKey & 15 ? afterExchange(side ^ 8, ply + 1) : undefined;
+      const exact =
+        probeEndings && (lastUnits ? g > 0 : captureKey & 15) ? afterExchange(side ^ 8, ply + 1) : undefined;
       if (exact !== undefined) val = exact ? -exact : 0;
       else if (!tried) val = -search(side ^ 8, nd, -beta, -alpha, ply + 1, gives, true);
       else {
@@ -1599,10 +1617,12 @@ function createBoardSearch(engine, training, options) {
     return new Response(unpacked).arrayBuffer();
   }
   const endings = engine._CLASSIC && training.endings;
+  const lastUnits = engine._MODE === 'kw' && training.lastUnits;
   const endCache = new Map();
   const knownBad = new Set();
-  async function prepareClassic(board, turn, deadline) {
-    if (!endings || typeof DecompressionStream === 'undefined') return;
+  async function prepareEndgames(board, turn, deadline) {
+    const library = lastUnits || endings;
+    if (!library || typeof DecompressionStream === 'undefined') return;
     if (Date.now() >= deadline) return;
     const men = [],
       needed = new Set(['-']);
@@ -1610,6 +1630,11 @@ function createBoardSearch(engine, training, options) {
     for (const row of board)
       for (const p of row) {
         if (!p || p.type === 'K') continue;
+        if (lastUnits) {
+          if (++count > 4 || p.upgraded !== true) return;
+          needed.add(p.type);
+          continue;
+        }
         if (++count > 6 || p.upgraded !== false || p.layer !== 1) return;
         if (!'RHCP'.includes(p.type)) continue;
         if (men.length === 3) return;
@@ -1617,12 +1642,21 @@ function createBoardSearch(engine, training, options) {
         men.push(p);
         needed.add(p.type);
       }
+    await loadEndings(library, needed);
+  }
+  // The spectator can jump between games and material classes on every frame.
+  // Only its neutral evaluator keeps all seven small awakened tables in memory.
+  async function prepareAnalysis() {
+    if (!lastUnits || typeof DecompressionStream === 'undefined') return;
+    await loadEndings(lastUnits, new Set(Object.keys(lastUnits)));
+  }
+  async function loadEndings(library, needed) {
     for (const id of endCache.keys()) if (!needed.has(id)) endCache.delete(id);
     await Promise.all(
       [...needed].map(async (id) => {
-        if (!endings[id] || endCache.has(id) || knownBad.has(id)) return;
+        if (!library[id] || endCache.has(id) || knownBad.has(id)) return;
         try {
-          const { bytes, size } = endings[id];
+          const { bytes, size } = library[id];
           const result = new Int8Array(await inflateTable(bytes));
           if (result.length !== size) throw Error('Unexpected endgame table size');
           endCache.set(id, result);
@@ -1632,8 +1666,67 @@ function createBoardSearch(engine, training, options) {
       }),
     );
   }
-  // In ordinary chess a capture irreversibly reduces material. No earlier
-  // position can recur in the forced line from the resulting table position.
+  // Fully awakened three-man endings: the remaining piece may be a rook
+  // which can launch its king out of the palace. A defending king that eats
+  // that rook gains a layer, so the adjacent two-king tables are required.
+  function lastUnitIndex(type, red, black, rHP, bHP, at, redPiece, turnBlack) {
+    // The side with the last unit is normalized to red. After it disappears,
+    // the king that was pushed out must retain the free board coordinate.
+    const home = (i) => i >= 0 && i < 27 && i % 9 >= 3 && i % 9 <= 5;
+    const flip = (i) => 81 + (i % 9) - 9 * ((i / 9) | 0);
+    if (red < 0 || black < 0) return;
+    if (type === '-') redPiece = home(black) && !(rHP > 3 && home(flip(red)));
+    if (!redPiece) {
+      [red, black] = [flip(black), flip(red)];
+      [rHP, bHP] = [bHP, rHP];
+      if (type !== '-') at = flip(at);
+      turnBlack = !turnBlack;
+    }
+    const free = type === 'R' || type === '-';
+    const heights = type === '-' ? 4 : 3;
+    if (rHP < 1 || rHP > 3 || bHP < 1 || bHP > heights || !home(black) || (!free && !home(flip(red)))) return;
+    const i = free ? red : (((red / 9) | 0) - 7) * 3 + (red % 9) - 3;
+    const j = ((black / 9) | 0) * 3 + (black % 9) - 3;
+    let index = ((rHP - 1) * heights + bHP - 1) * (free ? 90 : 9) + i;
+    index = index * 9 + j;
+    if (type !== '-') index = index * 90 + at;
+    return index * 2 + Number(turnBlack);
+  }
+
+  function lastUnitDistance(board, turn) {
+    let red = -1,
+      black = -1,
+      rHP = 0,
+      bHP = 0,
+      at = -1,
+      type = '-',
+      redPiece = true;
+    for (let y = 0; y < 10; y++)
+      for (let x = 0; x < 9; x++) {
+        const p = board[y][x];
+        if (!p) continue;
+        if (p.upgraded !== true) return;
+        if (p.type === 'K') {
+          if (p.owner === 'red') {
+            red = y * 9 + x;
+            rHP = p.layer;
+          } else {
+            black = y * 9 + x;
+            bHP = p.layer;
+          }
+        } else {
+          if (at !== -1 || p.layer !== 1) return;
+          type = p.type;
+          at = y * 9 + x;
+          redPiece = p.owner === 'red';
+        }
+      }
+    const ix = lastUnitIndex(type, red, black, rHP, bHP, at, redPiece, turn === 'black');
+    if (ix !== undefined) return endCache.get(type)?.[ix];
+  }
+
+  // A capture reduces the number of units or layers. Restoring a king
+  // layer requires another capture. Earlier boards cannot recur.
   // Quiet moves and root positions with prior repetitions use the usual search.
   const leaf = Array.from({ length: 10 }, () => Array(9).fill(null));
   const leafPieces = Array.from({ length: 16 }, (_, p) => ({
@@ -1646,6 +1739,36 @@ function createBoardSearch(engine, training, options) {
   let fillCount = 0,
     probeEndings = false;
   function afterExchange(side, ply) {
+    if (lastUnits) {
+      if (major[0] + major[8] > 5 || strength[0] + strength[8] > 6) return;
+      let piece = 0,
+        at = -1;
+      for (let word = 1; word <= 5; word++)
+        for (let bits = occupancy[word] | occupancy[word + 8]; bits; bits &= bits - 1) {
+          const square = word * 32 + 31 - Math.clz32(bits & -bits);
+          const p = bd[square];
+          if ((p & 7) === K) continue;
+          if (piece || L(p) !== 1 || p & DORMANT) return;
+          piece = p;
+          at = row(square) * 9 + col(square);
+        }
+      const a = king[0],
+        b = king[8],
+        type = piece ? types[piece & 7] : '-';
+      if (!a || !b || (bd[a] | bd[b]) & DORMANT) return;
+      const ix = lastUnitIndex(
+        type,
+        row(a) * 9 + col(a),
+        row(b) * 9 + col(b),
+        L(bd[a]),
+        L(bd[b]),
+        at,
+        !(piece & 8),
+        !!side,
+      );
+      if (ix === undefined) return;
+      return distanceScore(endCache.get(type)?.[ix], ply);
+    }
     if (major[0] + major[8] > 10 || strength[0] + strength[8] > 12) return;
     while (fillCount) {
       const a = occupied[--fillCount];
@@ -1662,7 +1785,9 @@ function createBoardSearch(engine, training, options) {
       }
     const pos = tableIndex(leaf, ownerFor(side), endings);
     if (!pos) return;
-    const distance = endCache.get(pos.type)?.[pos.index];
+    return distanceScore(endCache.get(pos.type)?.[pos.index], ply);
+  }
+  function distanceScore(distance, ply) {
     if (distance == null) return;
     const total = ply + Math.abs(distance);
     return !distance || gamePly + total > cap ? 0 : Math.sign(distance) * (MATE - total);
@@ -1672,19 +1797,26 @@ function createBoardSearch(engine, training, options) {
   // adjudicate a game. An optimal winning line strictly decreases in distance
   // even after a suboptimal defence, so only a prior double occurrence could
   // create a repetition draw before the indicated finish.
-  function classicPlan(board, turn, choices, history, remaining) {
+  function tablePlan(board, turn, choices, history, remaining) {
     if (!endCache.size) return;
     function read(b, t) {
+      if (lastUnits) return lastUnitDistance(b, t);
       const key = tableIndex(b, t, endings);
       return key && endCache.get(key.type)?.[key.index];
     }
     const d = read(board, turn);
-    if (d == null || Math.abs(d) > remaining || d === 1 || d === -2) return;
-    if (remaining !== Infinity) {
+    if (d == null || d === 1 || d === -2) return;
+    // If the losing side can outlast the match clock, its longest defence
+    // secures a draw. A win exactly on the final ply still counts.
+    const limited = Math.abs(d) > remaining;
+    if (!limited && remaining !== Infinity) {
       const visited = new Set();
       for (let i = history.length - 1; i >= 0; i--) {
         const x = history[i];
         if (!x?.board) return;
+        // Only kings and a single unstacked unit can be reached from
+        // these awakened tables. Earlier crowded boards cannot recur.
+        if (lastUnits && x.board.flat().filter(Boolean).length > 3) continue;
         const key =
           x.turn +
           x.board
@@ -1699,10 +1831,17 @@ function createBoardSearch(engine, training, options) {
     const other = engine.enemy(turn);
     for (const z of choices) {
       const r = engine.applyMove(board, z.srcCol, z.srcRow, z);
-      if (r.kingCaptured) return;
+      if (r.kingCaptured) {
+        if (r.kingCaptured === other) return;
+        if (!d && r.kingCaptured === 'draw') allowed.add(pack(z));
+        continue;
+      }
       const q = read(r.board, other);
       if (q == null) return;
-      if (d && q === Math.sign(d) - d) return { code: pack(z), score: Math.sign(d) * (MATE - Math.abs(d)) };
+      if (d && q === Math.sign(d) - d) {
+        if (limited) return { allowed: new Set([pack(z)]) };
+        return { code: pack(z), score: Math.sign(d) * (MATE - Math.abs(d)) };
+      }
       if (!d && q === 0) allowed.add(pack(z));
     }
     if (!d && allowed.size) return { allowed };
@@ -1717,7 +1856,8 @@ function createBoardSearch(engine, training, options) {
   const loadedTables = new Map();
   // A table lookup is a candidate, never a ruling. Verify it against actual pieces and legal replies.
   async function preparePalace(board, turn, deadline) {
-    if (engine._CLASSIC) return prepareClassic(board, turn, deadline);
+    if (endings || lastUnits) await prepareEndgames(board, turn, deadline);
+    if (engine._CLASSIC) return;
     if (!training.tables || typeof DecompressionStream === 'undefined') return;
     const active = [],
       def = [];
@@ -1961,8 +2101,10 @@ function createBoardSearch(engine, training, options) {
     setPosition(board);
     cap = opt.matchLimit || Infinity;
     drawingChoices = null;
-    probeEndings = endings && endCache.size > 0 && strength[0] + strength[8] <= 25;
-    const guide = endings && choices.length && classicPlan(board, turn, choices, history, cap - gamePly);
+    probeEndings =
+      endCache.size > 0 && (endings || (lastUnits && !hybrid)) && strength[0] + strength[8] <= 25;
+    const guide =
+      (lastUnits || endings) && choices.length && tablePlan(board, turn, choices, history, cap - gamePly);
     const byCode = new Map(choices.map((m) => [pack(m), m]));
     const finish = (code, score, reason) => {
       lastStats = { depth: done, nodes, qnodes, elapsed: Date.now() - start, score, reason };
@@ -2127,7 +2269,9 @@ function createBoardSearch(engine, training, options) {
     lastStats = {};
   }
   return {
-    prepareClassic,
+    prepareEndgames,
+    prepareAnalysis,
+    prepareClassic: prepareEndgames,
     bestMove: choose,
     bestMoveAsync: chooseAsync,
     clearTT,

@@ -1175,7 +1175,7 @@ function reviewedContestants() {
 function startSearchWorker(query) {
   if (location.protocol !== 'file:') {
     const params = new URLSearchParams(query);
-    params.set('v','game5');
+    params.set('v','game6');
     return new Worker('./assets/search-worker.js?'+params);
   }
   const body = [createXiangqi,createBoardSearch,gameSearchData,reviewedContestants,installSearchHandler]

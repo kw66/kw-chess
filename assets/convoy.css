@@ -1,0 +1,301 @@
+.sheet .study-entry,
+.sheet .convoy-back,
+.convoy-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  border: 1px solid #b9965b;
+  border-radius: 10px;
+  padding: 6px 12px;
+  color: #574227;
+  background: linear-gradient(#fffdf5, #f6e8c8);
+  box-shadow:
+    0 3px #d5be92,
+    inset 0 0 0 1px #ffffffa3;
+  font: 700 15px var(--body);
+}
+.sheet .study-entry {
+  margin: 17px 0 5px;
+  color: #175949;
+}
+.study-entry svg,
+.convoy-controls svg,
+.convoy-back svg {
+  width: 19px;
+  height: 19px;
+}
+.sheet .sheet-head .convoy-back {
+  width: auto;
+  min-height: 35px;
+  gap: 1px;
+  padding: 4px 10px 4px 5px;
+}
+.sheet[open]:has(.convoy) {
+  width: min(935px, 96vw);
+  max-height: 96dvh;
+  overflow-y: auto;
+  padding: clamp(12px, 2vw, 23px);
+}
+.sheet:has(.convoy) :is(.lessons, .practice-count) {
+  display: none;
+}
+.sheet:has(.convoy) .sheet-head h2 {
+  font-size: 24px;
+  margin-right: auto;
+}
+.convoy {
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  gap: clamp(16px, 2.3vw, 32px);
+  align-items: center;
+  margin: auto 0;
+  padding: 4px;
+}
+.convoy-board {
+  position: relative;
+  width: min(100%, max(345px, calc((96dvh - 125px) * 0.90361)));
+  aspect-ratio: 600/664;
+  margin: auto;
+  box-shadow:
+    0 3px 0 #925f2c,
+    0 6px 13px #7044183d;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.convoy-board iframe,
+.convoy-targets {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+.convoy-board iframe {
+  pointer-events: none;
+}
+.sheet .convoy-targets .origin,
+.sheet .convoy-targets button {
+  position: absolute;
+  width: 10.5%;
+  aspect-ratio: 1;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) !important;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  touch-action: manipulation;
+}
+.sheet .convoy-targets .landing::before {
+  content: '';
+  position: absolute;
+  inset: 33%;
+  border-radius: 50%;
+  background: #227651;
+  box-shadow:
+    0 0 0 2px #ffefc1,
+    inset 0 0 0 1px #164333;
+}
+.sheet .convoy-targets .push {
+  border: 3px solid #138b70;
+  box-shadow: 0 0 11px #19c7ae;
+}
+.sheet .convoy-targets .push::after {
+  content: '推';
+  position: absolute;
+  right: -6px;
+  bottom: -5px;
+  font: 700 clamp(11px, 1.2vw, 15px)/1.5 var(--body);
+  width: 1.5em;
+  border-radius: 50%;
+  color: #fff;
+  background: #076954;
+}
+.sheet .convoy-targets .take {
+  outline: 3px dashed #a73324;
+}
+.sheet .convoy-targets .chosen,
+.sheet .convoy-targets .origin {
+  outline: 3px solid #088572;
+  box-shadow:
+    0 0 0 4px #fff3d7,
+    0 0 9px #117668;
+}
+.sheet .convoy-targets :is(.indicated, :focus-visible) {
+  outline: 3px solid #ffe744;
+  box-shadow:
+    0 0 0 5px #b57926,
+    0 0 18px 5px #ffd43d;
+}
+.convoy-coach {
+  min-width: 0;
+  border: 1px solid #c3a46e;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff9e7;
+  box-shadow: 0 3px 0 #8a5b2d38;
+  padding: 0 18px 14px;
+}
+.convoy-hero {
+  background:
+    linear-gradient(90deg, #16443c 40%, #16443caa 50%, transparent 64%),
+    var(--art, url(./story-art/q-jade-rook.webp)) right 17%/60% auto no-repeat #16443c;
+  color: #ffe7aa;
+  font: 600 14px/1.55 var(--body);
+  padding: 17px 18px;
+  margin: 0 -18px 15px;
+}
+.convoy.exchange .convoy-hero {
+  --art: url(./story-art/q-jade-bishop.webp);
+}
+.convoy .convoy-hero h3 {
+  color: #fff9d6;
+  font: 700 30px/1.55 var(--serif);
+  letter-spacing: 0.07em;
+}
+.convoy-info,
+.convoy-controls,
+.convoy-track {
+  display: flex;
+  gap: 4px;
+}
+.convoy-info {
+  justify-content: space-between;
+  color: #755125;
+  align-items: center;
+  font-weight: 600;
+}
+.convoy-info strong {
+  font: 700 20px var(--serif);
+  color: #a63520;
+}
+.convoy-track {
+  margin: 10px 0;
+}
+.convoy-track i {
+  height: 6px;
+  flex: 1;
+  background: #ead9b3;
+  border-radius: 1px;
+}
+.convoy-track .lit {
+  background: #b84026;
+}
+.convoy-track .dark {
+  background: #197562;
+}
+.convoy-coach p {
+  font: 16px/1.65 var(--body);
+  color: #513b24;
+  margin: 14px 0 8px;
+  min-height: 4.95em;
+}
+.convoy-moves {
+  font: 700 15px/1.55 var(--serif);
+  color: #215848;
+  min-height: 34px;
+  border-bottom: 1px solid #e5cca4;
+}
+.convoy-controls {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-top: 15px;
+}
+.sheet .convoy-controls [data-do='hint'] {
+  background: linear-gradient(#397765, #1d594c);
+  border-color: #245342;
+  color: #fff7e1;
+  box-shadow:
+    0 3px #194b3c,
+    inset 0 0 0 1px #ffffff38;
+}
+.convoy-coach small {
+  display: block;
+  text-align: center;
+  color: #775d3a;
+  margin-top: 15px;
+  font-size: 13px;
+}
+@media (max-width: 735px) {
+  .sheet[open]:has(.convoy) {
+    width: min(500px, 97vw);
+    max-height: 98dvh;
+    padding: 10px;
+  }
+  .sheet:has(.convoy) .sheet-head {
+    margin-bottom: 6px;
+    padding: 0 0 8px;
+  }
+  .sheet:has(.convoy) .sheet-head h2 {
+    font-size: 20px;
+  }
+  .convoy {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 1px;
+  }
+  .convoy-board {
+    width: min(100%, max(284px, calc((98dvh - 329px) * 0.90361)));
+  }
+  .convoy-coach {
+    width: 100%;
+    padding: 8px 12px 10px;
+  }
+  .convoy-hero {
+    background-image:
+      linear-gradient(90deg, #16443c 62%, #16443cc9 68%, transparent 80%),
+      var(--art, url(./story-art/q-jade-rook.webp));
+    margin: -8px -12px 8px;
+    padding: 6px 12px;
+    background-size:
+      100% 100%,
+      38% auto;
+    background-position:
+      0 0,
+      right 11%;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .convoy-hero span {
+    display: none;
+  }
+  .convoy .convoy-hero h3 {
+    font-size: 18px;
+  }
+  .convoy-info strong {
+    font-size: 18px;
+  }
+  .convoy-track {
+    margin: 5px 0;
+  }
+  .convoy-coach p {
+    font-size: 14px;
+    min-height: 3.2em;
+    line-height: 1.6;
+    margin: 7px 0;
+  }
+  .convoy-moves {
+    font-size: 14px;
+    min-height: 25px;
+  }
+  .convoy-controls {
+    gap: 8px;
+    margin-top: 9px;
+  }
+  .convoy-controls button {
+    min-height: 35px;
+    padding: 4px;
+    font-size: 14px;
+  }
+  .convoy-coach small {
+    font-size: 12px;
+    margin-top: 10px;
+  }
+}

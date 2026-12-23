@@ -450,6 +450,15 @@ function guide(key='base') {
       <h3>兵卒连爆</h3>
       <p>自爆算第一轮。被炸到的觉醒兵卒下一轮一起爆，每枚只爆一次。未觉醒兵卒和其他棋子每中一次掉一层，友军也会受伤。每轮结算后，双王同轮阵亡判和，只有一方失将就立即判负。</p>
     </div>` : lesson(PIECE_BY_KEY[key]);
+  if (key==='rook'||key==='bishop') {
+    const trial = document.createElement('button');
+    trial.type = 'button';
+    trial.className = 'study-entry';
+    trial.dataset.study = key;
+    trial.innerHTML = icon('crown')+'挑战残局 · '+(key==='rook'?'御驾亲征':'移相换路')+icon('next');
+    trial.onclick = showConvoy;
+    page.querySelector('.technique').append(trial);
+  }
   if (focus) content.querySelector('[aria-pressed=true]').focus({preventScroll:true});
   el.scrollTop = 0;
   page.scrollTop = 0;

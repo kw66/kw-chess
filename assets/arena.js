@@ -6,7 +6,7 @@ function loadExhibitionAssets() {
       (name) =>
         new Promise((resolve, reject) => {
           const script = document.createElement('script');
-          script.src = './assets/' + name + '.js?v=game5';
+          script.src = './assets/' + name + '.js?v=game6';
           script.onload = resolve;
           script.onerror = () => {
             exhibitionAssets = null;
@@ -30,7 +30,7 @@ function showArena() {
       <strong>AI 棋圣争霸赛</strong>${toolsBar(true)}</header>
     <div class="arena-grid">
       <div class="theater">
-        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=game5"></iframe>
+        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=game6"></iframe>
         <div class="transport">
           <button id="prev" aria-label="上一手">${icon('back')}上一手</button>
           <button id="playback" aria-label="自动复盘">播放</button>
@@ -132,9 +132,12 @@ function showArena() {
   function analyze(rules) {
     if (rules.rulesVersion !== 'skill-rounds-2') return;
     loadExhibitionAssets()
-      .then(() => {
+      .then(async () => {
         if (!root.isConnected || engine !== rules) return;
-        analysis.set(rules, ArenaDesk.scores(rules, rules.createAI()));
+        const neutral = rules.createAI();
+        await neutral.prepareAnalysis();
+        if (!root.isConnected || engine !== rules) return;
+        analysis.set(rules, ArenaDesk.scores(rules, neutral));
         drawDesk();
       })
       .catch(() => {
@@ -154,7 +157,11 @@ function showArena() {
     $('.chart-line').hidden = !complete || values.length <= 1;
     $('.meter-note').textContent =
       red != null
-        ? '中立引擎估算，和棋计半。曲线看红方。'
+        ? reports[cursor]?.distance === 0
+          ? '残局库 · 双方均可守和'
+          : reports[cursor]?.distance
+            ? '残局库 · ' + (red > 50 ? '红' : '黑') + '方可在 ' + reports[cursor].distance + ' 手内取胜'
+            : '中立引擎估算，和棋计半。曲线看红方。'
         : engine.rulesVersion !== 'skill-rounds-2'
           ? '旧版规则棋谱，仅回放着法。'
           : loadError
@@ -400,7 +407,7 @@ function showArena() {
   function draw(duration) {
     const mode = engine._CLASSIC ? 'classic' : 'kw';
     if (!frame.getAttribute('src').includes('mode=' + mode + '&'))
-      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=game5';
+      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=game6';
     const trace = boardAtCursor(duration);
     const m = matches[view],
       end = m.result;
