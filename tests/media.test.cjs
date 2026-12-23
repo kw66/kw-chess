@@ -15,7 +15,7 @@ test('对白、字幕、三段配乐和插图一一对应', () => {
       .map((k) => k + '.mp3')
       .sort(),
   );
-  const pages = script('match-cues.js') + script('scene-sound.js') + script('story.js') + script('chronicle.js') + script('lessons.js');
+  const pages = script('booth.js') + script('match-cues.js') + script('scene-sound.js') + script('story.js') + script('chronicle.js') + script('lessons.js');
   for (const [key, [actor, text, mood, length]] of Object.entries(clips)) {
     assert.match(actor, /^[旁机心我裁]$/);
     assert.ok(text.length > 1 && mood && length > 0.34 && length < 15);

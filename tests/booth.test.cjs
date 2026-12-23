@@ -1,0 +1,128 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm'),
+  fs = require('node:fs');
+const create = require('../assets/engine.js');
+const { createMatch } = require('../assets/referee.js');
+const code = (name) => fs.readFileSync(require.resolve('../assets/' + name + '.js'), 'utf8');
+const {
+  ArenaDesk: desk,
+  PositionMeter: meter,
+  VoiceBook,
+} = vm.runInNewContext(
+  ['voice-book', 'board-assist', 'position-meter', 'booth'].map(code).join('\n') +
+    '\n;({ArenaDesk,PositionMeter,VoiceBook})',
+  { MatchAlbum: require('../assets/album.js'), MoveTrace: require('../assets/move-trace.js') },
+);
+const e = create('?mode=kw');
+// Recorded exhibition. The defence runs out of time to use its material lead.
+const moves = [
+  52, 16, 54, 5, 67, 14, 44, 70, 55, 79, 27, 72, 19, 68, 67, 45, 42, 56, 81, 48, 80, 48, 47, 45, 11, 17, 39,
+  0, 52,
+];
+function recorded() {
+  const m = createMatch(e);
+  for (const i of moves) m.play(i);
+  assert.equal(m.result.winner, 'red');
+  return m;
+}
+test('豆包按棋谱还原马连跳、叠层和合体，取胜与终局分开播报', () => {
+  const m = recorded(),
+    say = (i) => desk.inspect(e, m, i, [], 0);
+  assert.equal(say(0).line, 'liveStart');
+  assert.equal(desk.inspect(e, m, 0, [], 1).line, 'liveSwap');
+  assert.equal(say(2).label, '馬2平8');
+  assert.equal(say(2).line, 'liveJumpTake');
+  assert.match(say(2).detail, /2 枚友子连跳 3 次，拿下炮/);
+  assert.equal(say(3).line, 'liveStack');
+  assert.equal(say(5).line, 'liveMerge');
+  assert.match(say(28).detail, /炮五进七.*直接取胜/);
+  assert.equal(say(29).line, 'judgeRed');
+  for (let i = 0; i <= 29; i++) {
+    const entry = say(i);
+    if (entry.line) assert.equal(VoiceBook[entry.line][1], entry.quote);
+    else assert.ok(entry.quote.includes(entry.label));
+  }
+});
+test('复盘先估当前手，补齐曲线后仍用红方视角，能识别弃子后的连杀', () => {
+  const m = recorded(),
+    ai = e.createAI();
+  const score = desk.scores(e, {
+    ...ai,
+    bestMove: (b, t, time, h, opt) => {
+      assert.equal(opt.analyze, true);
+      assert.equal(opt.nodes, 4096);
+      assert.equal(opt.matchLimit, 200);
+      assert.equal(time, 60);
+      assert.equal(t, h.length % 2 ? 'black' : 'red');
+      // Keep the node budget while insulating the test from parallel suite timing.
+      return ai.bestMove(b, t, 2000, h, opt);
+    },
+  });
+  const row = score(m, 27);
+  assert.equal(row.complete, false);
+  assert.equal(row.next, 0);
+  assert.equal(row.values[0], undefined);
+  assert.ok(row.reports[27].score > 29000);
+  while (!row.complete) score(m, row.next);
+  assert.equal(row.values[0], 50);
+  assert.equal(row.values.length, 30);
+  assert.ok(row.values.slice(23, 29).every((p) => p === 99));
+  assert.equal(row.values[29], 100);
+  assert.equal(desk.swing(row.values, m.result, row.reports), 23);
+  assert.equal(desk.swing([50, 54, 41, 100], true), 2);
+  const other = createMatch(e);
+  assert.notEqual(score(other, 0), row);
+  assert.equal(score(other, 0).complete, true);
+  other.play(moves[0]);
+  assert.equal(score(other, 1).values[1], row.values[1]);
+  assert.equal(desk.inspect(e, m, 2, row.values, 1).delta, row.values[2] - row.values[1]);
+});
+test('深算统一红黑视角，精确判和不被静态子力覆盖', () => {
+  const m = recorded(),
+    b = m.board;
+  assert.equal(
+    meter.fromSearch(b, 'black', false, moves[1], { score: 0, depth: 0, reason: 'limit' }).redPct,
+    50,
+  );
+  assert.equal(
+    meter.fromSearch(b, 'black', false, moves[1], { score: 2040, depth: 1, reason: 'search' }),
+    undefined,
+  );
+  assert.equal(meter.fromSearch(b, 'black', false, moves[1], { score: -29996, depth: 0 }).redPct, 99);
+  const reports = [];
+  reports[21] = { best: m.moves[21], redPct: 63 };
+  reports[22] = { best: m.moves[22], score: 29995, redPct: 99 };
+  const text = desk.studyText(m, 22, { reports });
+  assert.match(text, /黑方 37% → 1%/);
+  assert.match(text, /首选一致/);
+  assert.match(text, /相七进五.*连续杀棋/);
+  assert.equal(desk.outlook(35, 68), 'liveRedPass');
+  assert.equal(desk.outlook(80, 34), 'liveBlackPass');
+  assert.equal(desk.outlook(76, 50), 'liveEven');
+});
+test('大层将帅存活和同轮双王阵亡都不能报成一步取胜', () => {
+  const b = e.emptyBoard();
+  const put = (x, y, owner, type, layer = 1) =>
+    (b[y][x] = { type, owner, layer, groups: [layer], upgraded: true });
+  const start = () => createMatch({ ...e, initBoard: () => b });
+  put(3, 2, 'red', 'K');
+  put(5, 2, 'black', 'K');
+  put(4, 3, 'red', 'P');
+  const m = start(),
+    boom = m.choices().findIndex((z) => z.kind === 'explode');
+  assert.ok(boom >= 0);
+  m.play(boom);
+  assert.equal(m.result.reason, '双王同归');
+  assert.equal(desk.inspect(e, m, 1, [50, 50], 0).line, 'liveBoth');
+  assert.equal(desk.scores(e, e.createAI())(m, 1).values[1], 50);
+  b[2][3] = null;
+  put(3, 9, 'red', 'K');
+  put(5, 2, 'black', 'K', 3);
+  const t = start();
+  t.play(t.choices().findIndex((z) => z.kind === 'explode'));
+  assert.equal(t.result, null);
+  assert.equal(t.board[2][5].layer, 2);
+  assert.equal(desk.inspect(e, t, 1, [50, 50], 0).line, 'liveChip');
+});

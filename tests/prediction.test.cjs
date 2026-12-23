@@ -74,6 +74,22 @@ test('预判不能跨越实际手数、棋层、合体情况、觉醒状态或�
 });
 
 
+test('观战深算在独立请求里搜索，不走开局库，不停在唯一应手，也不发出临时落子', async () => {
+  const { send, calls, messages } = scenario();
+  const board = make('?mode=mixed&pu=horse&au=rook').initBoard();
+  await send({ kind: 'analyze', board, turn: 'red', time: 3000, id: 42, matchLimit: 200 });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].time, 3000);
+  assert.equal(calls[0].options.analyze, true);
+  assert.equal(calls[0].options.matchLimit, 200);
+  assert.ok(!calls[0].options.book && !calls[0].options.warm);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].kind, 'analyze');
+  assert.equal(messages[0].id, 42);
+  assert.ok(messages[0].move);
+});
+
+
 test('离线预判在后台线程启动前保留脚本，回复、失败和提前取消后均能释放', () => {
   for (const signal of ['message', 'error', 'cancel', 'throw']) {
     let released = 0;

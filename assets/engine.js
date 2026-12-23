@@ -1175,7 +1175,7 @@ function reviewedContestants() {
 function startSearchWorker(query) {
   if (location.protocol !== 'file:') {
     const params = new URLSearchParams(query);
-    params.set('v','board51');
+    params.set('v','booth1');
     return new Worker('./assets/search-worker.js?'+params);
   }
   const body = [createXiangqi,createBoardSearch,gameSearchData,reviewedContestants,installSearchHandler]
@@ -1209,6 +1209,13 @@ function installSearchHandler(query) {
   let predicted=null;
   self.onmessage=async ({data})=>{
     const {board,turn,time,history=[],kind,id}=data;
+    // The spectator uses a dedicated neutral worker. No opening shortcut,
+    // style bias, cached prediction or early return on the sole safe move.
+    if(kind==='analyze'){
+      const move=await ai.bestMoveAsync(board,turn,time,history,undefined,{analyze:true,matchLimit:data.matchLimit});
+      postMessage({kind,id,move,stats:ai.searchStats()});
+      return;
+    }
     if(kind==='predict'){
       predicted=null;
       // Do not assume the player's move. Search one likely continuation during idle time.

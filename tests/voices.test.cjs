@@ -53,13 +53,18 @@ test('红黑棋谱共用读音，保留双方路数和觉醒动作', () => {
 
 test('炮二平一后的我方局势直接取黑方估值，换手、悔棋和终局不混入旧局势', () => {
   const html = read('index-legacy.html');
-  const source = html.slice(html.indexOf('const WR_K'), html.indexOf('function drawWinRateChart'));
+  const source = html.slice(html.indexOf('function scoreToWR('), html.indexOf('function drawWinRateChart'));
   const e = make('?mode=mixed&au=rook&levelId=102&ai=1&aiSide=red&aiStrength=story');
   const ai = e.createAI(),
     start = e.initBoard();
+  // Preserve the analysis node limit without depending on test-machine load.
+  const search = ai.bestMove;
+  ai.bestMove = (board, turn, ms, history, opt) => search(board, turn, 2000, history, opt);
   const ctx = vm.createContext({
     game: { board: start, turn: 'red', history: [] },
     getAI: () => ai,
+    PositionMeter: load('position-meter', 'PositionMeter'),
+    enemy: e.enemy,
     RED: 'red',
     BLACK: 'black',
     _CLASSIC: false,
@@ -78,9 +83,12 @@ test('炮二平一后的我方局势直接取黑方估值，换手、悔棋和�
     .genAll(start, 'red')
     .find((m) => m.srcCol === 7 && m.srcRow === 7 && m.col === 8 && m.row === 7);
   ctx.game.board = e.applyMove(start, 7, 7, m).board;
-  ctx.game.history.push({});
+  ctx.game.history.push({ board: start, turn: 'red' });
   ctx.updateScoreDisplay(true, 'black');
-  const pct = Math.round(ctx.scoreToWR(ai.displayEval(ctx.game.board, 'black')) * 100);
+  const measured = ctx.PositionMeter.measure(ai, ctx.game.board, 'black', false, false, null, {
+    history: ctx.game.history,
+  });
+  const pct = measured.redPct;
   assert.equal(ctx.lastRedPct, pct);
   const low = e.emptyBoard();
   low[0][4] = { type: 'K', layer: 5 };
@@ -92,7 +100,7 @@ test('炮二平一后的我方局势直接取黑方估值，换手、悔棋和�
   ctx._CLASSIC = true;
   assert.equal(ctx.scoreToWR(1000, low), ctx.scoreToWR(1000, start));
   ctx._CLASSIC = false;
-  assert.ok(100 - pct > 52);
+  assert.ok(100 - pct >= 60 && 100 - pct < 80);
   assert.deepEqual(ctx.wrHistory, [startRed / 100, pct / 100]);
   ctx.lastRedPct = 3;
   ctx.updateScoreDisplay(false, 'black');

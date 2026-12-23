@@ -393,8 +393,9 @@ body.in-iframe #board-canvas{display:block;width:100%;height:auto;border:0;borde
 </head>
 <body>
 <script src="./assets/search-data.js?v=board51"></script>
-<script src="./assets/search-core.js?v=board51"></script>
-<script src="./assets/engine.js?v=board51"></script>
+<script src="./assets/search-core.js?v=booth1"></script>
+<script src="./assets/engine.js?v=booth1"></script>
+<script src="./assets/position-meter.js?v=booth1"></script>
 <script src="./assets/album.js?v=voices2"></script>
 <script src="./assets/move-trace.js?v=voices2"></script>
 <script src="./assets/move-audio.js?v=voices2"></script>
@@ -2188,19 +2189,7 @@ function logReset() {
 }
 
 // ── 局势估计与图表 ──
-const WR_K = 600;
-function scoreToWR(s, board = game.board) {
-  // 觉醒残局的分值较易饱和，按盘上实际剩余子力校准。叠子不减子力，将帅成长不增加棋子数。
-  // 仅供显示和对白使用，搜索分数、合法走法、裁判结果不受影响。样本及误差见 docs/balance.md。
-  let k = WR_K;
-  if (!_CLASSIC) {
-    let remaining = 0;
-    for (const row of board) for (const p of row)
-      if (p) remaining += p.type === 'K' ? 1 : p.layer;
-    k += 1.5 * Math.min(24, Math.max(0, 32 - remaining)) ** 2;
-  }
-  return 1 / (1 + Math.exp(-s / k));
-}
+function scoreToWR(s,board=game.board) { return PositionMeter.fraction(s,board,_CLASSIC); }
 
 function advantageText(score) {
   const a = Math.abs(score);
@@ -2213,11 +2202,9 @@ function advantageText(score) {
 
 function updateScoreDisplay(push, nextMover, kingCaptured = null) {
   // 开局按实际觉醒配置估计子力。此后只用当前棋盘和轮走方，悔棋也得到同一个数。
-  const rawScore = kingCaptured === 'draw' ? 0 : kingCaptured ? (kingCaptured === BLACK ? 100000 : -100000)
-    : game.history.length ? getAI().displayEval(game.board, nextMover || game.turn)
-    : getAI().evaluate(game.board, RED);
-  const wr = scoreToWR(rawScore);
-  const redPct = kingCaptured ? Math.round(wr * 100) : Math.max(1, Math.min(99, Math.round(wr * 100)));
+  const result = kingCaptured ? {winner:kingCaptured === 'draw' ? null : enemy(kingCaptured)} : null;
+  const {score:rawScore,redPct} = PositionMeter.measure(getAI(),game.board,nextMover || game.turn,
+    _CLASSIC,!game.history.length,result,{history:game.history});
   if (push !== false || !game.history.length) wrHistory[game.history.length] = redPct / 100;
 
   const blkPct = 100 - redPct;

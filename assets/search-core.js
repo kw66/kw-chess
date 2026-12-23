@@ -1731,7 +1731,9 @@ function createBoardSearch(engine, training, options) {
     }
     if (!safe) return finish(survive, -MATE + (survive ? 2 : 1), 'forced-loss');
     if (gamePly + 1 >= cap) return finish(fallback, 0, 'limit');
-    if (safe === 1) return finish(fallback, first, 'only');
+    // A player may take the sole reply immediately. A spectator needs its continuation
+    // as well, otherwise the static material count can hide a forced loss.
+    if (safe === 1 && !opt.analyze) return finish(fallback, first, 'only');
     // No opening shortcut for hybrid boards or deep analysis.
     if (opt.book && !checked && history.length < 6 && !hybrid && training.book?.[engine._MODE]) {
       const signature =

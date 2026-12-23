@@ -491,6 +491,8 @@ const SceneSound = (() => {
       .join('')}${picker()}</div>`;
   }
   function updateButton() {
+    const desk = document.querySelector('.arena #repeat-booth');
+    if (desk) desk.disabled = !soundOn || !levels.voice;
     const replay = document.querySelector('.soul-voice[data-cue] button');
     if (replay) replay.hidden = finished || !soundOn || !levels.voice;
   }
@@ -549,6 +551,7 @@ const SceneSound = (() => {
     control,
     opening,
     readMove,
+    busy: () => !!channel || reading(),
     repeat,
     picker,
     get setting() {
