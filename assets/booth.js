@@ -50,7 +50,16 @@ const ArenaDesk = (() => {
     const hint = same ? '实战与首选一致' : '另可比较「' + label(before, a.best) + '」';
     const reply = label(after, b.best);
     const response = red ? -b.score : b.score;
-    const note = response >= 29999 ? '，可直接取胜' : response >= 29000 ? '，有连续杀棋机会' : '';
+    const note =
+      b.distance === 0
+        ? '，残局库显示双方均可守和'
+        : b.distance
+          ? '，残局库显示' + (b.score > 0 ? '红' : '黑') + '方最快可在 ' + b.distance + ' 手内取胜'
+          : response >= 29999
+            ? '，可直接取胜'
+            : response >= 29000
+              ? '，有连续杀棋机会'
+              : '';
     return (
       '深算 · ' +
       side +

@@ -7,7 +7,7 @@ function createBoardSearch(engine, training, options) {
       ? {
           plain: [0, 0, 930, 430, 470, 233, 204, 117],
           awake: [0, 0, 1070, 1155, 843, 610, 455, 265],
-          mix: 1.05,
+          mix: 0.8,
           tempo: 65,
           placement: 1.23,
         }
@@ -77,7 +77,17 @@ function createBoardSearch(engine, training, options) {
   const mixedModel = engine._MODE === 'mixed' && training.mixed;
   const model = engine._CLASSIC ? training.classic : mixedModel || training.model;
   const useNet = !!model;
-  const hidden = model?.[2].length || 0;
+  // A matched pair of hidden units represents a file and its mirror.
+  // The two outputs have equal weight, preserving whole-board symmetry.
+  const mirror = model?.[4];
+  const odd = mirror?.[0].length || 0;
+  const standard = model?.[2].length || 0;
+  const hidden = standard + odd;
+  const outputs = model?.[3].slice();
+  for (let i = standard - odd; i < standard; i++) {
+    outputs[i] *= 0.5;
+    outputs.push(outputs[i]);
+  }
   const count = hidden * 2;
 
   const netRow = new Uint32Array(2048);
@@ -88,6 +98,7 @@ function createBoardSearch(engine, training, options) {
     linear = new Int16Array(useNet ? 256 * 256 : 0),
     acc = new Int32Array((count + 1) * 8192);
   const firstBias = model?.[2].map((x) => Math.round(x * 4096));
+  if (odd) firstBias.push(...firstBias.slice(-odd));
   const width = model?.[0].length;
   const span = mixedModel ? width / 2 : width;
   if (useNet && span !== 484 && span !== 396) throw Error('Incompatible evaluation layout');
@@ -116,10 +127,18 @@ function createBoardSearch(engine, training, options) {
     let v = 0;
     for (const col of f) {
       v += model[0][col];
-      const own = p & 8 ? width : 0;
-      for (let h = 0; h < hidden; h++) {
-        shape[k * count + h] += Math.round(4096 * model[1][col + own][h]);
-        shape[k * count + hidden + h] += Math.round(4096 * model[1][col + width - own][h]);
+      for (let side = 0; side <= 1; side++) {
+        const c = col + (!!(p & 8) !== !!side ? width : 0);
+        const pos = k * count + side * hidden;
+        for (let h = 0; h < standard - odd; h++) shape[pos + h] += Math.round(4096 * model[1][c][h]);
+        const file = (k & 15) - 3;
+        for (let h = 0; h < odd; h++) {
+          const plus = model[1][c][standard - odd + h],
+            minus = mirror[c][h];
+          const mean = (plus + minus) * 0.5;
+          shape[pos + standard - odd + h] += Math.round((file < 4 ? plus : file > 4 ? minus : mean) * 4096);
+          shape[pos + standard + h] += Math.round((file > 4 ? plus : file < 4 ? minus : mean) * 4096);
+        }
       }
     }
     linear[k] = Math.round((p & 8 ? -1 : 1) * v * 1200);
@@ -174,7 +193,7 @@ function createBoardSearch(engine, training, options) {
     for (let h = 0; h < hidden; h++) {
       const r = Math.max(0, Math.min(4096, acc[offset + h] + firstBias[h]));
       const b = Math.max(0, Math.min(4096, acc[offset + h + hidden] + firstBias[h]));
-      n += (r - b) * model[3][h];
+      n += (r - b) * outputs[h];
     }
     return n * (1200 / 4096) + acc[offset + count];
   }
@@ -999,21 +1018,24 @@ function createBoardSearch(engine, training, options) {
     rootScore = 0,
     done = 0;
   const sign = (s) => (s ? -1 : 1);
+  // Round magnitudes, not signed shifts. Reversing colors must reverse
+  // the value of palace pressure as well as all material terms.
+  const symmetricRound = (v) => (v < 0 ? -Math.round(-v) : Math.round(v));
   function evaluate(side) {
     if (engine._CLASSIC) {
-      const bonus = useNet ? Math.round(options.mix * residual()) : 0;
+      const bonus = useNet ? symmetricRound(options.mix * residual()) : 0;
       return sign(side) * (base + bonus) + (options.tempo ?? 24);
     }
     const mix = useNet ? options.mix : 0;
     let sum = base;
-    if (mix) sum += Math.round(mix * residual() * Math.min(1, (strength[0] + strength[8] + 12) / 50));
+    if (mix) sum += symmetricRound(mix * residual() * Math.min(1, (strength[0] + strength[8] + 12) / 50));
     let r = strength[0],
       b = strength[8];
     let phase = Math.max(0, 65 - r - b);
     let diff = major[0] - major[8];
     sum +=
-      (((diff * (options.major ?? 9) - (r - b) * 2) * phase) >> 2) +
-      ((cage * (phase + (options.pressure ?? 13))) >> 5);
+      Math.trunc(((diff * (options.major ?? 9) - (r - b) * 2) * phase) / 4) +
+      Math.trunc((cage * (phase + (options.pressure ?? 13))) / 32);
     if (r + b <= 31) {
       let strong = sum > 0 ? 0 : 8,
         adv = Math.abs(sum),
@@ -1179,6 +1201,7 @@ function createBoardSearch(engine, training, options) {
     }
     return gen(side, MAX - 1, false) === (MAX - 1) * SZ;
   }
+  let drawingChoices = null;
   function search(side, d, alpha, beta, ply, checked, canNull) {
     if (++nodes >= limit || ((nodes & 127) === 0 && Date.now() >= stopTime)) {
       halt = true;
@@ -1241,7 +1264,7 @@ function createBoardSearch(engine, training, options) {
     for (let i = start; i < end; i++) {
       let m = pick(i, end),
         g = gains[i];
-      if (g < 0) continue;
+      if (g < 0 || (!ply && drawingChoices && !drawingChoices.has(m))) continue;
       if (g === DRAW_GAIN) {
         tried++;
         if (best < 0) {
@@ -1458,6 +1481,145 @@ function createBoardSearch(engine, training, options) {
     return 0;
   }
 
+  // Traditional endings with both kings, up to two guards or elephants,
+  // and at most one rook, horse, cannon or pawn. Each byte stores signed
+  // plies to capture. Positions with zero have no forced win for either side.
+  // Map color and vertical mirror so the only attacking piece, if present, belongs to red.
+  function tableIndex(board, turn, all) {
+    const flip = (i) => 81 + (i % 9) - 9 * ((i / 9) | 0);
+    let attacker = -1,
+      black = false,
+      type = '-',
+      kr = -1,
+      kb = -1;
+    const guards = [];
+    for (let r = 0; r < 10; r++)
+      for (let c = 0; c < 9; c++) {
+        const p = board[r][c];
+        if (!p) continue;
+        if (p.layer !== 1 || p.upgraded !== false) return;
+        const s = r * 9 + c;
+        if (p.type === 'K') {
+          if (p.owner === 'red') kr = s;
+          else kb = s;
+        } else if (p.type === 'B' || p.type === 'A') {
+          if (guards.length === 2) return;
+          guards.push({ s, id: (p.owner === 'black' ? 2 : 0) + (p.type === 'B' ? 1 : 0) });
+        } else {
+          if (attacker >= 0 || !'RHCP'.includes(p.type)) return;
+          attacker = s;
+          black = p.owner === 'black';
+          type = p.type;
+        }
+      }
+    if (kr < 0 || kb < 0) return;
+    if (black) {
+      [kr, kb] = [flip(kb), flip(kr)];
+      attacker = flip(attacker);
+      for (const g of guards) {
+        g.s = flip(g.s);
+        g.id ^= 2;
+      }
+    }
+    const redIndex = [66, 67, 68, 75, 76, 77, 84, 85, 86].indexOf(kr),
+      blackIndex = [3, 4, 5, 12, 13, 14, 21, 22, 23].indexOf(kb);
+    if (redIndex < 0 || blackIndex < 0) return;
+    let index = redIndex * 9 + blackIndex;
+    if (attacker >= 0) index = 90 * index + attacker;
+    guards.sort((a, b) => a.id - b.id || b.s - a.s);
+    let key = '';
+    for (const g of guards) {
+      const list = g.id & 1 ? [2, 6, 18, 22, 26, 38, 42] : [3, 5, 13, 21, 23];
+      const at = list.indexOf(g.id < 2 ? flip(g.s) : g.s);
+      if (at < 0) return;
+      key += 'ABab'[g.id];
+      index = index * list.length + at;
+    }
+    const offset = all[type]?.at[key];
+    if (offset === undefined) return;
+    return { type, index: offset + index * 2 + Number((turn === 'black') !== black) };
+  }
+
+  // A WebKit worker on file: cannot always read a second Blob. Passing the
+  // bytes directly also avoids materializing an array of one-character strings.
+  async function inflateTable(base64) {
+    const encoded = atob(base64);
+    const raw = new Uint8Array(encoded.length);
+    for (let i = 0; i < raw.length; i++) raw[i] = encoded.charCodeAt(i);
+    const source = new ReadableStream({
+      start(controller) {
+        controller.enqueue(raw);
+        controller.close();
+      },
+    });
+    const unpacked = source.pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Response(unpacked).arrayBuffer();
+  }
+  const endings = engine._CLASSIC && training.endings;
+  const endCache = new Map();
+  const knownBad = new Set();
+  async function prepareClassic(board, turn, deadline) {
+    if (!endings || typeof DecompressionStream === 'undefined') return;
+    const pos = tableIndex(board, turn, endings);
+    if (!pos || Date.now() >= deadline) return;
+    // A capture may remove the last attacker. Request that small slice and
+    // the current material together so a busy CPU cannot skip the successor.
+    const needed = pos.type === '-' ? ['-'] : ['-', pos.type];
+    await Promise.all(
+      needed.map(async (id) => {
+        if (endCache.has(id) || knownBad.has(id)) return;
+        try {
+          const { bytes, size } = endings[id];
+          const result = new Int8Array(await inflateTable(bytes));
+          if (result.length !== size) throw Error('Unexpected endgame table size');
+          for (const key of endCache.keys()) if (!needed.includes(key)) endCache.delete(key);
+          endCache.set(id, result);
+        } catch {
+          knownBad.add(id);
+        }
+      }),
+    );
+  }
+  // Signed distances count plies through the actual capture. They never
+  // adjudicate a game. An optimal winning line strictly decreases in distance
+  // even after a suboptimal defence, so only a prior double occurrence could
+  // create a repetition draw before the indicated finish.
+  function classicPlan(board, turn, choices, history, remaining) {
+    if (!endCache.size) return;
+    function read(b, t) {
+      const key = tableIndex(b, t, endings);
+      return key && endCache.get(key.type)?.[key.index];
+    }
+    const d = read(board, turn);
+    if (d == null || Math.abs(d) > remaining || d === 1 || d === -2) return;
+    if (remaining !== Infinity) {
+      const visited = new Set();
+      for (let i = history.length - 1; i >= 0; i--) {
+        const x = history[i];
+        if (!x?.board) return;
+        const key =
+          x.turn +
+          x.board
+            .flat()
+            .map((p) => (p ? (p.owner === 'red' ? p.type : p.type.toLowerCase()) : '.'))
+            .join('');
+        if (visited.has(key)) return;
+        visited.add(key);
+      }
+    }
+    const allowed = new Set();
+    const other = engine.enemy(turn);
+    for (const z of choices) {
+      const r = engine.applyMove(board, z.srcCol, z.srcRow, z);
+      if (r.kingCaptured) return;
+      const q = read(r.board, other);
+      if (q == null) return;
+      if (d && q === Math.sign(d) - d) return { code: pack(z), score: Math.sign(d) * (MATE - Math.abs(d)) };
+      if (!d && q === 0) allowed.add(pack(z));
+    }
+    if (!d && allowed.size) return { allowed };
+  }
+
   // A file-local policy for a lone defending king. Each entry contains a
   // distance and a proposed action. It is NEVER accepted by value alone:
   // replay the policy against every defense using the public rules, accounting
@@ -1467,7 +1629,8 @@ function createBoardSearch(engine, training, options) {
   const loadedTables = new Map();
   // A table lookup is a candidate, never a ruling. Verify it against actual pieces and legal replies.
   async function preparePalace(board, turn, deadline) {
-    if (engine._CLASSIC || !training.tables || typeof DecompressionStream === 'undefined') return;
+    if (engine._CLASSIC) return prepareClassic(board, turn, deadline);
+    if (!training.tables || typeof DecompressionStream === 'undefined') return;
     const active = [],
       def = [];
     for (const row of board)
@@ -1487,9 +1650,7 @@ function createBoardSearch(engine, training, options) {
         if (Date.now() >= deadline) return;
         if (loadedTables.has(id) || !training.tables[id]) continue;
         try {
-          const bytes = Uint8Array.from(atob(training.tables[id]), (s) => s.charCodeAt(0));
-          const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-          const data = new Uint8Array(await new Response(stream).arrayBuffer());
+          const data = new Uint8Array(await inflateTable(training.tables[id]));
           if (data.length === 2 * NT) loadedTables.set(id, data);
         } catch {
           /* Older browsers can fall back to the bounded proof search. */
@@ -1664,6 +1825,30 @@ function createBoardSearch(engine, training, options) {
       return delta > 0;
     });
   }
+  // The rules still require a move if every line loses the king next turn.
+  // Keep the most practical defence. Prefer fewer finishes for the opponent,
+  // then a counter-threat and a better board if the opponent misses the win.
+  function resist(side, end, choices, fallback) {
+    let choice = fallback,
+      best = Infinity;
+    for (let i = 0; i < end; i++) {
+      if (Date.now() >= stopTime) break;
+      const code = moves[i];
+      if (gains[i] < 0 || !choices.has(code)) continue;
+      const start = sp;
+      make(code);
+      const last = gen(side ^ 8, 1, true);
+      let finishes = 0;
+      for (let j = SZ; j < last; j++) if (gains[j] > 30000 && gains[j] !== DRAW_GAIN) finishes++;
+      const cost = finishes * 100000 - (check(side ^ 8) ? 40000 : 0) + evaluate(side ^ 8);
+      undo(start);
+      if (cost < best) {
+        choice = code;
+        best = cost;
+      }
+    }
+    return choice;
+  }
   function choose(board, turn, ms = 3000, history = [], opt = {}) {
     const start = Date.now(),
       budget = Math.max(1, Math.trunc(ms) || 1);
@@ -1687,12 +1872,18 @@ function createBoardSearch(engine, training, options) {
     for (let i = 0; i < gamePly; i++) loadHistory(history[i], i);
     setPosition(board);
     cap = opt.matchLimit || Infinity;
+    drawingChoices = null;
+    const guide = endings && choices.length && classicPlan(board, turn, choices, history, cap - gamePly);
     const byCode = new Map(choices.map((m) => [pack(m), m]));
     const finish = (code, score, reason) => {
       lastStats = { depth: done, nodes, qnodes, elapsed: Date.now() - start, score, reason };
       return byCode.get(code) || choices[0] || null;
     };
     if (!choices.length) return finish(0, 0, 'empty');
+    if (guide?.code && byCode.has(guide.code)) return finish(guide.code, guide.score, 'endgame');
+    drawingChoices = guide?.allowed || null;
+    if (drawingChoices && (opt.analyze || drawingChoices.size === 1))
+      return finish(drawingChoices.values().next().value, 0, 'hold');
     const checked = check(side),
       end = gen(side, 0, false);
     let safe = 0,
@@ -1702,7 +1893,7 @@ function createBoardSearch(engine, training, options) {
     for (let i = 0; i < end; i++) {
       const code = moves[i],
         gain = gains[i];
-      if (!byCode.has(code)) continue;
+      if (!byCode.has(code) || (drawingChoices && !drawingChoices.has(code))) continue;
       if (gain > 30000) return finish(code, MATE - 1, 'capture');
       if (gain < 0) continue;
       if (gain === DRAW_GAIN) {
@@ -1729,13 +1920,25 @@ function createBoardSearch(engine, training, options) {
       }
       undo(n);
     }
-    if (!safe) return finish(survive, -MATE + (survive ? 2 : 1), 'forced-loss');
+    if (!safe)
+      return finish(
+        survive ? resist(side, end, byCode, survive) : 0,
+        -MATE + (survive ? 2 : 1),
+        'forced-loss',
+      );
     if (gamePly + 1 >= cap) return finish(fallback, 0, 'limit');
     // A player may take the sole reply immediately. A spectator needs its continuation
     // as well, otherwise the static material count can hide a forced loss.
     if (safe === 1 && !opt.analyze) return finish(fallback, first, 'only');
     // No opening shortcut for hybrid boards or deep analysis.
-    if (opt.book && !checked && history.length < 6 && !hybrid && training.book?.[engine._MODE]) {
+    if (
+      !drawingChoices &&
+      opt.book &&
+      !checked &&
+      history.length < 6 &&
+      !hybrid &&
+      training.book?.[engine._MODE]
+    ) {
       const signature =
         turn[0] +
         board
@@ -1767,8 +1970,9 @@ function createBoardSearch(engine, training, options) {
           return finish(pack(choice), 0, 'book');
       }
     }
-    const force = limit >= 512 ? forcingLine(side, start) : 0;
-    if (limit >= 512) nodes += probeCount;
+    const proof = !drawingChoices && limit >= 512;
+    const force = proof ? forcingLine(side, start) : 0;
+    if (proof) nodes += probeCount;
     if (force && byCode.has(force)) return finish(force, MATE - proofLength, 'proof');
     if (!hybrid && !engine._CLASSIC && loadedTables.size) {
       const plan = palacePlan(
@@ -1816,7 +2020,7 @@ function createBoardSearch(engine, training, options) {
         break;
     }
 
-    return finish(best, score, 'search');
+    return drawingChoices ? finish(best, 0, 'hold') : finish(best, score, 'search');
   }
   async function chooseAsync(board, turn, ms, history, active = () => true, options = {}) {
     const startedAt = Date.now();
@@ -1834,6 +2038,7 @@ function createBoardSearch(engine, training, options) {
     lastStats = {};
   }
   return {
+    prepareClassic,
     bestMove: choose,
     bestMoveAsync: chooseAsync,
     clearTT,

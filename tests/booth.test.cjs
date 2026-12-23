@@ -52,7 +52,7 @@ test('复盘先估当前手，补齐曲线后仍用红方视角，能识别弃�
     ...ai,
     bestMove: (b, t, time, h, opt) => {
       assert.equal(opt.analyze, true);
-      assert.equal(opt.nodes, 4096);
+      assert.equal(opt.nodes, 8192);
       assert.equal(opt.matchLimit, 200);
       assert.equal(time, 60);
       assert.equal(t, h.length % 2 ? 'black' : 'red');
@@ -98,6 +98,11 @@ test('深算统一红黑视角，精确判和不被静态子力覆盖', () => {
   assert.match(text, /黑方 37% → 1%/);
   assert.match(text, /首选一致/);
   assert.match(text, /相七进五.*连续杀棋/);
+  reports[22].distance = 5;
+  assert.match(desk.studyText(m, 22, { reports }), /红方最快可在 5 手内取胜/);
+  reports[22] = meter.fromSearch(b, 'red', true, m.moves[22], { depth: 0, score: 0, reason: 'hold' });
+  assert.equal(reports[22].redPct, 50);
+  assert.match(desk.studyText(m, 22, { reports }), /双方均可守和/);
   assert.equal(desk.outlook(35, 68), 'liveRedPass');
   assert.equal(desk.outlook(80, 34), 'liveBlackPass');
   assert.equal(desk.outlook(76, 50), 'liveEven');

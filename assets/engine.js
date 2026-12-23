@@ -1153,8 +1153,8 @@ function createAI(exhibition) {
   const create = typeof createBoardSearch === 'function' ? createBoardSearch : require('./search-core.js');
   const data = typeof gameSearchData === 'function' ? gameSearchData : require('./search-data.js');
   // Two self-play profiles for the exhibition board only. Both search the same rules.
-  const config=_KW && exhibition==='attack' ? {mix:.36,tempo:46,awake:[0,0,1130,1170,835,550,380,135],pressure:26,major:8}
-    : _KW && exhibition==='center' ? {mix:.64,tempo:38,awake:[0,0,1130,1170,835,590,402,226],pressure:8,major:6} : undefined;
+  const config=_KW && exhibition==='attack' ? {mix:1.23,tempo:46,awake:[0,0,1130,1170,835,550,380,135],pressure:25,major:8}
+    : _KW && exhibition==='center' ? {mix:1.24,tempo:38,awake:[0,0,1130,1170,835,590,402,226],pressure:9,major:6} : undefined;
   return create({genAll,applyMove,initBoard,enemy,wouldLeaveOwnerUnsafe,assessKingDanger,_CLASSIC,_MODE},data(),config);
 }
 
@@ -1175,7 +1175,7 @@ function reviewedContestants() {
 function startSearchWorker(query) {
   if (location.protocol !== 'file:') {
     const params = new URLSearchParams(query);
-    params.set('v','booth1');
+    params.set('v','game4');
     return new Worker('./assets/search-worker.js?'+params);
   }
   const body = [createXiangqi,createBoardSearch,gameSearchData,reviewedContestants,installSearchHandler]
@@ -1255,7 +1255,7 @@ function installSearchHandler(query) {
     // Only the exact simulated position can inherit a completed reply.
     // Keep that iteration available if the page's time limit fires.
     if(playing&&warm){
-      if(['book','only','capture','proof','palace'].includes(warm.stats.reason)){
+      if(['book','only','capture','proof','palace','endgame','hold'].includes(warm.stats.reason)){
         return postMessage({kind,id,move:warm.response,hit,stats:{...warm.stats,ponderDepth:warm.stats.depth,elapsed:0}});
       }
       report(warm.response,warm.stats);

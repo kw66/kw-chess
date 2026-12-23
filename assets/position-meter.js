@@ -3,9 +3,16 @@ const PositionMeter = (() => {
   function fraction(score, board, classic) {
     let scale = 600;
     if (!classic) {
-      let remaining = 0;
-      for (const row of board) for (const p of row) if (p) remaining += p.type === 'K' ? 1 : p.layer;
+      let remaining = 0,
+        mixed = false;
+      for (const row of board)
+        for (const p of row)
+          if (p) {
+            remaining += p.type === 'K' ? 1 : p.layer;
+            mixed ||= p.upgraded === false;
+          }
       scale += 1.5 * Math.min(24, Math.max(0, 32 - remaining)) ** 2;
+      if (mixed) scale *= 1.25;
     }
     return 1 / (1 + Math.exp(-score / scale));
   }
@@ -16,8 +23,11 @@ const PositionMeter = (() => {
   function fromSearch(board, turn, classic, move, stats) {
     if (!move || !Number.isFinite(stats?.score)) return;
     const score = stats.score * (turn === 'red' ? 1 : -1);
-    if (stats.depth >= 2 || Math.abs(score) >= 29000 || stats.reason === 'limit') {
-      return report(board, classic, score, move, stats.depth);
+    if (stats.depth >= 2 || Math.abs(score) >= 29000 || stats.reason === 'limit' || stats.reason === 'hold') {
+      const info = report(board, classic, score, move, stats.depth);
+      if (stats.reason === 'endgame') info.distance = 30000 - Math.abs(score);
+      if (stats.reason === 'hold') info.distance = 0;
+      return info;
     }
   }
   function measure(ai, board, turn, classic, opening, result, context) {
@@ -30,7 +40,7 @@ const PositionMeter = (() => {
       if (context) {
         const move = ai.bestMove(board, turn, 60, context.history, {
           matchLimit: context.limit,
-          nodes: 4096,
+          nodes: 8192,
           analyze: true,
         });
         const result = fromSearch(board, turn, classic, move, ai.searchStats());
