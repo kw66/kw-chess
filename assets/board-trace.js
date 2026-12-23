@@ -387,11 +387,15 @@ function createSpectator() {
       before = data.previous;
     const marks = data.marks === false ? null : f;
     const ms = data.animateMs;
-    if (!f || !before || !(ms > 0) || quietMotion()) {
+    const instant = !f || !before || !(ms > 0) || quietMotion();
+    const sound = f && data.audible ? MoveAudio.track(f, MoveAudio.board, instant || ms < 225) : null;
+    if (instant) {
+      sound?.end();
       inspection.review(marks);
       render();
       return;
     }
+    sound?.start();
     const { from, to, origin, kind, target } = f;
     const piece = before[from.row][from.col];
     const n = kind === 'merge' ? piece.groups[0] : piece.layer - (f.left || 0);
@@ -429,9 +433,14 @@ function createSpectator() {
     }
     image = before.map((row) => row.slice());
     if (kind === 'explode') {
-      part(0.42);
-      for (const round of f.slices) {
+      if (f.slices.length)
+        part(0.42, () => {
+          sound?.ignite();
+          fx.ignite(f.slices[0].sources);
+        });
+      for (const [i, round] of f.slices.entries()) {
         part(1, () => {
+          sound?.blast(i, round.sources);
           fx.blast(round);
           fx.hitMap(image, round.board, round.cells);
           image = round.board;
@@ -462,6 +471,7 @@ function createSpectator() {
         slide(from, to, moving, 0, 'R', 1, lift);
         part(0.36, () => {
           image[to.row][to.col] = moving;
+          sound?.ram();
           fx.recoil(to, target, 'R');
           anim.overlays = f.push;
         });
@@ -479,11 +489,25 @@ function createSpectator() {
         const color = f.awake && ['H', 'C', 'R'].includes(origin) ? origin : null;
         for (let i = 1; i < f.path.length; i++) {
           const a = f.path[i - 1];
-          slide(a, f.path[i], moving, apex, color, 1, i === 1 ? lift : () => fx.hoof(a, i - 1));
+          slide(
+            a,
+            f.path[i],
+            moving,
+            apex,
+            color,
+            1,
+            i === 1
+              ? lift
+              : () => {
+                  sound?.hop(i - 1);
+                  fx.hoof(a, i - 1);
+                },
+          );
         }
         if (f.wave.length)
           part(0.9, () => {
             image[to.row][to.col] = data.board[to.row][to.col];
+            sound?.wave();
             fx.wave({ ...to, layers: f.range }, f.wave, origin, image);
             fx.hitMap(image, data.board, f.wave);
             anim.overlays = f.wave;
@@ -503,6 +527,7 @@ function createSpectator() {
         anim.slide = null;
         anim.overlays = [];
         inspection.review(marks);
+        sound?.end();
         fx.impact(f);
         if (f.join && kind === 'charge') {
           const end = f.push.at(-1);

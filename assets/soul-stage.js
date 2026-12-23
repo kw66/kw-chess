@@ -44,10 +44,10 @@ const SoulStage = (() => {
       king: '这回换我打头阵。',
     };
     let who = p?.title || '八冠王',
-      phrase = p ? '「' + lines[p.key] + '」' : '「好久没人敢这么开局了。」';
+      phrase = p ? '「' + lines[p.key] + '」' : '「这个开局，我昨晚摆了十几遍。」';
     if (scene.day === 9) {
-      who = 'AI';
-      phrase = '「七种走法，我都学会了。请。」';
+      who = '小鲸';
+      phrase = '「纸马放在那儿，我看得见。」';
     }
     if (scene.day === 10) {
       who = '八冠王';
@@ -99,22 +99,18 @@ const SoulStage = (() => {
     if (!intro || intro.dataset.entered) return;
     intro.dataset.entered = '1';
     intro.classList.add('enter');
-    playAccent('arrival');
+    playAccent();
     setTimeout(() => finish(intro), 2250);
   }
   function voice(data) {
     const card = document.querySelector('.soul-voice');
-    if (!card) {
-      if(data.awake&&data.skill)playAccent(data.skill,data.round);
-      return;
-    }
+    if (!card) return;
     const key = TYPE_TO_PIECE_KEY[data.piece],
       p = PIECE_BY_KEY[key];
     const mine = data.owner === document.querySelector('.story-game-side')?.dataset.side;
-    const character = mine ? '八冠王' : 'AI';
+    const character = mine ? '八冠王' : '小鲸';
     const skill = data.awake && p && data.skill && (data.signature||data.skill==='shoot'||(data.skill==='wave'&&data.capture));
     const actor = skill ? p.title : character;
-    if (skill) playAccent(data.skill, data.round);
     if (SceneSound.respond(data, mine, key)) return;
     delete card.dataset.mood;
     delete card.dataset.mark;

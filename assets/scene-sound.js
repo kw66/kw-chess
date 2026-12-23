@@ -1,26 +1,10 @@
 // The game never waits on an audio file. A scene change invalidates all scheduled lines.
 const SceneSound = (() => {
-  const theme = {
-    prologue: ['pTape', 'pEight'],
-    'prologue-future': ['pPuzzle', 'pCold'],
-    'ai-era': ['pInvite', 'pName'],
-    'human-hope': ['pSign'],
-    'match-1-before': ['pWait'],
-    'match-1': ['pKing'],
-    'first-win-ending': ['pShort'],
-    'awakening-prelude-2': ['pKnock', 'pHear'],
-    'before-final': ['pEmpty', 'pAll'],
-    'match-9': ['pFinal'],
-    ending: ['pShelf', 'pMessage'],
-    'handicap-intro': ['pHandicap', 'pHorseNo'],
-    'handicap-ending': ['pOneMore'],
-  };
   const names = {
-    教: '老教练',
-    童: '棋院小棋手',
+    裁: '裁判 · 豆包',
     心: '八冠王 · 心声',
     我: '八冠王',
-    机: 'AI 棋手',
+    机: '小鲸',
     马: '马魂',
     兵: '兵魂',
     炮: '炮魂',
@@ -30,8 +14,7 @@ const SceneSound = (() => {
     相: '相魂',
   };
   const art = {
-    教: 'coach',
-    童: 'chalk',
+    裁: 'chief',
     机: 'ai',
     心: 'champion',
     我: 'champion',
@@ -45,7 +28,7 @@ const SceneSound = (() => {
   };
   const portrait = (role) => './assets/story-art/q-' + art[role] + '.webp';
   function expression(role, mood) {
-    if(role==='童')return ' face-kid';
+    if (role === '裁') return ' face-chief';
     if (!['心', '机', '我'].includes(role)) return '';
     const frame = { grit: 0, star: 1, smile: 1, shock: 2, sweat: 2, wonder: 3, wry: 3 }[mood] ?? 0;
     return ' face-' + art[role] + ' pose-' + frame;
@@ -170,7 +153,7 @@ const SceneSound = (() => {
       ramp();
       if (line.then) pending = setTimeout(line.then, 190);
     };
-    line.end=end;
+    line.end = end;
     audio.preload = 'auto';
     audio.onended = audio.onerror = end;
     audio.onplaying = () => {
@@ -178,72 +161,72 @@ const SceneSound = (() => {
       line.element?.classList.add('talking');
       ramp();
     };
-    audio.src = './assets/audio/voice/' + id + '.mp3';
+    audio.src = './assets/audio/voice/' + id + '.mp3?v=cast4';
     audio.volume = levels.voice * 0.01;
     pending = setTimeout(end, Math.max(4800, (VoiceBook[id][3] + 3) * 1000));
     audio.play().catch(end);
     return true;
   }
   function lines(scene) {
+    if (scene.quoteCue) return [scene.quoteCue];
     if (scene.kind === 'awakening') return [declaim[scene.pieceKey]];
-    if (scene.id === 'after-loss') return [getMatchResultForDay(1)?.plies === 0 ? 'pSilent' : 'pRain'];
-    return theme[scene.id] || [];
+    return [];
   }
   function quote(scene) {
     const ids = lines(scene);
-    const original = `<blockquote>${scene.quote}</blockquote>`;
-    if (!ids.length) return original;
-    // Dynamic chess notation and the recorded actor's reply have different jobs.
-    const keep =
-      scene.id === 'after-loss' ||
-      scene.id === 'ending' ||
-      scene.id === 'prologue' ||
-      scene.id === 'prologue-future';
-    return (keep ? original : '') + `<div class="spoken-lines">${ids.map(button).join('')}</div>`;
+    return ids.length
+      ? '<div class="spoken-lines">' + ids.map(button).join('') + '</div>'
+      : '<blockquote>' + scene.quote + '</blockquote>';
+  }
+  function speaker(role, cue) {
+    return cue === 'hello' ? '小鲸 · DeepSeek' : names[role] || '';
   }
   function button(id) {
     const [role, text, mood] = VoiceBook[id],
-      color = role === '机' ? 'jade' : role === '心' ? 'thought' : 'warm';
+      color = role === '机' || role === '裁' ? 'jade' : role === '心' ? 'thought' : 'warm';
     return `<button type="button" class="voice-line ${color}" data-action="hear-line" data-cue="${id}" aria-label="重听${names[role]}，${text}">
-      <span class="portrait">${face(role, id === 'pEight' ? 'wry' : mood)}<i>${marks[mood] || ''}</i></span>
-      <span class="delivery"><b>${names[role]}</b><span>${text}</span></span>
+      <span class="portrait">${face(role, mood)}<i>${marks[mood] || ''}</i></span>
+      <span class="delivery"><b>${speaker(role, id)}</b><span>${text}</span></span>
       <span class="waveform" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>`;
   }
-  function score(scene, match=false) {
-    mode = match ? 'crossing' :
-      ['after-loss','awakening-prelude-2','before-final'].includes(scene?.id) ||
-        (scene?.kind==='match'&&[2,7,8].includes(scene.day)) ? 'lantern' : 'garden';
+  function score(scene, match = false) {
+    mode = match
+      ? 'crossing'
+      : ['after-loss', 'awakening-prelude-2', 'before-final'].includes(scene?.id) ||
+          (scene?.kind === 'match' && [2, 7, 8].includes(scene.day))
+        ? 'lantern'
+        : 'garden';
     music();
   }
-  function playhead(id){
-    if(!id||channel?.id!==id)return null;
-    return channel.audio.currentTime||0;
+  function playhead(id) {
+    if (!id || channel?.id !== id) return null;
+    return channel.audio.currentTime || 0;
   }
-  function hold(){
-    if(!channel)return;
+  function hold() {
+    if (!channel) return;
     clearTimeout(pending);
-    channel.held=true;
+    channel.held = true;
     channel.audio.pause();
     channel.element?.classList.remove('talking');
     ramp();
   }
-  function perform(id,element,done,inherit) {
+  function perform(id, element, done, inherit) {
     // When the same line is already playing on the page, move the caption
     // and completion callback to the theatre without repeating its opening.
-    if(inherit&&playhead(id)!==null){
-      const take=channel;
+    if (inherit && playhead(id) !== null) {
+      const take = channel;
       take.element?.classList.remove('talking');
-      take.element=element;
-      take.then=done;
-      if(take.held){
-        take.held=false;
-        pending=setTimeout(take.end,(VoiceBook[id][3]+3-playhead(id))*1000);
+      take.element = element;
+      take.then = done;
+      if (take.held) {
+        take.held = false;
+        pending = setTimeout(take.end, (VoiceBook[id][3] + 3 - playhead(id)) * 1000);
         take.audio.play().catch(take.end);
-      }else if(!take.audio.paused)element.classList.add('talking');
+      } else if (!take.audio.paused) element.classList.add('talking');
       return true;
     }
     stop();
-    return !!VoiceBook[id]&&!!speak(id,element,done);
+    return !!VoiceBook[id] && !!speak(id, element, done);
   }
   function enter(scene = null, match = false) {
     stop();
@@ -253,15 +236,7 @@ const SceneSound = (() => {
     lastLine = lastPly = historyPly = peak = 0;
     lead = 50;
     score(scene, match);
-    if (match || !scene) return;
-    const own = session;
-    const nodes = [...document.querySelectorAll('.story-panel .voice-line')];
-    if (!nodes.length) return;
-    function next(i) {
-      if (own !== session || !nodes[i]?.isConnected || document.querySelector('dialog[open]')) return;
-      speak(nodes[i].dataset.cue, nodes[i], i + 1 < nodes.length ? () => next(i + 1) : null);
-    }
-    pending = setTimeout(() => next(0), 480);
+    // Story playback belongs to Cinema. Manual pages only speak when tapped.
   }
   function line(id, didMove = 0, force = false) {
     const card = document.querySelector('.soul-voice');
@@ -356,8 +331,12 @@ const SceneSound = (() => {
     else if (mine && data.taken > 2) cue = 'aiSurprise';
     else if (mine && data.skill === 'merge') cue = 'merge';
     else if (mine && data.skill === 'stack' && key !== 'pawn') cue = 'stack';
-    else if (skill && mine && (['charge','shoot','wave','grow'].includes(data.skill) ||
-      (data.skill==='jump'&&data.depth>1))) cue = first;
+    else if (
+      skill &&
+      mine &&
+      (['charge', 'shoot', 'wave', 'grow'].includes(data.skill) || (data.skill === 'jump' && data.depth > 1))
+    )
+      cue = first;
     else if (mine && data.capture && data.taken >= 2) cue = 'aiSurprise';
     else if (!mine && data.capture && data.taken >= 2) cue = 'mySurprise';
     else if (ply >= 34 && data.left <= 9) cue = mine ? 'myLate' : 'aiLate';
@@ -384,25 +363,18 @@ const SceneSound = (() => {
       peak = 0;
     }
   }
-  function finish(scene, outcome, plies, showedNewSkill=false) {
+  function verdict(winner) {
+    return winner === 'draw' ? 'judgeDraw' : winner === 'red' ? 'judgeRed' : 'judgeBlack';
+  }
+  function finish(scene, outcome, plies, showedNewSkill = false) {
     exchange = null;
     react(outcome === 'win', outcome === 'draw' ? 'wry' : 'smile', outcome === 'draw' ? 'wry' : 'shock');
     if (!chapter || scene.practice) return;
-    if (scene.day === 1) {
-      stop();
-      const card=document.querySelector('.soul-voice');
-      if(card){
-        delete card.dataset.mark;
-        delete card.dataset.mood;
-        setFace(card.querySelector('picture'),'机',plies?'smile':'wonder');
-        card.querySelector('b').textContent=names.机;
-        card.querySelector('span').textContent=!plies?'「今天……不下了吗？」':
-          outcome==='win'?'「刚才那一步，能再摆一遍吗？」':
-          outcome==='draw'?'「这局和了。明天换我先走！」':'「这盘棋，我可以带回去吗？」';
-      }
-      return;
-    }
-    const key =
+    // The player alternates seats through game nine. Only the referee
+    // announces the result. Wait for a finishing call before her verdict.
+    const winner = outcome === 'win' ? getPlayerSideForDay(scene.day) : getAiSideForDay(scene.day);
+    const decision = verdict(outcome === 'draw' ? 'draw' : winner);
+    const response =
       outcome === 'draw'
         ? 'aiEven'
         : outcome !== 'win'
@@ -414,18 +386,31 @@ const SceneSound = (() => {
               : showedNewSkill
                 ? 'pTrain'
                 : 'aiLearn';
+    if (!plies) stop();
     const own = session;
-    // A finishing move can have its own short call. Let the actor finish.
+    const side = document.querySelector('.story-game-side');
+    const canSpeak = () =>
+      own === session &&
+      chapter?.id === scene.id &&
+      !document.hidden &&
+      !document.querySelector('dialog[open]');
+    const reactAfter = () => {
+      if (!canSpeak() || scene.day === 1) return;
+      side?.classList.remove('announcing');
+      line(response, 0, true);
+    };
     const reply = () => {
-      if (own !== session || !chapter) return;
+      if (!canSpeak()) return;
       if (channel) {
         pendingEnd = setTimeout(reply, 170);
         return;
       }
-      line(key, 0, true);
+      side?.classList.add('announcing');
+      if (!speak(decision, document.querySelector('.game-verdict'), reactAfter))
+        pendingEnd = setTimeout(reactAfter, 1000);
     };
     clearTimeout(pendingEnd);
-    pendingEnd = setTimeout(reply, 400);
+    pendingEnd = setTimeout(reply, 350);
   }
   let pendingEnd = 0;
   function reset(full = false) {
@@ -449,7 +434,8 @@ const SceneSound = (() => {
     else if (!soundOn || !levels.voice) {
       el.querySelector('b').textContent = '语音已关闭';
       setTimeout(() => {
-        if (el.isConnected) el.querySelector('b').textContent = names[VoiceBook[el.dataset.cue][0]];
+        if (el.isConnected)
+          el.querySelector('b').textContent = speaker(VoiceBook[el.dataset.cue][0], el.dataset.cue);
       }, 1300);
     }
   }
@@ -466,7 +452,11 @@ const SceneSound = (() => {
       .join('')}</div>`;
   }
   function sync() {
-    if (!soundOn) stop();
+    BoardAudio.sync();
+    if (!soundOn) {
+      stop();
+      StageFoley.stop();
+    }
     music();
   }
   document.addEventListener('input', (e) => {
@@ -475,6 +465,7 @@ const SceneSound = (() => {
     levels[k] = Number(e.target.value);
     e.target.nextElementSibling.textContent = String(levels[k]);
     localStorage.setItem('kw_vol_' + k, String(levels[k]));
+    if (k === 'effects') BoardAudio.sync();
     if (k === 'voice' && channel) channel.audio.volume = levels.voice * 0.01;
     music();
   });
@@ -507,11 +498,13 @@ const SceneSound = (() => {
     hold,
     lines,
     names,
+    speaker,
     quote,
     control,
     respond,
     swing,
     finish,
+    verdict,
     replay,
     reset,
     sync,

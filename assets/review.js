@@ -46,7 +46,7 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
   const x=i=>i*300/end, y=i=>104-values[i];
   const points=values.map((_,i)=>x(i)+','+y(i)).join(' ');
   const sheet=openSheet(archived?'第 '+day+' 局 · 棋谱':'本局复盘',`<div class="replay">
-    <iframe title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=light2"></iframe>
+    <iframe data-sound-board title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=impact3"></iframe>
     <div class="replay-tools">
       <div class="replay-turn">
         <img src="./assets/story-art/q-champion.webp" alt="">
@@ -110,10 +110,6 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
     const phases=trace?Math.max(1,trace.path.length-1,trace.rounds,trace.wave.length||trace.passenger?2:1):1;
     const ms=motion==='play'?Math.min(833,395*phases)/rate():motion==='single'?Math.min(3400,540+350*phases)/rate():0;
     BoardAssist.position(frame,board,lastMove,trace,prev?.board,showTrace,ms);
-    if(motion&&trace){
-      if(trace.awake&&trace.action)playAccent(trace.action);
-      playStone(trace.impact.length>0);
-    }
   }
   function stop(){
     clearInterval(timer);

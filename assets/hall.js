@@ -4,24 +4,19 @@ let practiceFromStory = false;
 let practice = { mode: 'kw', side: 'red' };
 let soundOn = localStorage.getItem('kw_sound') !== 'off';
 let audioContext;
-// Pentatonic accents stay below the dry wood sound of a move.
-function playAccent(skill,round=1) {
-  if(!soundOn || !SceneSound.levels.effects || !audioContext || audioContext.state!=='running')return;
-  const tones={arrival:[392,494,587,784],jump:[392,587],charge:[196,294],explode:[165,131],
-    stack:[330,392],merge:[392,494,659],grow:[294,392,587],wave:[494,392],shoot:[247,165]};
-  if(!Object.hasOwn(tones,skill))return;
+// Keep the existing entrance accent separate from the board sounds.
+function playAccent() {
+  if(!soundOn || !SceneSound.levels.effects || audioContext?.state!=='running')return;
   const ctx=audioContext;
-  for(const [i,hz] of tones[skill].entries()){
-    const at=ctx.currentTime+i*(skill==='arrival'?.126:.052);
+  for(const [i,hz] of [392,494,587,784].entries()){
+    const at=ctx.currentTime+i*.126;
     const osc=ctx.createOscillator(),volume=ctx.createGain();
-    const duration=skill==='arrival'?.45:.14;
-    osc.type=skill==='explode'||skill==='charge'?'triangle':'sine';
-    osc.frequency.value=hz*(round>1?1.25:1);
+    osc.frequency.value=hz;
     volume.gain.setValueAtTime(.0001,at);
     volume.gain.exponentialRampToValueAtTime(.038*SceneSound.levels.effects/100,at+.012);
-    volume.gain.exponentialRampToValueAtTime(.0001,at+duration);
+    volume.gain.exponentialRampToValueAtTime(.0001,at+.45);
     osc.connect(volume).connect(ctx.destination);
-    osc.start(at);osc.stop(at+duration+.02);
+    osc.start(at);osc.stop(at+.47);
   }
 }
 function playStone(capture = false) {
@@ -226,7 +221,7 @@ function handleHallAction(button) {
       switchFeatured(piece);
       app.querySelector('.soul-list [aria-pressed=true]').focus({preventScroll:true});
       break;
-    case 'story': atHome=false; render(); if(state.activeMatch) resetMatchPanel(); break;
+    case 'story': atHome=false; render(); if(state.activeMatch) resetMatchPanel(); else Cinema.follow(); break;
     case 'guide': guide(piece); break;
     case 'last-letter': showLetter(); break;
     case 'practice': setupPractice(); break;

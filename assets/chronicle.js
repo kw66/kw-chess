@@ -2,74 +2,78 @@
 // Older save files have the same story route but no recorded moves.
 const Chronicle = (() => {
   const places = {
-    1: ['opening-duel', '对局室', '棋手与青玉 AI 坐在棋盘两侧'],
-    2: ['call', '末班车', '老教练笑着打来电话，桌上摆着车票和旅行包'],
-    3: ['chalk', '棋院门口', '八冠王和两个孩子蹲在石板路上，用粉笔拆棋'],
-    4: ['debate', '复盘室', '茶都凉了，两位老棋手还在争论，八冠王从门外探出头来'],
-    5: ['interview', '记者席', '八冠王抱紧棋盒，向围上来的记者比了个噤声的手势'],
-    6: ['club', '一队训练室', '三个年轻棋手正对着满是磁扣的白板说笑'],
-    7: ['supper', '棋院食堂', '教练端来一碗热面，棋盒上还坐着一枚棋子'],
-    8: ['midnight', '夜班机房', '小小的 AI 从棋盒里牵起一缕金光'],
-    9: ['promise', '散场以后', '朝阳照进来，八冠王与小小的 AI 隔着棋盒碰拳'],
-    10: ['final', '加赛', '棋手和 AI 隔着晨光相望，战马与青龙迎面相逢'],
+    1: ['opening-duel','第一局 · 散场','八冠王和小鲸坐在棋盘两侧'],
+    2: ['post','发送之前','八冠王的手指停在键盘上，小鲸从屏幕后探出头'],
+    3: ['chalk','棋院门口','八冠王和两个孩子蹲在石板路上，用粉笔拆棋'],
+    4: ['fold','还你一匹马','小鲸在掌心里托着一匹折纸小马'],
+    5: ['interview','记者席','八冠王朝围上来的记者竖起一根手指'],
+    6: ['club','换边','三个年轻棋手围着一块磁性棋盘拆棋'],
+    7: ['lamp','最后一个位置','看台空了，八冠王手掌上立着那匹纸马'],
+    8: ['midnight','第七缕光','月光下，小鲸从棋盒中轻轻牵起一缕金光'],
+    9: ['promise','剩下六盘','朝阳照进来，八冠王与小鲸隔着棋盒碰拳'],
+    10: ['final','加赛','棋手和小鲸隔着晨光相望，战马与青龙迎面相逢'],
   };
   function art(day) {
     const [name, place, alt] = places[day];
     return { name, place, src: './assets/story-art/q-' + name + '.webp', alt };
   }
   function passage(day, key) {
-    const soul = PIECE_BY_KEY[key]?.title;
+    const soul=PIECE_BY_KEY[key]?.title;
     switch (day) {
       case 2:
         return [
-          '散场时，手机响了。老教练在那头笑得直喘气。',
-          { cue: 'callCoach' },
-          '听见他拉上旅行包的拉链，你也笑了。「有。您再不出门，可就赶不上末班车了。」',
+          {cue:'post'}, {cue:'send'},
+          {cue:'appendix'},
+          {cue:'reply'}, {cue:'winfair'},
         ];
       case 3:
         return [
-          '棋院门口，两个孩子蹲在地上拆你的棋。你忍不住蹲下来，添了一道粉笔印。',
-          { cue: 'chalkKid' },
-          '小姑娘一把擦掉你的箭头。你在台阶上又蹲了半个钟头。',
+          {cue:'chalk'},
+          {cue:'chalkLine'},
+          {cue:'side'}, {cue:'answer'},
+          {cue:'switchLine'},
         ];
       case 4:
         return [
-          '复盘室里，教练和老队长吵得整层楼都听得见。你刚探个头，两个人一齐转过来。',
-          '「你说，换你会怎么下？」',
-          { cue: 'roomEncore' },
+          {cue:'fold'}, {cue:'why'},
+          {cue:'paper'},
+          {cue:'debt'}, {cue:'lesson'},
+          {cue:'foldBack'},
         ];
       case 5:
         return [
-          '「八冠王，您还藏了几手？」十来支话筒一起递到面前。',
-          '你刚竖起食指，怀里就传来三声响。笃，笃，笃。',
-          { cue: 'pressShh' },
+          {cue:'press'},
+          {cue:'finger'},
+          {cue:'fair'},
+          {cue:'wish'},
         ];
       case 6:
         return [
-          '一队的小师弟指着白板说，明早只要这样，再那样，三步就能赢。大伙儿都鼓掌。',
-          { cue: 'clubTurn' },
-          '你把红黑磁扣调了个个儿。小师弟默默擦掉了「三步」。',
+          {cue:'turn'}, {cue:'otherSide'},
+          {cue:'three'},
+          {cue:'seat'}, {cue:'prove'},
+          '「他们把照片发群里啦。你坐我那边，怎么连眉毛都跟我皱得一样？」',
         ];
       case 7: {
-        const last = ALL_PIECE_KEYS.find((k) => !state.selected.slice(0, 6).includes(k));
-        const name = PIECE_BY_KEY[last]?.name || '棋子';
+        const last=ALL_PIECE_KEYS.find(k=>!state.selected.slice(0,6).includes(k));
+        const name=PIECE_BY_KEY[last]?.name||'棋子';
         return [
-          '食堂快打烊了。教练推来一碗热面，把卤蛋切成两半。',
-          { cue: 'hotMeal' },
-          `你点点头，给棋盒上那枚还没醒的${name}也分了半个。`,
+          {cue:'ear'},
+          {cue:'empty'},
+          `我把纸马的耳朵捋直，放到还没醒的${name}旁边。「明天我能不能赢，就看咱俩了。」`,
         ];
       }
       case 8:
         return [
-          '凌晨两点。棋盘边这回趴着的，是对面的小家伙。',
-          `它把手伸进棋盒。指尖一暖，最后一缕金光沿着胳膊爬上来。是${soul}。`,
-          { cue: 'lampLight' },
+          {cue:'passBox'},
+          `最后一缕金光绕上她的指尖。是${soul}。从明天起，我俩的棋子就一模一样了。`,
+          {cue:'night'}, {cue:'scared'}, {cue:'fear'}, {cue:'true'},
         ];
       case 9:
         return [
-          '记分牌刚停，对面就伸来一只小拳头。你愣了一下，轻轻碰了上去。',
-          { cue: 'sixMore' },
-          '小家伙冲你眨眼。「那咱们就接着下呗！」',
+          {cue:'eight'}, {cue:'fist'},
+          {cue:'promise'},
+          {cue:'tomorrow'},
         ];
     }
   }
@@ -106,10 +110,10 @@ const Chronicle = (() => {
     if (day === 1 && getDayWinner(1) === 'player') return '这一手，我想再接一次。';
     if (day === 1 && getDayWinner(1) === 'draw') return '要是从这里换一步，还会是和棋吗？';
     if (day === 1) return '我把棋摆好了。我们从这一步再来？';
-    if (day === 9) return '明早九点，带上豆浆，咱们接着下。';
-    if (day === 10) return '再少一枚棋魂，您还会这么下吗？';
+    if (day === 9) return '这盘多留一份棋谱吧。我要带回去给他们看。';
+    if (day === 10) return '再少一枚棋魂，你还会这么下吗？';
     const name = PIECE_BY_KEY[state.selected[day - 2]]?.title;
-    if (!h.own) return name + '藏了一整盘！那我先研究这步。';
+    if (!h.own) return name + '这次没出手。我想先看这一步。';
     if (!h.skill) return '这步我认得。' + name + '还留了什么绝招？';
     return (
       {
@@ -117,8 +121,8 @@ const Chronicle = (() => {
         explode: '欸，等等！我要倒回去数数响了几声。',
         jump: h.skill.path ? '原来还能踩着它拐弯！' : '这马怎么跑到那儿去的？再看一次！',
         merge: '合到一起，下一步能拆开走吗？',
-        stack: name === '兵魂' ? '两顶小头盔，怎么只听见一个脚步声？' : '我还在数棋子，您就把它们摞起来了。',
-        grow: '我得重新量量这顶王冠了。',
+        stack: name === '兵魂' ? '两顶小头盔，怎么只听见一个脚步声？' : '我还在数棋子，你就把它们摞起来了。',
+        grow: '这顶王冠又紧了吧？',
         diagonal: '这条斜线，我也要走一遍！',
         wave: '等会儿，让我看看落点旁边的棋子。',
         cross: '我在河这边等它，没想到它真过来了。',
@@ -148,8 +152,8 @@ const Chronicle = (() => {
     const h = read(scene.day - 1)?.highlight;
     const note =
       h?.own && h.skill
-        ? `昨天第 ${h.ply} 手，我练了一宿。今天，我的${title}也醒啦！`
-        : `早上好！我的${title}也醒啦。今天，您打算叫谁上场？`;
+        ? `我的${title}也醒了。昨天第 ${h.ply} 手，换我来走会怎样？`
+        : `昨天你选了${title}。今天，它也能替我出场了。`;
     return `<blockquote class="learned">${SceneSound.face('机', 'smile')}<span>${note}</span></blockquote>`;
   }
   function summary(day) {

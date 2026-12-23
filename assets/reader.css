@@ -1,0 +1,461 @@
+/* A page of the match diary. Scroll the text independently of the shot. */
+.theatre header [data-film='skip'] {
+  border-radius: 24px;
+  padding: 6px 14px;
+  white-space: nowrap;
+}
+.theatre.paused .camera * {
+  animation-play-state: paused !important;
+}
+.theatre.reading {
+  --edge-x: max(24px, calc((100vw - 1570px) / 2));
+  --art: min(59vw, 103dvh, 890px);
+  --paper: #fff6e1;
+  background:
+    linear-gradient(115deg, #54472c66, #18353150),
+    url(story-art/q-landscape.webp) center/cover;
+  padding: clamp(12px, 4dvh, 60px) var(--edge-x);
+}
+.reading .screen {
+  display: grid;
+  grid-template-columns: var(--art) 1fr;
+  grid-template-rows: 64px minmax(0, 1fr) 18px 65px;
+  box-shadow:
+    inset 0 0 0 3px #ffffff46,
+    0 14px 42px #30251452,
+    0 0 0 2px #724319;
+  border: 3px solid #f2d08e;
+  border-radius: 22px;
+  overflow: hidden;
+  background: linear-gradient(128deg, #fff1d6, #fff9ec 56%, #f8e8c9);
+}
+.reading .shot-window {
+  position: relative;
+  grid-area: 1/1/-1/2;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  border-right: 2px solid #a36e39;
+}
+.reading .shot-window:before {
+  filter: blur(34px) saturate(0.9) brightness(0.71);
+}
+.reading .shot-window:after {
+  background: linear-gradient(0deg, #1e16072e, transparent 13%, transparent 91%, #150c0718);
+  pointer-events: none;
+}
+.theatre.reading .shot-window .projection:is([data-shot]) {
+  position: relative;
+  inset: auto;
+  translate: none;
+  height: min(100cqh, 100cqw / var(--ratio));
+  width: auto;
+  max-width: 100%;
+  box-shadow: 0 6px 50px #170d0d52;
+}
+.theatre.reading header {
+  position: relative;
+  inset: auto;
+  grid-area: 1/2/2/3;
+  padding: 13px 20px 10px;
+  gap: 7px;
+  background: none;
+  border-bottom: 1px solid #cf9f606b;
+}
+.reading .film-name {
+  text-shadow: none;
+  color: #764420;
+  gap: 8px;
+}
+.reading .film-name span {
+  color: #fff4d6;
+  font-size: 13px;
+}
+.theatre .caption b,
+.theatre footer button {
+  white-space: nowrap;
+}
+.theatre .caption b:after {
+  min-width: 0;
+}
+.reading .film-name h2 {
+  display: none;
+}
+.reading header button {
+  color: #254e48;
+  background: #fff8e7;
+  border-color: #c99c63;
+  box-shadow: 0 2px 0 #b2824440;
+  min-width: 36px;
+  min-height: 36px;
+}
+.reading header button:hover {
+  color: white;
+}
+.reading .pages {
+  position: relative;
+  grid-area: 2/2/3/3;
+  display: block;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 clamp(13px, 1.7vw, 30px) 10%;
+  scrollbar-width: thin;
+  scrollbar-color: #c49e69 transparent;
+  outline-offset: -3px;
+}
+.pages h3 {
+  margin: clamp(14px, 3vh, 42px) 12px 17px;
+  color: #81331d;
+  letter-spacing: 0.07em;
+  font: 700 clamp(21px, 2vw, 33px)/1.35 var(--serif);
+}
+.pages h3:not(:first-child) {
+  padding-top: 1.3em;
+  border-top: 1px dashed #b07e4b88;
+}
+.pages h3:after {
+  content: '';
+  display: block;
+  width: 40px;
+  height: 3px;
+  margin-top: 12px;
+  background: #cb7133;
+  border-radius: 20px;
+}
+.theatre .pages .verse {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: start;
+  text-align: left;
+  justify-content: start;
+  font: 500 clamp(17px, 1.28vw, 23px)/1.84 var(--serif);
+  color: #523725;
+  letter-spacing: 0.025em;
+  margin: 5px 0;
+  padding: 12px;
+  background: none;
+  box-shadow: none;
+  border: 1px solid transparent;
+  gap: 12px;
+  text-wrap: pretty;
+}
+.pages .verse b {
+  display: block;
+  color: #96381f;
+  font: 700 0.8em/1.65 var(--body);
+  letter-spacing: 0.06em;
+}
+.pages .rival b {
+  color: #2e54a4;
+}
+.pages .umpire b {
+  color: #116755;
+}
+.pages .cast-face {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border: 2px solid #fff3d4;
+  box-shadow:
+    0 0 0 1px #d2a060,
+    0 2px 4px #81321f2b;
+}
+.pages .rival .cast-face {
+  box-shadow:
+    0 0 0 1px #687dc1,
+    0 2px 4px #2a47a52b;
+}
+.reading .pages .verse:hover {
+  background: #d2a86c1a;
+}
+.reading .pages .verse[aria-current] {
+  color: #341e0e;
+  background: #fffdf4;
+  border-color: #edcc90;
+  box-shadow:
+    0 3px 10px #8349190d,
+    inset 4px 0 #b54f29;
+}
+.reading .pages .verse.rival[aria-current] {
+  background: #f2f7ff;
+  border-color: #adc1e2;
+  box-shadow: inset 4px 0 #4167a8;
+  color: #142c50;
+}
+.reading .pages .verse.umpire[aria-current] {
+  background: #effbf4;
+  border-color: #abcbbd;
+  box-shadow: inset 4px 0 #25765e;
+}
+.theatre.reading .film-seek,
+.theatre.reading footer {
+  position: relative;
+  inset: auto;
+  translate: none;
+  width: 100%;
+  grid-column: 2;
+  padding: 0 22px;
+  gap: 9px;
+}
+.theatre.reading .film-seek {
+  grid-row: 3;
+}
+.reading .film-seek button:before {
+  background: #d3bd9b;
+}
+.reading .film-seek button.past:before {
+  background: #66897c;
+}
+.reading .film-seek button[aria-current='step']:before {
+  background: #aa4222;
+}
+.theatre.reading footer {
+  grid-row: 4;
+  padding-bottom: 9px;
+}
+.reading footer .progress-name {
+  margin-left: auto;
+  white-space: nowrap;
+  color: #795539;
+  font-size: 13px;
+}
+.reading footer button {
+  background: linear-gradient(#285c54, #183f39);
+  color: #fff6df;
+  border: 1px solid #15483b;
+  box-shadow: 0 3px #0e2b25;
+}
+.reading footer button[data-film='next'] {
+  margin-left: auto;
+  background: linear-gradient(#b44928, #912b1d);
+  border-color: #8c291b;
+  box-shadow: 0 3px #611f13;
+}
+.reading footer button[data-film='next']:hover {
+  color: white;
+}
+.theatre.reading button:focus-visible {
+  outline-color: #bb6a24;
+}
+:is(.pages, .game-verdict) .cast-face {
+  overflow: hidden;
+  border-radius: 50%;
+  display: block;
+}
+:is(.pages, .game-verdict) .cast-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pages .cast-face::after {
+  inset: 0;
+}
+.face-chief img {
+  object-position: 50% 26%;
+}
+.shell .story-text .voice-line {
+  margin: 8px 0;
+}
+.shell .game-verdict .cast-face {
+  flex: none;
+  height: 33px;
+  width: 33px;
+  border: 1px solid #ffe7aa;
+}
+.game-verdict b {
+  white-space: nowrap;
+  font-size: 0.83em;
+}
+.story-game-actions.five:has([data-game-command='resign'][hidden]) {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(85px, 1.45fr);
+}
+.story-game-actions:has(.stay-board) {
+  display: flex;
+  gap: 6px;
+}
+.story-game-actions:has(.stay-board) button {
+  flex: auto;
+  padding-inline: 5px;
+  white-space: nowrap;
+}
+.story-game-actions [data-game-command='resign'][hidden],
+.story-game-side.announcing .soul-voice,
+.story-game-side[data-turn='over'] :is(.story-winrate-track, .estimate > :not(.result-seal)),
+.story-game-side:not([data-turn='over']) .result-seal {
+  display: none;
+}
+.story-game-side[data-turn='over'] .result-seal {
+  display: inline-block;
+  font: bold 21px/1.4 var(--serif);
+  letter-spacing: 0;
+  border: 2px solid currentColor;
+  color: #713b27;
+  padding: 0 5px;
+  border-radius: 6px;
+  transform: rotate(-7deg);
+}
+.story-game-side:has(.game-verdict.won) .result-seal {
+  color: #106753;
+}
+.game-verdict.talking .cast-face {
+  box-shadow:
+    0 0 0 2px #bc763e,
+    0 0 7px #f7ba5c;
+}
+.shell button.stay-board {
+  background: #fff4dc;
+  color: #27584a;
+  border: 1px solid #b88f52;
+  border-radius: 8px;
+  font-weight: 600;
+  min-height: 39px;
+  cursor: pointer;
+}
+@media (max-width: 1070px) {
+  .theatre.reading {
+    --art: 52vw;
+    --edge-x: 15px;
+  }
+  .theatre.reading header,
+  .theatre.reading .film-seek,
+  .theatre.reading footer {
+    padding-inline: 12px;
+  }
+  .reading footer .progress-name {
+    font-size: 12px;
+  }
+}
+@media (max-width: 820px) and (orientation: portrait), (max-width: 620px) {
+  .theatre.reading {
+    padding: 0;
+    --edge-x: 0;
+  }
+  .reading .screen {
+    grid-template-columns: 1fr;
+    grid-template-rows: min(75vw, 40dvh) minmax(0, 1fr) 14px calc(53px + var(--bottom));
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .theatre.reading .screen > * {
+    grid-column: 1;
+  }
+  .theatre.reading .shot-window {
+    grid-row: 1;
+    border-bottom: 2px solid #cd9a59;
+    border-right: 0;
+  }
+  .theatre.reading header {
+    grid-row: 1;
+    align-self: start;
+    z-index: 5;
+    padding: 6px 9px 28px;
+    background: linear-gradient(#27170899, transparent);
+    border: 0;
+  }
+  .theatre.reading header button {
+    color: #fff6d9;
+    background: #1c3832e6;
+    border-color: #edd39aab;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 6px;
+  }
+  .reading .pages {
+    grid-row: 2;
+    padding: 0 12px 5%;
+  }
+  .pages h3 {
+    margin: 16px 10px 10px;
+    font-size: 23px;
+  }
+  .pages h3:after {
+    margin-top: 7px;
+  }
+  .theatre .pages .verse {
+    font-size: 17px;
+    padding: 10px;
+    gap: 10px;
+    line-height: 1.7;
+  }
+  .pages .cast-face {
+    width: 39px;
+    height: 39px;
+  }
+  .theatre.reading footer {
+    padding-bottom: var(--bottom);
+    gap: 5px;
+  }
+}
+@media (max-width: 760px) {
+  .story-game-actions:has(.stay-board) {
+    gap: 3px;
+  }
+  .story-game-actions:has(.stay-board) button {
+    padding: 4px;
+    font-size: 12px;
+  }
+  .story-game-actions:has(.stay-board) svg {
+    display: none;
+  }
+  .theatre:not(.reading) header {
+    gap: 5px;
+  }
+  .theatre:not(.reading) header button {
+    padding: 5px;
+    min-width: 33px;
+    min-height: 33px;
+  }
+  .theatre:not(.reading) header h2 {
+    font-size: 14px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .theatre.reading {
+    padding: 0;
+    --art: 47vw;
+  }
+  .reading .screen {
+    border: 0;
+    border-radius: 0;
+    grid-template-rows: 48px minmax(0, 1fr) 13px 48px;
+  }
+  .theatre.reading header {
+    padding-block: 4px;
+  }
+  .theatre.reading footer {
+    padding-bottom: 5px;
+  }
+  .theatre .pages .verse {
+    font-size: 15px;
+    line-height: 1.58;
+    padding: 7px;
+  }
+  .pages h3 {
+    font-size: 19px;
+    margin: 12px 10px 4px;
+  }
+  .pages .cast-face {
+    width: 34px;
+    height: 34px;
+  }
+  .reading footer .progress-name {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .theatre footer .progress-name {
+    display: none;
+  }
+  .theatre:not(.reading) footer button[data-film='next'] {
+    margin-left: auto;
+  }
+  .theatre:not(.reading) .film-name h2 {
+    display: none;
+  }
+}

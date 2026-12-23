@@ -31,6 +31,8 @@ function storySession() {
     'lessons',
     'album',
     'move-trace',
+    'move-audio',
+    'board-audio',
     'chronicle',
     'foley',
     'cinema',
@@ -168,7 +170,7 @@ test('重载时返回赛后剧情；重新赢下首局可回到原路线，改�
   assert.equal(run('loadState().activeMatch'), null);
   assert.equal(run('Chronicle.read(1).highlight.move.label'), '炮二平五');
   assert.equal(run('Chronicle.read(2).highlight.own'), false);
-  assert.match(run('Chronicle.card(2)'), /马魂藏了一整盘/);
+  assert.match(run('Chronicle.card(2)'), /马魂这次没出手/);
   run("completeMatchFromGame(opener,{win:true,outcome:'win',plies:1,reel:'0605m11e'})");
   assert.equal(run('buildScenes().at(-1).id'), 'first-win-ending');
   assert.equal(run('Chronicle.days().join()'), '1');
@@ -229,9 +231,9 @@ test('遍历七魂的全部唤醒顺序，末两夜、先后手和对手已学�
   assert.deepEqual(Array.from(result), [5040, 448, 2]);
 });
 
-test('图鉴七个练习的线路从真实落点生成，试走和其他可选走法都能单独重放',()=>{
- const run=storySession();
- const lines=run(`Object.entries(drills).map(([key,d])=>{
+test('图鉴七个练习的线路从真实落点生成，试走和其他可选走法都能单独重放', () => {
+  const run = storySession();
+  const lines = run(`Object.entries(drills).map(([key,d])=>{
    const x=resolveDrill(key,d.target);
    if(!x.win)throw Error('目标 '+key);
    const labels=[];
@@ -243,13 +245,76 @@ test('图鉴七个练习的线路从真实落点生成，试走和其他可选�
    }
    return [key,x.trace.kind,x.trace.path.length,x.trace.sources.length,x.trace.wave.length,x.trace.screens.length,labels.length];
  })`);
- const drill=Object.fromEntries(Array.from(lines,a=>[a[0],Array.from(a.slice(1))]));
- assert.equal(Object.keys(drill).length,7);
- assert.equal(drill.horse[1],3);
- assert.equal(drill.pawn[2],2);
- assert.equal(drill.advisor[3],4);
- assert.equal(drill.bishop[3],4);
- assert.equal(drill.cannon[4],2);
- assert.equal(drill.rook[0],'charge');
- assert.equal(drill.king[0],'eat');
+  const drill = Object.fromEntries(Array.from(lines, (a) => [a[0], Array.from(a.slice(1))]));
+  assert.equal(Object.keys(drill).length, 7);
+  assert.equal(drill.horse[1], 3);
+  assert.equal(drill.pawn[2], 2);
+  assert.equal(drill.advisor[3], 4);
+  assert.equal(drill.bishop[3], 4);
+  assert.equal(drill.cannon[4], 2);
+  assert.equal(drill.rook[0], 'charge');
+  assert.equal(drill.king[0], 'eat');
+});
+
+test('首章按场次发声，七魂出场各有旁白，短结局不重复接话', () => {
+  const run = storySession();
+  const cues = run('Cinema.program(buildScenes(),0).parts.flatMap(p=>p.beats.map(b=>b.cue))');
+  assert.ok(cues.every(Boolean));
+  assert.ok(cues.includes('judgeSign'));
+  assert.equal(cues.at(-1), 'judgeStart');
+  run("state.completedDays=[1]; state.matchResults={'match-1':{outcome:'win',win:true,plies:3}}");
+  const short = run(
+    'Cinema.program(buildScenes(),5).parts.flatMap(p=>p.beats.map(b=>b.cue).filter(Boolean))',
+  );
+  assert.deepEqual(Array.from(short), ['short', 'again', 'tomorrow', 'nap']);
+  run(
+    "state.matchResults['match-1']={outcome:'loss',win:false,plies:3};state.selected=ALL_PIECE_KEYS;state.completedDays=[1,2,3,4,5,6,7,8,9]",
+  );
+  const cast = run(`const route=buildScenes();
+    route.map((scene,i)=>scene.kind==='awakening'?Cinema.program(route,i).parts[0].beats[1].cue:null).filter(Boolean)`);
+  assert.equal(new Set(cast).size, 7);
+  assert.ok(cast.every((cue) => cue.startsWith('see')));
+  assert.equal(run('SceneSound.verdict(getPlayerSideForDay(2))'), 'judgeBlack');
+  assert.equal(run('SceneSound.verdict(getAiSideForDay(2))'), 'judgeRed');
+  assert.equal(run('SceneSound.verdict(getPlayerSideForDay(10))'), 'judgeRed');
+  assert.equal(run("SceneSound.verdict('draw')"), 'judgeDraw');
+});
+
+test('七种演练的拟音与实走阶段一致，连爆按轮次，弱动效不连发', () => {
+  const run = storySession();
+  const score = run(`((key,compact)=>{
+    const f=resolveDrill(key,drills[key].target).trace;
+    const keys=[];
+    const track=MoveAudio.track(f,x=>keys.push(x.key),compact);
+    track.start();
+    if(f.kind==='charge')track.ram();
+    if(f.origin==='H')f.path.slice(1,-1).forEach((_,i)=>track.hop(i+1));
+    if(f.wave.length)track.wave();
+    if(f.rounds){
+      track.ignite();
+      for(let i=1;i<=f.rounds;i++)track.blast(i-1,f.sources.filter(p=>p.round===i));
+    }
+    track.end();
+    track.end();
+    return keys.join();
+  })`);
+  const expected = {
+    rook: 'dash,ram,take',
+    horse: 'hoof,take',
+    cannon: 'fire,take',
+    pawn: 'fuse,blast,blast',
+    advisor: 'wood,blade',
+    bishop: 'wood,quake',
+    king: 'take,rise',
+  };
+  for (const [key, order] of Object.entries(expected)) assert.equal(score(key, false), order, key);
+  assert.equal(score('pawn', true), 'blast');
+  assert.equal(score('advisor', true), 'blade');
+  assert.equal(score('bishop', true), 'quake');
+  const result = run(`const echoes=[];
+    const seq=MoveAudio.track({kind:'explode',from:{col:3},to:{col:3},screens:[],push:[],wave:[]},
+       cue=>echoes.push(cue));
+    seq.blast(1,[{col:2},{col:6}]);echoes;`);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].col, 4);
 });

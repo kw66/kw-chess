@@ -1,4 +1,4 @@
-// Original, short physical cues for the optional illustrated performance.
+// Short physical cues for the illustrated story.
 // No recordings, microphone, downloads, or independent global volume setting.
 const StageFoley = (() => {
   let active;
@@ -77,7 +77,7 @@ const StageFoley = (() => {
         bell(0.39, 1318, 0.45);
         break;
       case 'morning':
-      case 'call':
+      case 'post':
         metal(0.1, 784, 0.044, 0.52);
         metal(0.24, 1175, 0.037, 0.64);
         break;
@@ -93,12 +93,12 @@ const StageFoley = (() => {
         shutter(0.48, 0.61);
         shutter(0.72, 0.44);
         break;
-      case 'contract':
+      case 'chief':
       case 'chalk':
         air(0.08, 2760, 0.064, 0.27, 0.04, 0.065, 1.3);
         air(0.27, 2240, 0.065, 0.33, 0.03, 0.1, 1.4);
         air(0.6, 3660, 0.044, 0.22, 0.04, 0.08, 1.6);
-        if (shot === 'contract') tap(0.89, 243, 0.94);
+        if (shot === 'chief') tap(0.89, 243, 0.94);
         break;
       case 'rain':
         // The loop crosses short grains of filtered rain. Sparse drops hit a sill.
@@ -115,8 +115,8 @@ const StageFoley = (() => {
         tap(0.38, 416);
         tap(0.5, 602, 0.7);
         break;
-      case 'supper':
-      case 'debate':
+      case 'lamp':
+      case 'fold':
         tap(0.12, 264, 0.64);
         bell(0.13, 1552, 0.55);
         bell(0.163, 2270, 0.31);

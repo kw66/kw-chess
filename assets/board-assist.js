@@ -234,6 +234,7 @@ const BoardAssist = (() => {
         lastMove,
         trace,
         marks,
+        audible: !!(trace && before && duration),
         previous: animateMs ? before : null,
         animateMs,
       },

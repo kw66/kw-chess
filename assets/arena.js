@@ -18,7 +18,7 @@ function showArena() {
       <strong>AI 棋圣争霸赛</strong>${toolsBar(true)}</header>
     <div class="arena-grid">
       <div class="theater">
-        <iframe title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=light2"></iframe>
+        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=impact3"></iframe>
         <div class="transport">
           <button id="prev" aria-label="上一手">${icon('back')}上一手</button>
           <button id="playback" aria-label="自动复盘">播放</button>
@@ -181,7 +181,6 @@ function showArena() {
       if(token!==version||!running) return;
       m.play(index);
       cursor=m.moves.length;
-      playStone(m.moves.at(-1)?.kind==='eat');
       if(m.result && view===1) stop();
       draw(m.result?740:290);
       if(running) timer=setTimeout(step,m.result?1350:320);
@@ -233,7 +232,7 @@ function showArena() {
     draw();
     function advance(){
       if(!playing) return;
-      playStone(moves[cursor++].kind==='eat');
+      cursor++;
       playing=cursor<moves.length;
       draw(620/rate());
       if(playing) timer=setTimeout(advance,760/rate());

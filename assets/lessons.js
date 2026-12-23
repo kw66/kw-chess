@@ -103,10 +103,11 @@ function lesson(piece) {
 // Transform a disposable copy of the starting pieces. The real controls
 // already reflect the final board, even if the player immediately retries.
 function runDrillMotion(root,choice) {
-  if(SoulStage.reduced()||!root.isConnected||!Element.prototype.animate)return;
+  if(!root.isConnected)return;
   const info=resolveDrill(root.dataset.drill,choice);
   if(!info.action)return;
   const grid=root.querySelector('.trial-grid'),f=info.trace;
+  if(SoulStage.reduced()||!Element.prototype.animate)return BoardAudio.drill(f);
   grid.querySelector('.drill-flight')?.remove();
   const flight=document.createElement('div');
   flight.className='drill-flight';
@@ -176,6 +177,7 @@ function runDrillMotion(root,choice) {
     frames.push(token.animate([{scale:'1',opacity:1},{scale:'1.09',opacity:.92,offset:.35},{scale:'.6',opacity:0}],
       {duration:250,delay,fill:'forwards'}));
   }
+  BoardAudio.drill(f,flight,arrive);
   const restore=()=>{
     if(!flight.isConnected)return;
     grid.classList.remove('demonstrating');flight.remove();
@@ -186,7 +188,7 @@ document.addEventListener('click',event=>{
   const again=event.target.closest('.drill-replay');
   if(again){
     const root=again.closest('.trial');
-    runDrillMotion(root,root.dataset.stepAt);playStone();
+    runDrillMotion(root,root.dataset.stepAt);
     return;
   }
   const button=event.target.closest('.trial button[data-at]');
@@ -213,7 +215,7 @@ document.addEventListener('click',event=>{
     }
   }
   if(focus) next.querySelector('button:not(:disabled)').focus({preventScroll:true});
-  playStone(!!button.dataset.at);
+  if(!button.dataset.at)playStone();
 });
 
 // Numeric chips here use the same top-first order as the live board.
@@ -333,7 +335,7 @@ function letterProblem() {
 
 function showLetter() {
   const {board,moves,answer}=letterProblem();
-  const pane=openSheet('一马两兵 · AI 来信',`<div class="letter">
+  const pane=openSheet('一马两兵 · 小鲸来信',`<div class="letter">
     <div class="trial">
       <div class="trial-top"><b>红方半场 · 七魂全开</b>
         <button type="button" class="blast" hidden>自爆</button>
@@ -345,7 +347,7 @@ function showLetter() {
     </div>
     <div class="letter-note">
       ${SceneSound.face('机','wonder')}
-      <div><b>AI 棋手</b><p role="status"></p></div>
+      <div><b>小鲸</b><p role="status"></p></div>
     </div></div>`);
   const grid=pane.querySelector('.trial-grid'),status=pane.querySelector('[role=status]');
   const heading=pane.querySelector('.trial-top b'),again=pane.querySelector('.again'),blast=pane.querySelector('.blast');
@@ -419,11 +421,11 @@ function showLetter() {
       heading.textContent='第一轮 · 红兵自爆';
       paint(rounds[0].board,{area:rounds[0].cells,sources:rounds[0].sources});
       say('咦？你的兵明明炸不到我的马……','shock');
-      playAccent('explode');
+      BoardAudio.play({key:'blast'});
     }else{
       heading.textContent='黑方应手';
       paint(after.board,{mark:dest(m)});
-      playStone(true);
+      BoardAudio.play({key:'take'});
       say('等一下。看看我能走哪一步？','grit');
     }
     scheduled=setTimeout(()=>{
@@ -434,13 +436,13 @@ function showLetter() {
         heading.textContent='红帅失守';
         say(blastReply?'这格避开了马，却躲不开黑卒的自爆。':reply.srcCol===3?'我的马跳过来了！再想一想，怎么把它赶走？':'黑卒往前挪一步，就吃到帅啦。','wry');
         paint(result.board,{mark:dest(reply),area:result.explosionRounds?.[0].cells,sources:result.explosionRounds?.[0].sources});
-        if(blastReply)playAccent('explode');
-        else playStone(true);
+        if(blastReply)BoardAudio.play({key:'blast'});
+        else BoardAudio.play({key:'take'});
       }else{
         heading.textContent='第二轮 · 守住了！';
         paint(after.board,{area:rounds[1].cells,sources:rounds[1].sources});
-        playAccent('explode',2);
-        say('借我的卒，炸我的马！这招我记下了。豆浆还热吗？','smile');
+        if(!SoulStage.reduced())BoardAudio.play({key:'blast',rate:1.09});
+        say('原来你想借我的卒炸掉这匹马。上回送你的纸马还在吧？','smile');
       }
       if(keyboard)again.focus({preventScroll:true});
     },SoulStage.reduced()?0:950);

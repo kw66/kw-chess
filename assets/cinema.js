@@ -1,11 +1,11 @@
-// An optional player for the current stretch of story. Opening and closing
-// the theatre never advance a save. Only the final navigation button can.
+// A shared script for the illustrated reader and full-screen view.
+// Free browsing does not advance the campaign. Continuous reading stops at choices.
 const Cinema = (() => {
   const shots = {
     prologue: 'champion',
     'prologue-future': 'morning',
     'ai-era': 'ai',
-    'human-hope': 'contract',
+    'human-hope': 'chief',
     'match-1-before': 'broadcast',
     'after-loss': 'rain',
     'first-win-ending': 'promise',
@@ -22,13 +22,16 @@ const Cinema = (() => {
     final: [50, 39],
     broadcast: [76, 29],
     promise: [52, 53],
-    call: [89, 9],
+    post: [15, 23],
+    fold: [48, 51],
+    lamp: [58, 47],
+    chief: [51, 78],
     interview: [83, 44],
     midnight: [38, 37],
   };
   const light = (x, y) => `<i class="lens-star" style="left:${x}%;top:${y}%"></i>`;
   function effects(shot) {
-    const steam = shot === 'supper' || shot === 'call';
+    const steam = shot === 'morning';
     const bits = [];
     if (glints[shot]) bits.push(light(...glints[shot]));
     if (shot === 'interview') bits.push(light(10, 53));
@@ -53,7 +56,7 @@ const Cinema = (() => {
         `<svg class="trace-stroke" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${d}" pathLength="100"/></svg>`,
       );
     }
-    const leaves = ['champion', 'morning', 'call', 'chalk', 'broadcast', 'promise', 'victory'].includes(shot);
+    const leaves = ['champion', 'morning', 'lamp', 'chalk', 'broadcast', 'promise', 'victory'].includes(shot);
     const rain = shot === 'rain';
     const n = rain ? 25 : leaves ? 6 : 11;
     for (let i = 0; i < n; i++) {
@@ -121,108 +124,18 @@ const Cinema = (() => {
     }
     const voice = (id) => {
       const [role, words, mood, length] = VoiceBook[id];
-      beats.push({ role, words, mood: id === 'pEight' ? 'wry' : mood, seconds: length, cue: id });
+      beats.push({ role, words, mood, seconds: length, cue: id });
     };
+    // Both the book and theatre use the original paragraphs. A spoken cue is
+    // indivisible. Only the live notation, title cards and prose are silent.
     const body = after ? getMatchBody(scene) : scene.body;
-    const paragraph = (i) => text(body[i]);
-    if (after) {
-      const h = Chronicle.read(scene.day)?.highlight;
-      text(getMatchResultText(scene));
-      body.forEach((line) => (line.cue ? voice(line.cue) : text(line)));
-      if (h) text(`第 ${h.ply} 手，${h.move.label}。${Chronicle.response(scene.day, h)}`, '机', 'wonder');
-      if (scene.day === 9) voice('pThanks');
-      else if (scene.day === 10) voice('pOneMore');
-    } else if (scene.kind === 'awakening') {
-      voice(SceneSound.lines(scene)[0]);
-      body.forEach((_, i) => paragraph(i));
-    } else
-      switch (scene.id) {
-        case 'prologue':
-          text(scene.quote);
-          voice('pTape');
-          voice('pEight');
-          paragraph(0);
-          paragraph(1);
-          paragraph(2);
-          paragraph(3);
-          break;
-        case 'prologue-future':
-          text(scene.quote);
-          voice('pPuzzle');
-          paragraph(0);
-          paragraph(1);
-          paragraph(2);
-          voice('pCold');
-          break;
-        case 'ai-era':
-          paragraph(0);
-          paragraph(1);
-          text(body[2], '我', 'wonder');
-          text(body[3], '教');
-          paragraph(4);
-          voice('pName');
-          voice('pInvite');
-          break;
-        case 'human-hope':
-          body.forEach((_, i) => paragraph(i));
-          voice('pSign');
-          break;
-        case 'match-1-before':
-          paragraph(0);
-          paragraph(1);
-          paragraph(2);
-          voice('pWait');
-          break;
-        case 'first-win-ending':
-          text('裁判宣布你获胜。对面的小家伙看着空了的将位，过了好一会儿，才抬起头。');
-          voice('pShort');
-          paragraph(1);
-          paragraph(2);
-          break;
-        case 'after-loss':
-          text(scene.quote);
-          paragraph(0);
-          paragraph(1);
-          voice(SceneSound.lines(scene)[0]);
-          paragraph(2);
-          paragraph(3);
-          break;
-        case 'awakening-prelude-2':
-          text(scene.quote);
-          voice('pKnock');
-          paragraph(0);
-          paragraph(1);
-          voice('pHear');
-          paragraph(2);
-          paragraph(3);
-          break;
-        case 'before-final':
-          voice('pEmpty');
-          paragraph(0);
-          voice('pAll');
-          paragraph(1);
-          text(body[2], '机');
-          paragraph(3);
-          break;
-        case 'ending':
-          text(scene.quote);
-          paragraph(0);
-          voice('pShelf');
-          paragraph(1);
-          voice('pMessage');
-          paragraph(2);
-          paragraph(3);
-          break;
-        case 'handicap-intro':
-          voice('pHandicap');
-          paragraph(0);
-          voice('pHorseNo');
-          paragraph(1);
-          paragraph(2);
-          break;
-        default:
-          body.forEach((_, i) => paragraph(i));
-      }
+    if (after) text(getMatchResultText(scene));
+    for (const id of SceneSound.lines(scene)) voice(id);
+    if (scene.id === 'after-loss') text(scene.quote);
+    for (const line of body) {
+      if (line.cue) voice(line.cue);
+      else text(line);
+    }
     return { scene, image, shot, beats };
   }
 
@@ -252,17 +165,26 @@ const Cinema = (() => {
     return { parts, next: target ? next : null, label };
   }
 
-  function show() {
+  function follow() {
+    if (atHome || state.activeMatch || !app?.querySelector?.('.story-panel')) return;
+    const scene = buildScenes()[state.currentScene];
+    if (scene.kind === 'story' || scene.kind === 'awakening' || isMatchCompleted(scene)) show(true);
+  }
+  function show(reading = false) {
     if (app.querySelector('dialog[open]') || state.activeMatch) return;
     const scenes = buildScenes(),
       from = state.currentScene;
     const { parts, next, label, letter } = program(scenes, from);
+    const flow = reading;
     const el = document.createElement('dialog');
-    el.className = 'theatre';
+    el.className = 'theatre' + (reading ? ' reading' : '');
     el.setAttribute('aria-label', '剧情演出');
     el.innerHTML = `<section class="screen">
       <div class="shot-window"><div class="projection"></div></div>
+      <section class="pages" aria-label="剧情正文" tabindex="0" hidden></section>
       <header><div class="film-name"><span></span><h2></h2></div>
+        <button data-film="view" title="切换图文与全屏演出"></button>
+        <button data-film="skip" title="跳到下一处操作">跳过</button>
         <button data-action="audio" aria-label="切换全部声音" aria-pressed="${soundOn}">${icon(soundOn ? 'sound' : 'mute')}</button>
         <button data-film="exit" aria-label="退出演出">${icon('close')}</button></header>
       <div class="subtitles" aria-live="polite" aria-atomic="true">
@@ -284,6 +206,16 @@ const Cinema = (() => {
     const rail = get('.film-seek'),
       stage = get('.projection'),
       words = get('.subtitles');
+    const pages = get('.pages');
+    pages.setAttribute('aria-label', '剧情正文，滚动暂停，点击段落从该句继续');
+    const portrait = () => {
+      el.classList.toggle('reading', reading);
+      pages.hidden = !reading;
+      words.hidden = reading;
+      control('view').innerHTML = icon(reading ? 'play' : 'book');
+      control('view').setAttribute('aria-label', reading ? '全屏演出' : '图文阅读');
+    };
+    portrait();
     let part = -1,
       index = 0,
       autoplay = true,
@@ -291,19 +223,27 @@ const Cinema = (() => {
       sequence = 0,
       closed = false;
     const last = () => part === parts.length - 1 && index === parts[part].beats.length - 1;
-    const playing = () => autoplay && !last();
+    const playing = () => autoplay && (flow || !last());
     function hud() {
       const { beats } = parts[part];
       control('prev').disabled = part === 0 && index === 0;
-      control('auto').innerHTML = last()
-        ? icon('restart') + '重放'
-        : playing()
-          ? icon('pause') + '暂停'
-          : icon('play') + '连播';
+      control('auto').innerHTML =
+        last() && !flow
+          ? icon('restart') + '重放'
+          : playing()
+            ? icon('pause') + '暂停'
+            : icon('play') + '连播';
       control('next').innerHTML =
         (last() ? label : index === beats.length - 1 ? '下一幕' : '下一句') + icon('next');
       control('next').classList.toggle('last', last());
-      get('.progress-name').textContent = `${index + 1} / ${beats.length}`;
+      get('.progress-name').textContent =
+        parts.length > 1 ? `第 ${part + 1} / ${parts.length} 幕` : `${index + 1} / ${beats.length}`;
+      el.classList.toggle('paused', !autoplay);
+      control('skip').hidden = next === null;
+      const active = pages.querySelector('[data-part="' + part + '"][data-line="' + index + '"]');
+      pages.querySelector('[aria-current]')?.removeAttribute('aria-current');
+      active?.setAttribute('aria-current', 'step');
+      if (active && reading && playing()) focusLine(active);
       const audible = beats[index].cue && soundOn && SceneSound.levels.voice;
       control('again').hidden = !audible;
       [...rail.children].forEach((b, i) => {
@@ -325,15 +265,44 @@ const Cinema = (() => {
       el.close();
       el.remove();
       if (advance && next !== null) {
-        moveToScene(next);
+        moveToScene(next, false);
         if (letter) {
           SceneSound.stop();
           showLetter();
         }
-      } else SceneSound.score(scenes[from]);
+      } else if (flow && part > 0) moveToScene(from + part, false);
+      else SceneSound.score(scenes[from]);
     }
+    // Scrolling ahead previews upcoming paragraphs without changing the save.
+    parts.forEach(({ scene, image, beats }, number) => {
+      const heading = document.createElement('h3');
+      heading.textContent = scene.kind === 'match' ? image.place : scene.title;
+      pages.append(heading);
+      beats.forEach((v, j) => {
+        const line = document.createElement('button');
+        line.type = 'button';
+        line.dataset.part = number;
+        line.dataset.line = j;
+        line.className =
+          'verse' +
+          (v.role === '机' ? ' rival' : v.role === '裁' ? ' umpire' : '') +
+          (v.role === '心' || !v.role ? ' prose' : '');
+        if (v.role && v.role !== '心')
+          line.innerHTML =
+            SceneSound.face(v.role, v.mood) + '<span><b>' + SceneSound.speaker(v.role, v.cue) + '</b></span>';
+        const content = document.createElement('span');
+        content.textContent = decode(v.words);
+        (line.querySelector('span') || line).appendChild(content);
+        pages.append(line);
+      });
+    });
     function mount(n) {
       part = n;
+      if (flow) {
+        state.currentScene = from + n;
+        state.maxScene = Math.max(state.maxScene, state.currentScene);
+        saveState();
+      }
       const { scene, image, beats, shot } = parts[part];
       SceneSound.score(scene);
       StageFoley.play(shot);
@@ -348,7 +317,7 @@ const Cinema = (() => {
         : '<div class="scroll-shot">' + renderSceneImage(scene) + '</div>';
       if (!SoulStage.reduced()) {
         stage.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' });
-        if (scene.kind === 'awakening') playAccent('arrival');
+        if (scene.kind === 'awakening') playAccent();
       }
       rail.innerHTML = beats
         .map(
@@ -360,6 +329,18 @@ const Cinema = (() => {
         preload.src = parts[n + 1].image.src;
       }
     }
+    function decode(text) {
+      return text
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&amp;', '&');
+    }
+    function focusLine(active) {
+      const y = active.offsetTop - (pages.clientHeight - active.offsetHeight) * 0.44;
+      pages.scrollTo({ top: Math.max(0, y), behavior: SoulStage.reduced() ? 'instant' : 'smooth' });
+    }
     let startTime = 0,
       elapsed = 0;
     function display(n, i, resume = false) {
@@ -370,17 +351,12 @@ const Cinema = (() => {
       index = i;
       const beat = parts[part].beats[index];
       const { role, mood, words: text, cue, seconds } = beat;
-      const name = SceneSound.names[role] || '';
+      const name = SceneSound.speaker(role, cue);
       words.className =
         'subtitles' + (role ? ' actor' : '') + (role === '机' ? ' jade' : role === '心' ? ' thought' : '');
       get('.performer').innerHTML = role ? SceneSound.face(role, mood) : '';
       get('.caption b').textContent = name;
-      get('.caption p').textContent = text
-        .replaceAll('&quot;', '"')
-        .replaceAll('&#39;', "'")
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&amp;', '&');
+      get('.caption p').textContent = decode(text);
       if (!SoulStage.reduced()) {
         words.animate(
           [
@@ -394,22 +370,27 @@ const Cinema = (() => {
           const close = !!role && !stage.classList.contains('square');
           camera.style.setProperty(
             '--focus',
-            role === '机' ? '68% 43%' : role === '教' ? '45% 40%' : '39% 39%',
+            role === '机' ? '68% 43%' : role === '裁' ? '50% 40%' : '39% 39%',
           );
-          camera.style.setProperty('--zoom', close ? '1.09' : '1');
+          camera.style.setProperty('--zoom', close ? '1.045' : '1');
         }
       }
       hud();
+      if (reading && !autoplay) focusLine(pages.querySelector('[aria-current]'));
       startTime = performance.now() - (playhead !== null ? 1000 * playhead : resume ? elapsed : 0);
       elapsed = 0;
       const ticket = sequence,
         start = startTime;
-      const minTime = cue ? seconds * 1000 + 400 : Math.max(2260, 850 + Array.from(text).length * 158);
+      const readingTime = Math.max(1890, 570 + Array.from(text).length * 163);
+      const minTime =
+        cue && soundOn && SceneSound.levels.voice ? seconds * 1000 + (last() ? 500 : 100) : readingTime;
       function wait() {
         if (ticket !== sequence || !playing() || closed) return;
         timer = setTimeout(
           () => {
-            if (ticket === sequence && playing() && !closed) step(1);
+            if (ticket !== sequence || !playing() || closed || !el.isConnected) return;
+            if (!last()) step(1);
+            else exit(next !== null);
           },
           Math.max(200, minTime - (performance.now() - start)),
         );
@@ -436,7 +417,7 @@ const Cinema = (() => {
       if (playing()) return pause();
       autoplay = true;
       if (parts[part].shot === 'rain') StageFoley.play('rain');
-      if (last()) display(0, 0);
+      if (last() && !flow) display(0, 0);
       else display(part, index, true);
     }
     function hidden() {
@@ -458,6 +439,14 @@ const Cinema = (() => {
       if (event.key === ' ') toggle();
       else step(event.key === 'ArrowLeft' ? -1 : 1);
     });
+    for (const type of ['wheel', 'touchmove'])
+      pages.addEventListener(
+        type,
+        () => {
+          if (playing()) pause();
+        },
+        { passive: true },
+      );
     el.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) {
@@ -476,8 +465,19 @@ const Cinema = (() => {
         }, 0);
         return;
       }
+      if (b.dataset.line !== undefined) {
+        autoplay = true;
+        return display(+b.dataset.part, +b.dataset.line);
+      }
       if (b.dataset.beat !== undefined) return display(part, +b.dataset.beat);
       switch (b.dataset.film) {
+        case 'view':
+          reading = !reading;
+          portrait();
+          if (reading) focusLine(pages.querySelector('[aria-current]'));
+          return;
+        case 'skip':
+          return exit(true);
         case 'exit':
           return exit(false);
         case 'auto':
@@ -493,5 +493,5 @@ const Cinema = (() => {
     display(0, 0);
     control('auto').focus({ preventScroll: true });
   }
-  return { decorate, show, program };
+  return { decorate, show, program, follow };
 })();
