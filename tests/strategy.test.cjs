@@ -145,3 +145,36 @@ test('浏览器无法解压残局库时，保留普通搜索并只返回真实�
   assert.ok(findMoveIndex(classic.genAll(b, 'black'), move) >= 0);
   assert.ok(!['endgame', 'hold'].includes(ai.searchStats().reason));
 });
+
+test('黑马吃车后要用 36 手制胜，允许运行时从换子前探到库内，不能越过比赛上限', async () => {
+  const before = position(
+    '........./........./.....k.../........./......R../........h/....P..../....K..../........./.........',
+  );
+  const ai = classic.createAI();
+  for (const start of [before, mirror(before), swap(before), mirror(swap(before))]) {
+    const side = start.flat().find((p) => p?.type === 'H').owner;
+    const pick = async (cap) =>
+      ai.bestMoveAsync(start, side, 3000, [], undefined, { nodes: 2048, depth: 1, matchLimit: cap });
+    await pick(36);
+    assert.ok(Math.abs(ai.searchStats().score) < 29000);
+    const m = await pick(37);
+    assert.equal(ai.searchStats().score, 30000 - 37);
+    assert.equal(start[m.srcRow][m.srcCol].type, 'H');
+    assert.equal(start[m.row][m.col].type, 'R');
+    const board = classic.applyMove(start, m.srcCol, m.srcRow, m).board;
+    await ai.bestMoveAsync(board, classic.enemy(side), 3000, [], undefined, { nodes: 2048, matchLimit: 36 });
+    assert.equal(ai.searchStats().reason, 'endgame');
+    assert.equal(ai.searchStats().score, 36 - 30000);
+  }
+  const game = createMatch({ ...classic, initBoard: () => swap(before) }, 37);
+  for (let left = 37; left > 0; left--) {
+    assert.equal(game.result, null);
+    const z = await ai.bestMoveAsync(game.board, game.turn, 3000, game.history, undefined, {
+      nodes: 4096,
+      matchLimit: 37,
+    });
+    assert.equal(ai.searchStats().score, (left % 2 ? 1 : -1) * (30000 - left));
+    game.play(findMoveIndex(game.choices(), z));
+  }
+  assert.deepEqual(game.result, { winner: 'red', reason: '吃将' });
+});

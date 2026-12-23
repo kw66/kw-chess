@@ -1554,7 +1554,7 @@ function gameRuleParams(config) {
 function buildGameSrc(scene) {
   const config = getMatchConfig(scene);
   const params = gameRuleParams(config);
-  params.set('ui','game4');
+  params.set('ui','game5');
   params.set('levelId', String(config.levelId));
   params.set('ai', '1');
   params.set('aiSide', config.aiSide);

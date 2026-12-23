@@ -1286,7 +1286,7 @@ function createBoardSearch(engine, training, options) {
         }
         return MATE - ply - 1;
       }
-      if (q && !checked && ev + g + 180 < alpha && g < 1200) continue;
+      if (q && !checked && !probeEndings && ev + g + 180 < alpha && g < 1200) continue;
       let a = m & 255,
         b = (m >> 8) & 255,
         p = bd[a],
@@ -1323,7 +1323,9 @@ function createBoardSearch(engine, training, options) {
       let nd = d - 1;
       if (gives && d > 0 && ply < done * 2 + 4 && d < 6) nd++;
       let val;
-      if (!tried) val = -search(side ^ 8, nd, -beta, -alpha, ply + 1, gives, true);
+      const exact = probeEndings && captureKey & 15 ? afterExchange(side ^ 8, ply + 1) : undefined;
+      if (exact !== undefined) val = exact ? -exact : 0;
+      else if (!tried) val = -search(side ^ 8, nd, -beta, -alpha, ply + 1, gives, true);
       else {
         let r = 0;
         if (quiet && !gives && !checked && d >= 3 && tried >= 3) {
@@ -1485,6 +1487,38 @@ function createBoardSearch(engine, training, options) {
   // and at most one rook, horse, cannon or pawn. Each byte stores signed
   // plies to capture. Positions with zero have no forced win for either side.
   // Map color and vertical mirror so the only attacking piece, if present, belongs to red.
+  // With two attackers, put the first one (R, H, C, P order) on red's side.
+  // Fold the two palaces horizontally together, preserving the files of both attackers.
+  function pairFamily(a, b) {
+    if ('RHCP'.indexOf(a.type) > 'RHCP'.indexOf(b.type)) return pairFamily(b, a);
+    return a.type + (a.owner === b.owner ? b.type : b.type.toLowerCase());
+  }
+  function pairIndex(kr, kb, a, b, turn, all) {
+    if (
+      'RHCP'.indexOf(a.type) > 'RHCP'.indexOf(b.type) ||
+      (a.type === b.type && a.owner === 'black' && b.owner === 'red')
+    )
+      return pairIndex(kr, kb, b, a, turn, all);
+    const type = pairFamily(a, b);
+    if (!all[type]) return;
+    const reverse = a.owner === 'black';
+    const flip = (i) => 81 + (i % 9) - 9 * ((i / 9) | 0);
+    let x = reverse ? flip(a.s) : a.s,
+      y = reverse ? flip(b.s) : b.s;
+    if (reverse) [kr, kb] = [flip(kb), flip(kr)];
+    const i = [66, 67, 68, 75, 76, 77, 84, 85, 86].indexOf(kr);
+    const j = [3, 4, 5, 12, 13, 14, 21, 22, 23].indexOf(kb);
+    if (i < 0 || j < 0) return;
+    let files = (i % 3) * 3 + (j % 3);
+    if (files > 4) {
+      files = 8 - files;
+      x += 8 - 2 * (x % 9);
+      y += 8 - 2 * (y % 9);
+    }
+    if (type[0] === type[1] && x < y) [x, y] = [y, x];
+    const palace = ((i / 3) | 0) * 15 + ((j / 3) | 0) * 5 + files;
+    return { type, index: ((palace * 90 + x) * 90 + y) * 2 + Number((turn === 'black') !== reverse) };
+  }
   function tableIndex(board, turn, all) {
     const flip = (i) => 81 + (i % 9) - 9 * ((i / 9) | 0);
     let attacker = -1,
@@ -1493,6 +1527,7 @@ function createBoardSearch(engine, training, options) {
       kr = -1,
       kb = -1;
     const guards = [];
+    let second;
     for (let r = 0; r < 10; r++)
       for (let c = 0; c < 9; c++) {
         const p = board[r][c];
@@ -1506,13 +1541,21 @@ function createBoardSearch(engine, training, options) {
           if (guards.length === 2) return;
           guards.push({ s, id: (p.owner === 'black' ? 2 : 0) + (p.type === 'B' ? 1 : 0) });
         } else {
-          if (attacker >= 0 || !'RHCP'.includes(p.type)) return;
+          if (second || !'RHCP'.includes(p.type)) return;
+          if (attacker >= 0) {
+            second = { s, owner: p.owner, type: p.type };
+            continue;
+          }
           attacker = s;
           black = p.owner === 'black';
           type = p.type;
         }
       }
     if (kr < 0 || kb < 0) return;
+    if (second) {
+      if (guards.length) return;
+      return pairIndex(kr, kb, { s: attacker, owner: black ? 'black' : 'red', type }, second, turn, all);
+    }
     if (black) {
       [kr, kb] = [flip(kb), flip(kr)];
       attacker = flip(attacker);
@@ -1560,19 +1603,28 @@ function createBoardSearch(engine, training, options) {
   const knownBad = new Set();
   async function prepareClassic(board, turn, deadline) {
     if (!endings || typeof DecompressionStream === 'undefined') return;
-    const pos = tableIndex(board, turn, endings);
-    if (!pos || Date.now() >= deadline) return;
-    // A capture may remove the last attacker. Request that small slice and
-    // the current material together so a busy CPU cannot skip the successor.
-    const needed = pos.type === '-' ? ['-'] : ['-', pos.type];
+    if (Date.now() >= deadline) return;
+    const men = [],
+      needed = new Set(['-']);
+    let count = 0;
+    for (const row of board)
+      for (const p of row) {
+        if (!p || p.type === 'K') continue;
+        if (++count > 6 || p.upgraded !== false || p.layer !== 1) return;
+        if (!'RHCP'.includes(p.type)) continue;
+        if (men.length === 3) return;
+        for (const other of men) needed.add(pairFamily(other, p));
+        men.push(p);
+        needed.add(p.type);
+      }
+    for (const id of endCache.keys()) if (!needed.has(id)) endCache.delete(id);
     await Promise.all(
-      needed.map(async (id) => {
-        if (endCache.has(id) || knownBad.has(id)) return;
+      [...needed].map(async (id) => {
+        if (!endings[id] || endCache.has(id) || knownBad.has(id)) return;
         try {
           const { bytes, size } = endings[id];
           const result = new Int8Array(await inflateTable(bytes));
           if (result.length !== size) throw Error('Unexpected endgame table size');
-          for (const key of endCache.keys()) if (!needed.includes(key)) endCache.delete(key);
           endCache.set(id, result);
         } catch {
           knownBad.add(id);
@@ -1580,6 +1632,42 @@ function createBoardSearch(engine, training, options) {
       }),
     );
   }
+  // In ordinary chess a capture irreversibly reduces material. No earlier
+  // position can recur in the forced line from the resulting table position.
+  // Quiet moves and root positions with prior repetitions use the usual search.
+  const leaf = Array.from({ length: 10 }, () => Array(9).fill(null));
+  const leafPieces = Array.from({ length: 16 }, (_, p) => ({
+    owner: p & 8 ? 'black' : 'red',
+    type: types[p & 7],
+    layer: 1,
+    upgraded: false,
+  }));
+  const occupied = new Uint8Array(5);
+  let fillCount = 0,
+    probeEndings = false;
+  function afterExchange(side, ply) {
+    if (major[0] + major[8] > 10 || strength[0] + strength[8] > 12) return;
+    while (fillCount) {
+      const a = occupied[--fillCount];
+      leaf[row(a)][col(a)] = null;
+    }
+    for (let word = 1; word <= 5; word++)
+      for (let bits = occupancy[word] | occupancy[8 + word]; bits; bits &= bits - 1) {
+        if (fillCount === 5) return;
+        const a = (word << 5) + 31 - Math.clz32(bits & -bits),
+          p = bd[a];
+        if (!(p & DORMANT) || L(p) !== 1) return;
+        occupied[fillCount++] = a;
+        leaf[row(a)][col(a)] = leafPieces[p & 15];
+      }
+    const pos = tableIndex(leaf, ownerFor(side), endings);
+    if (!pos) return;
+    const distance = endCache.get(pos.type)?.[pos.index];
+    if (distance == null) return;
+    const total = ply + Math.abs(distance);
+    return !distance || gamePly + total > cap ? 0 : Math.sign(distance) * (MATE - total);
+  }
+
   // Signed distances count plies through the actual capture. They never
   // adjudicate a game. An optimal winning line strictly decreases in distance
   // even after a suboptimal defence, so only a prior double occurrence could
@@ -1873,6 +1961,7 @@ function createBoardSearch(engine, training, options) {
     setPosition(board);
     cap = opt.matchLimit || Infinity;
     drawingChoices = null;
+    probeEndings = endings && endCache.size > 0 && strength[0] + strength[8] <= 25;
     const guide = endings && choices.length && classicPlan(board, turn, choices, history, cap - gamePly);
     const byCode = new Map(choices.map((m) => [pack(m), m]));
     const finish = (code, score, reason) => {

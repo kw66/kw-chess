@@ -33,6 +33,29 @@ test('独立挑战包预检、交卷、换边、断点续赛和棋谱核验', as
   assert.match(cli('play'), /尚未计时/);
   assert.ok(!fs.existsSync(path.join(tmp, 'contest')));
   check(files.starter, 1000);
+  // The entry can read the rule file, but cannot write scratch state or launch helpers.
+  const guarded = stage(
+    path.join(tmp, 'probe'),
+    'strategy.cjs',
+    `
+    const fs=require('node:fs');
+    const input=JSON.parse(fs.readFileSync(0,'utf8'));
+    if (require('./engine.js')('?mode=kw').matchLimit !== 200 || !input.choices.length) throw Error('rules');
+    if (!Number.isSafeInteger(input.deadline) || input.deadline > Date.now() + input.timeout) throw Error('deadline');
+    if (!process.permission || process.permission.has('child') || process.permission.has('worker') ||
+        process.permission.has('fs.write') || process.permission.has('fs.read',__dirname+'/secret') ||
+        process.env.KW_ISOLATION_CHECK) throw Error('permission');
+    console.log(JSON.stringify({index:0}));
+  `,
+  );
+  const oldMarker = process.env.KW_ISOLATION_CHECK;
+  try {
+    process.env.KW_ISOLATION_CHECK = 'not passed';
+    check(guarded, 2000);
+  } finally {
+    if (oldMarker === undefined) delete process.env.KW_ISOLATION_CHECK;
+    else process.env.KW_ISOLATION_CHECK = oldMarker;
+  }
   assert.equal(hasExternalInterface({ lo: [{ internal: true }] }), false);
   assert.equal(hasExternalInterface({ eth: [{ internal: false }] }), true);
   assert.equal(fs.existsSync(path.join(tmp, 'original.cjs')), false);
@@ -187,6 +210,11 @@ test('独立挑战包预检、交卷、换边、断点续赛和棋谱核验', as
     fs.writeFileSync(log, JSON.stringify({ ...game, times }));
     assert.match(run(tmp, ['challenge.mjs', 'verify-league', ...entries], true), /计时记录/);
   }
+  const incorrect = structuredClone(game);
+  incorrect.game.result.reason = '超时';
+  incorrect.times[incorrect.times.length - 1] = 1;
+  fs.writeFileSync(log, JSON.stringify(incorrect));
+  assert.match(run(tmp, ['challenge.mjs', 'verify-league', ...entries], true), /计时记录/);
   fs.writeFileSync(log, JSON.stringify(game));
   assert.match(cli('verify-league', ...entries), /核验通过/);
   data.scores.reverse();

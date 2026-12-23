@@ -31,3 +31,28 @@ test('超时写入时只封截止前快照，取消、联网记录及同一目�
   write(file('network-violation.json'),{detected:stamp});
   assert.match(run(['league',contest,b],1),/外部网卡/);
 });
+
+
+test('截止前写到一半的文件不覆盖上一份完整快照，检查语法时不会执行代码', async()=>{
+  const root=path.resolve(__dirname,'..'),work=path.join(root,'work');
+  fs.mkdirSync(work,{recursive:true});
+  const dir=fs.mkdtempSync(path.join(work,'snapshot-test-'));
+  execFileSync('python',['-m','zipfile','-e',path.join(root,'assets/ai-chess-challenge.zip'),dir]);
+  const {version,contest,stage,read,write}=await import(pathToFileURL(path.join(dir,'match.mjs')));
+  const run=(...args)=>execFileSync(process.execPath,['challenge.mjs',...args],{cwd:dir,encoding:'utf8',timeout:8000});
+  const stamp=Date.now()-9000,meta=path.join(contest,'round.json');
+  const source=stage(path.join(contest,'submission'),'strategy.cjs','const choose = (');
+  fs.utimesSync(source,stamp/1000,stamp/1000);
+  const identity=['timer','harness','test'];
+  write(meta,{version,identity,start:stamp-3400000,deadline:stamp+200000});
+  assert.match(run('status'),/收卷进程未更新/);
+  assert.match(run('status'),/语法/);
+  const code='#!/usr/bin/env node\nthrow Error("must not execute at submission");';
+  write(path.join(contest,'draft.json'),{stamp:stamp-3000,code});
+  fs.writeFileSync(meta,JSON.stringify({identity,version,start:stamp-3597000,deadline:stamp+3000}));
+  run('timer');
+  const end=read(path.join(contest,'sealed.json'));
+  assert.equal(end.code,code);
+  assert.equal(end.recovered,true);
+  assert.match(run('status'),/已回退/);
+});

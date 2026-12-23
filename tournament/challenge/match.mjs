@@ -23,6 +23,7 @@ export const version = digest(
   [
     files.engine,
     files.starter,
+    path.join(dir, 'README.md'),
     path.join(dir, 'RULES.md'),
     path.join(dir, 'XIANGQI.md'),
     path.join(dir, 'CONTESTANT.md'),
@@ -48,7 +49,7 @@ export function offline() {
 
 export function check(file, timeout = 1000) {
   const match = createMatch(engine);
-  takeTurn(match, file, 'kw', timeout);
+  takeTurn(match, file, 'kw', timeout, true);
   if (!match.moves.length) throw Error('首手检查失败，' + match.result.reason);
   console.log('首手检查通过。');
 }
@@ -155,7 +156,7 @@ export function pair(
     } else {
       if (verify) throw Error('缺少已完成的对局');
       console.log('第' + (red + 1) + '局，' + players[red] + '执红');
-      game = playGame(bots, red, 'kw', timeout, guard, opening, times);
+      game = playGame(bots, red, 'kw', timeout, guard, opening, times, true);
       guard();
       verifyGame(game, red);
       write(file, { game, times });
@@ -166,6 +167,7 @@ export function pair(
     if (
       !Array.isArray(times) ||
       times.length !== calls ||
+      (game.result.reason === '超时' && times.at(-1) < timeout) ||
       times.some(
         (v, i) =>
           !Number.isFinite(v) ||

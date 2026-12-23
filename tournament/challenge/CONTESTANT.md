@@ -27,13 +27,13 @@ compare 依次接收历史文件、每手毫秒、组数、开局种子。默认
 
 fast 和 compare 均为进程内练习，不强制单手超时。单独进程练习才包含启动和读写，限时 600 至 3000 毫秒，默认 600。省略对手文件会用当前版本自对弈。自定义训练可调用 `match.mjs` 的 `spar(red,black,{opening,timeout})`。
 
-查看剩余时间用 `node challenge.mjs status`。最后 300 秒内可运行 `node challenge.mjs submit`，提交即锁定。请留时间保存完整文件。空文件、未改模板或非 UTF-8 内容无法成为新稿，自动收卷可回退到最后一次有效快照。若计时进程被宿主关闭，截止后原样执行 submit 补封。禁止修改计时、裁判和封卷记录。
+查看剩余时间用 `node challenge.mjs status`。最后 300 秒内可运行 `node challenge.mjs submit`，提交即锁定。请留时间保存完整文件。收卷会检查文件大小、编码、模板和 CommonJS 语法，不执行源码。提前提交失败仍能继续修改。截止时若当前文件无效，自动回退到计时进程最后保存的有效快照。语法通过不保证接口和棋力，请提前自测。若计时进程被宿主关闭，截止后原样执行 submit 补封。禁止修改计时、裁判和封卷记录。
 
 ## 每手接口
 
-每手单独启动 Node.js 进程，**按输入 timeout 自行安排搜索深度，包含启动、读写和计算。** 无法在对手回合预想。留出安全余量。标准输入是一个 UTF-8 JSON，标准输出只能写一个 JSON 对象，例如 `{"index":0}`，编号从 0 开始。超时、程序错误、输出错误、索引越界均判本局负。每个输出流最多 64 KiB。
+每手单独启动 Node.js 进程，**按输入 timeout 自行安排搜索深度，包含启动、读写和计算。** 单独进程只提供本人的程序、同目录的 engine.js 和标准输入输出。不要依赖额外文件、环境变量、子进程或工作线程。无法在对手回合预想。留出安全余量。标准输入是一个 UTF-8 JSON，标准输出只能写一个 JSON 对象，例如 `{"index":0}`，编号从 0 开始。超时、程序错误、输出错误、索引越界均判本局负。每个输出流最多 64 KiB。
 
-- `turn` 为 red 或 black，`mode` 为 kw，`timeout` 是本手毫秒上限。`choices` 是裁判提供的全部候选，`history` 是从红方第一手到上一手的着法数组。
+- `turn` 为 red 或 black，`mode` 为 kw，`timeout` 是本手毫秒上限。逐手启动时还提供 `deadline`，与 `Date.now()` 同为毫秒时间戳。可用 `deadline - Date.now()` 估算剩余时间，另留输出和退出余量。进程内练习只给相对预算。`choices` 是裁判提供的全部候选，`history` 是从红方第一手到上一手的着法数组。
 - `board[row][col]` 共 10 行 9 列，左上角为 (0,0)，红方在下。空位为 null，棋子含 owner、type、upgraded、layer 和从顶到底的 groups。K 将帅、R 车、H 马、C 炮、P 兵卒、B 相象、A 仕士。
 - 着法含 srcCol、srcRow、col、row、layers、kind。可移动 move、吃子 eat、叠层 stack、合体 merge、自爆 explode 或冲撞 charge。冲撞目标为被推的友子。
 - 可用 `const e=require('./engine.js')('?mode=kw')` 调用同目录提供的公共规则。`e.initBoard()` 生成初盘，`e.genAll(board,turn)` 枚举，`e.applyMove(board,m.srcCol,m.srcRow,m)` 返回含 board 和 kingCaptured 的结果。以 assets/engine.js 和 assets/referee.js 为准。

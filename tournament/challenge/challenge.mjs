@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { compileFunction } from 'node:vm';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -33,6 +34,26 @@ const validRound = (round) =>
   round.identity.length === 3 &&
   round.identity.every((s) => typeof s === 'string' && s.trim() && s.length <= 80 && !/[\r\n]/.test(s));
 const template = fs.readFileSync(files.starter, 'utf8').trim();
+// Check the CommonJS wrapper without running a contestant in the clock process.
+let checkedCode, parsed;
+function parses(code) {
+  if (code === checkedCode) return parsed;
+  try {
+    compileFunction(code.replace(/^\uFEFF/, '').replace(/^#![^\r\n]*/, ''), [
+      'exports',
+      'require',
+      'module',
+      '__filename',
+      '__dirname',
+    ]);
+    parsed = true;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    parsed = false;
+  }
+  checkedCode = code;
+  return parsed;
+}
 const validSource = (src, round) =>
   typeof src?.code === 'string' &&
   src.code.trim().length > 0 &&
@@ -40,7 +61,8 @@ const validSource = (src, round) =>
   Buffer.byteLength(src.code, 'utf8') <= 4 * 1024 * 1024 &&
   Number.isFinite(src.stamp) &&
   src.stamp >= round.start &&
-  src.stamp <= round.deadline;
+  src.stamp <= round.deadline &&
+  parses(src.code);
 const readRound = () => {
   if (!fs.existsSync(meta)) throw Error('未开赛。先运行 node challenge.mjs play');
   const round = read(meta);
@@ -79,12 +101,26 @@ function takeSnapshot(round) {
 function finalize(round, cancel = false) {
   if (fs.existsSync(finish)) return;
   const draft = file('draft.json');
-  const source = cancel ? null : snapshot(round) || (fs.existsSync(draft) ? read(draft) : null);
-  if (!cancel && !source) throw Error('没有找到截止前的有效策略。空文件、未改模板或非 UTF-8 文件不计。');
+  const current = cancel ? null : snapshot(round);
+  const expired = Date.now() >= round.deadline;
+  const source = !cancel && !current && expired && fs.existsSync(draft) ? read(draft) : current;
+  if (!cancel && !source)
+    throw Error(
+      expired
+        ? '没有找到截止前的有效策略。请检查模板、大小、UTF-8 编码与语法。'
+        : '当前文件无法交卷，请检查模板、大小、编码与语法。尚未锁定。',
+    );
   if (!cancel && !validSource(source, round)) throw Error('快照无效或超出计时区间');
   const result = cancel
     ? { cancelled: true }
-    : { ...source, version, identity: round.identity, submitted: Date.now(), digest: digest(source.code) };
+    : {
+        ...source,
+        recovered: !current,
+        version,
+        identity: round.identity,
+        submitted: Date.now(),
+        digest: digest(source.code),
+      };
   try {
     write(finish, result);
   } catch (e) {
@@ -114,7 +150,8 @@ function sealed(dir) {
 
 async function watch() {
   const round = readRound();
-  let last;
+  let last,
+    updated = 0;
   while (!fs.existsSync(finish)) {
     const remaining = round.deadline - Date.now();
     try {
@@ -134,6 +171,11 @@ async function watch() {
         fs.writeFileSync(tmp, JSON.stringify(current));
         fs.renameSync(tmp, file('draft.json'));
         last = current;
+      }
+      if (Date.now() - updated >= 2000) {
+        updated = Date.now();
+        fs.writeFileSync(file('timer.tmp'), String(updated));
+        fs.renameSync(file('timer.tmp'), file('timer.tick'));
       }
     } catch (e) {
       if (remaining <= 0) throw e;
@@ -156,9 +198,15 @@ function status() {
       return;
     }
     const entry = sealed(contest);
+    if (entry.recovered) console.log('已回退到截止前语法完整的快照', new Date(entry.stamp).toISOString());
     stage(file('final'), 'strategy.cjs', entry.code);
     console.log('已封卷', entry.identity, entry.digest, file('final/strategy.cjs'));
-  } else
+  } else {
+    const tick = file('timer.tick');
+    if (left > 0 && Date.now() - (fs.existsSync(tick) ? fs.statSync(tick).mtimeMs : round.start) > 6000)
+      console.log(
+        '收卷进程未更新。截止时间不变，请主办方检查进程，确认已停止后运行 node challenge.mjs timer。',
+      );
     console.log(
       round.identity,
       '剩余秒数',
@@ -169,8 +217,9 @@ function status() {
         ? '请运行 node challenge.mjs submit 补封截止前版本'
         : snapshot(round)
           ? '交卷文件已更新'
-          : '当前未检测到有效新稿，未改模板不能交卷',
+          : '当前未检测到有效新稿，请检查模板、大小、编码与语法',
     );
+  }
 }
 
 function checkPackage() {

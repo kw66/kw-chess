@@ -5,18 +5,43 @@ const path = require('node:path');
 const createXiangqi = require('../assets/engine.js');
 const { createMatch, matchScores, findMoveIndex } = require('../assets/referee.js');
 
-function takeTurn(match, bot, mode, timeout) {
+// An extra guard for the single-file Node challenge. The organizer still
+// provides the offline OS environment. Standalone trusted duels can use Python.
+function entryProcess(bot) {
+  const entry = path.resolve(bot);
+  const cwd = path.dirname(entry);
+  const env = {};
+  for (const k of ['SystemRoot', 'WINDIR', 'LANG', 'LC_ALL', 'TZ'])
+    if (process.env[k]) env[k] = process.env[k];
+  return {
+    args: [
+      '--permission',
+      '--allow-fs-read=' + entry,
+      '--allow-fs-read=' + path.join(cwd, 'engine.js'),
+      entry,
+    ],
+    options: { cwd, env },
+  };
+}
+
+function takeTurn(match, bot, mode, timeout, competition = false) {
+  const choices = match.choices();
+  const { args, options } = competition ? entryProcess(bot) : { args: [bot], options: {} };
+  const started = performance.now();
+  // The absolute deadline includes Node startup. The referee enforces
+  // elapsed time on its own monotonic clock irrespective of the worker.
   const input =
     JSON.stringify({
       mode,
       timeout,
+      deadline: competition ? Date.now() + timeout : undefined,
       turn: match.turn,
       board: match.board,
       history: match.moves,
-      choices: match.choices(),
+      choices,
     }) + '\n';
-  const started = performance.now();
-  const result = spawnSync(bot.endsWith('.py') ? 'python' : process.execPath, [bot], {
+  const result = spawnSync(!competition && bot.endsWith('.py') ? 'python' : process.execPath, args, {
+    ...options,
     input,
     encoding: 'utf8',
     timeout,
@@ -38,10 +63,10 @@ function takeTurn(match, bot, mode, timeout) {
       match.lose('非法着法');
     }
   }
-  return elapsed;
+  return result.error?.code === 'ETIMEDOUT' ? Math.max(timeout, elapsed) : elapsed;
 }
 
-function playGame(bots, red, mode, timeout, check = () => {}, opening = [], times) {
+function playGame(bots, red, mode, timeout, check = () => {}, opening = [], times, competition = false) {
   const match = createMatch(createXiangqi('?mode=' + mode));
   for (const step of opening) {
     const i = findMoveIndex(match.choices(), step);
@@ -51,7 +76,7 @@ function playGame(bots, red, mode, timeout, check = () => {}, opening = [], time
   if (match.result || match.turn !== 'red') throw Error('开局须轮到红方且尚未终局');
   while (!match.result) {
     check();
-    const elapsed = takeTurn(match, bots[match.turn === 'red' ? red : 1 - red], mode, timeout);
+    const elapsed = takeTurn(match, bots[match.turn === 'red' ? red : 1 - red], mode, timeout, competition);
     times?.push(+elapsed.toFixed(3));
   }
   return match.record(red, 1 - red);

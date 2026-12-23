@@ -1,2 +1,2 @@
-importScripts('./search-data.js?v=game4', './search-core.js?v=game4', './engine.js?v=game4');
+importScripts('./search-data.js?v=game5', './search-core.js?v=game5', './engine.js?v=game5');
 installSearchHandler(location.search);
