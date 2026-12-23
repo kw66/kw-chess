@@ -59,7 +59,11 @@ const MoveAudio = (() => {
           send('take', landing, 0.73, 0.86);
           send('rise', landing, 0.79);
         } else if (f.join || f.kind === 'merge') {
-          send(f.join && f.join !== 'P' ? 'stack' : 'join');
+          if (f.join && f.join !== 'P') send('stack');
+          else {
+            send('join',landing,1,f.join==='P' ? 1.12 : 1);
+            if (!compact) send('join',landing,.42,f.join==='P' ? .84 : .75);
+          }
         } else if (compact && (charge || firing || jumping)) {
           if (!charge) send(firing ? 'fire' : 'hoof');
         } else if (!charge || f.push.length) {

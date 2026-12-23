@@ -84,9 +84,11 @@ function buttonLabel(button,key,label) {
   button.append(document.createTextNode(label));
 }
 function toolsBar(match=false) {
+  const inClassic = !atHome && (state.activeMatch === 'match-1' || (state.activeMatch === PRACTICE_MATCH_SCENE.id && practice.mode === 'classic'));
+  const guideLabel=inClassic?'走法规则':'棋魂图鉴';
   return `<nav class="tools">
     <button data-action="audio" aria-label="切换全部声音" title="${soundOn?'关闭全部声音':'打开全部声音'}" aria-pressed="${soundOn}">${icon(soundOn?'sound':'mute')}</button>
-    <button data-action="guide" aria-label="棋魂图鉴" title="棋魂图鉴">${icon('book')}<span>棋魂图鉴</span></button>
+    <button data-action="guide" aria-label="${guideLabel}" title="${guideLabel}">${icon('book')}<span>${guideLabel}</span></button>
     ${match?'':`<button data-action="toggle-info" aria-label="设置" title="设置">${icon('settings')}<span>设置</span></button>`}
   </nav>`;
 }
@@ -150,7 +152,7 @@ function setupPractice() {
   const el=openSheet('自由对弈',`<form class="setup">
     ${row('棋局规则','mode',[['kw','七魂全开'],['classic','传统象棋']])}
     ${row('我的执子','side',[['red','红方先行'],['black','黑方后手']])}
-    ${picker}<p>${icon('undo')}可以随时悔棋或重开，不影响剧情。</p>
+    ${picker}${SceneSound.picker()}<p>${icon('undo')}可以随时悔棋或重开，不影响剧情。</p>
     <button class="action" type="submit">开始对弈${icon('arrow')}</button></form>`);
   const select=el.querySelector('.guest-choice select');
   if(select){
@@ -171,7 +173,7 @@ function setupPractice() {
 }
 
 const movesGuide = {
-  rook:['直线冲撞','车照常横竖走。与己方非车棋子之间有空位时，点那枚友子就能把它推出去。','车停在友子前一格。散叠只推最底组。撞到己方同类就叠层，兵卒自动合体，其他棋子合体另花一手。遇其他友子停在它前面，撞敌按层数交战，也能杀王。'],
+  rook:['直线冲撞','车照常横竖走。与己方非车棋子之间有空位时，点那枚友子就能把它推出去。','车停在友子前一格。散叠只推最底组。撞到己方同类就叠层，兵卒自动合体，其他棋子觉醒后可另花一手合体。遇其他友子停在它前面，撞敌按层数交战，也能杀王。'],
   horse:['借子连跳','走日字，也能横竖跳两格。马腿被堵照样能走。','落点上有友子，就能借它再跳，连续借力也行。点最终落点即可。遇友马还可选择叠层，吃到敌子后本手结束。'],
   cannon:['连珠炮架','炮沿空线直走。吃子时可以越过一枚棋子，也能一次越过紧挨着的几枚。','炮架不分敌我，越过后可停在空位，或吃遇到的第一个敌子。两枚棋子之间若有空位，就不能一起当炮架。'],
   pawn:['连环自爆','兵没过河也能前后左右走一格。兵叠兵自动合体，最多五层。','选兵后点「特殊操作」，看清波及范围，再点「确认自爆」。也可以双击兵选「爆」。一层炸周围八格，层数越高，正方形范围越大。只有觉醒兵卒会在下一轮连爆，每枚只爆一次。未觉醒兵卒和其他棋子每中一次掉一层，敌我都算。双王同轮阵亡判和，否则先失将的一方负。'],
@@ -220,7 +222,10 @@ function handleHallAction(button) {
       app.querySelector('.soul-list [aria-pressed=true]').focus({preventScroll:true});
       break;
     case 'story': atHome=false; playStone(); render(); return true;
-    case 'guide': guide(piece); break;
+    case 'guide':
+      if (!piece && app.querySelector('.story-game-side[data-classic="true"]')) openSheet('传统象棋 · 走法与规则',basics(readDrills(),true));
+      else guide(piece);
+      break;
     case 'last-letter': showLetter(); break;
     case 'practice': setupPractice(); break;
     case 'arena': showArena(); break;

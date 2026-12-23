@@ -218,15 +218,149 @@ document.addEventListener('click',event=>{
   if(!button.dataset.at)playStone();
 });
 
-// Numeric chips here use the same top-first order as the live board.
-function stackGuide() {
-  const chip=nums=>`<span class="mini-stone">车<span>${nums.map(n=>'<b>'+n+'</b>').join('')}</span></span>`;
-  return `<div class="stack-guide" aria-label="两枚车从散叠到合体，再拆开">
-    <div>${chip([1,1])}<strong>叠在一起</strong>默认走上层</div><em>合</em>
-    <div>${chip([2])}<strong>合成两层</strong>可以一起走</div><em>拆 1</em>
-    <div><span class="split-example">${chip([])}${chip([])}</span><strong>拆出一层</strong>原位留一层</div>
-  </div>`;
+// These are the player's turns in a small practice position. The opponent passes
+// between them. genAll supplies the actual actions, including the split amount.
+function stackSteps(type) {
+  let board = drillEngine.emptyBoard();
+  for (const col of [3,4]) board[6][col]={owner:'red',type,layer:1,groups:[1],upgraded:true};
+  const steps=[{board}];
+  function play(kind, src, dest) {
+    const move=drillEngine.genAll(board,'red').find(m=>m.row===6&&m.col===dest&&m.srcCol===src&&
+      m.kind===kind&&(kind!=='move'||m.layers===1));
+    const out=drillEngine.applyMove(board,src,6,move);
+    steps.push({board:out.board,trace:MoveTrace.inspect(board,move,out)});
+    board=out.board;
+  }
+  play('stack',3,4);
+  if (drillEngine.canMergePiece(board[6][4])) play('merge',4,4);
+  play('move',4,5);
+  return steps;
 }
+function stackGuide(type='R', step=0) {
+  const pawn=type==='P', name=pawn?'兵':'车', moves=stackSteps(type);
+  const phase=pawn&&step ? step+1 : step;
+  const {board}=moves[step], done=phase===3;
+  const prompts=[
+    '左边的'+name+'已选中。点蓝圈里的同伴，把两枚'+name+'叠在一起。',
+    '两个数字分开，默认只走上面的车。现在又轮到你了，点「合为一体」，这手就用完了。',
+    (pawn?'兵卒叠上去就合体，省了一手。':'双车已经合体，可以一起走了。')+'试试只动一层。',
+    '拆出的一层到了右边，另一层留在原位。'+(pawn?'兵卒叠上就合，其他棋子还要再花一手。':'再试试兵卒，看看哪一步省掉了。')
+  ];
+  const cell=col=>{
+    const p=board[6][col], target=phase===0&&col===4;
+    const chips=p?.layer>1 ? p.groups.map(n=>`<i>${n}</i>`).join('') : '';
+    const glyph=p ? `<span class="lab-stone">${name}<b>${chips}</b></span>` : '';
+    return target ? `<button type="button" class="lab-cell lab-target" aria-label="叠到右边的${name}上" data-stack-step="1">${glyph}</button>` :
+      `<div class="lab-cell${phase===0&&col===3?' lab-from':''}">${glyph}</div>`;
+  };
+  const commands=['点蓝圈叠子','合为一体','拆出 1 层，向右走','再试一次'];
+  return `<section class="join-lab" data-kind="${type}" data-step="${step}" aria-label="叠子与合体试走">
+    <div class="lab-head"><b>${done?'练成了':(step+1)+' / '+(moves.length-1)+'　'+['叠子','合体','拆分'][phase]}</b>
+    <div>${['R','P'].map(t=>`<button type="button" data-stack-kind="${t}" aria-pressed="${t===type}">${t==='P'?'兵卒':'双车'}</button>`).join('')}</div></div>
+    <div class="lab-track">${[3,4,5].map(cell).join('')}</div>
+    <div class="lab-copy"><p aria-live="polite">${prompts[phase]}</p>
+    ${phase ? `<button type="button" class="nav-btn compact primary" data-stack-step="${done?0:step+1}">${commands[phase]}</button>` : ''}
+    </div></section>`;
+}
+document.addEventListener('click',event=>{
+  const control=event.target.closest('.join-lab button');
+  if(!control) return;
+  const root=control.closest('.join-lab');
+  const type=control.dataset.stackKind||root.dataset.kind, step=Number(control.dataset.stackStep||0);
+  const keyboard=control.matches(':focus-visible');
+  const template=document.createElement('template');
+  template.innerHTML=stackGuide(type,step);
+  const next=template.content.firstElementChild;
+  root.replaceWith(next);
+  if (keyboard) next.querySelector('[data-stack-step]')?.focus({preventScroll:true});
+  if (!step) return;
+  const trace=stackSteps(type)[step].trace;
+  BoardAudio.drill(trace);
+  if (!SoulStage.reduced()) {
+    const stone=next.querySelectorAll('.lab-stone');
+    const sliding=trace.kind!=='merge';
+    const width=next.querySelector('.lab-cell').offsetWidth;
+    stone[stone.length-1].animate([
+      { transform:sliding?'translateX(-'+width+'px)':'scale(.82)', opacity:.72 },
+      { transform:'scale(1.12)', offset:.76, filter:'brightness(1.2)'},
+      { transform:'scale(1)' }
+    ],{duration:420,easing:'ease-out'});
+  }
+  if (step===stackSteps(type).length-1) {
+    try {localStorage.setItem('kw_stack_'+type,'done');} catch {}
+    document.querySelector('.join-tip')?.classList.toggle('learned',stackLearned());
+    updateDrillMarks(next.closest('.lessons'),readDrills());
+  }
+});
+function stackLearned() {
+  return ['R','P'].every(type=>localStorage.getItem('kw_stack_'+type)==='done');
+}
+
+// Compare damage on the same two targets. A preview always uses the real
+// resolution, including the top group left on the landing square.
+function rangeExample(type, layers) {
+  const board=drillEngine.emptyBoard();
+  const put=(x,y,p,owner='black',n=2)=>{
+    board[y][x]={owner,type:p,upgraded:true,layer:n,groups:[n]};
+  };
+  const [x,y]=type==='P'?[4,4]:type==='A'?[3,5]:[2,6];
+  put(x,y,type,'red',layers);
+  const step=type==='A'?1:0;
+  put(4+step,3,'C');
+  put(4+2*step,2,'H');
+  const move=drillEngine.genAll(board,'red').find(m=>m.srcCol===x&&m.srcRow===y&&m.col===4&&m.row===4&&
+    m.layers===layers&&m.kind===(type==='P'?'explode':'move'));
+  const outcome=drillEngine.applyMove(board,x,y,move,true);
+  const trace=MoveTrace.inspect(board,move,outcome);
+  const cells=type==='P'?outcome.explosionRounds[0].cells:trace.wave;
+  return {board,cells,trace};
+}
+function rangeGuide(type='B', layers=2){
+  const {board,cells,trace}=rangeExample(type,layers);
+  const hits=trace.impact.filter(h=>h.owner==='black');
+  let diagram='';
+  for(let y=2;y<=6;y++) for(let x=2;x<=6;x++){
+    const at=p=>p.col===x&&p.row===y;
+    const target=board[y][x]?.owner==='black'?board[y][x]:null;
+    const hit=hits.find(at);
+    let glyph=target?MatchAlbum.glyph(target):'';
+    if(x===4&&y===4) glyph=drillName[type];
+    diagram+=`<div class="${cells.some(at)?'reached':''}">${glyph?`<b class="${target?'enemy':''}">${glyph}</b>`:''}
+      ${hit?`<i>−${hit.lost}</i>`:''}</div>`;
+  }
+  const buttons=(pairs,active,attr)=>pairs.map(([v,label])=>
+    `<button type="button" data-${attr}="${v}" aria-pressed="${active===v}">${label}</button>`).join('');
+  const label={B:'十字地震',A:'斜线光波',P:'自爆'}[type];
+  const text=layers===1?'旁边的黑炮掉一层。两格外的黑马没被打到。':
+    type==='P'?'黑炮和黑马各剩一层。再中一次爆炸才会出局。':'黑炮和黑马都在范围内，各掉两层，同时出局。';
+  return `<section class="range-lab" data-type="${type}" data-layers="${layers}" aria-label="试算范围与伤害">
+    <div class="range-map" aria-hidden="true">${diagram}</div>
+    <div><div class="range-picks">${buttons([['B','相'],['A','仕'],['P','兵']],type,'power-piece')}
+      ${buttons([[1,'一层'],[2,'两层']],layers,'power-layers')}</div>
+      <p>假设黑炮、黑马各有两层。</p>
+      <div aria-live="polite"><strong>${label} · ${layers} 格 · 每枚扣 ${hits[0].lost} 层</strong>
+        <p>${text}</p></div>
+    </div>
+  </section>`;
+}
+document.addEventListener('click',event=>{
+  const btn=event.target.closest('.range-picks button');
+  if(!btn||btn.getAttribute('aria-pressed')==='true')return;
+  const old=btn.closest('.range-lab');
+  const type=btn.dataset.powerPiece||old.dataset.type, layers=Number(btn.dataset.powerLayers||old.dataset.layers);
+  const focus=btn.matches(':focus-visible');
+  const template=document.createElement('template');
+  template.innerHTML=rangeGuide(type,layers);
+  const next=template.content.firstElementChild;
+  old.replaceWith(next);
+  if(focus) next.querySelector(btn.dataset.powerPiece?'[data-power-piece][aria-pressed=true]':'[data-power-layers][aria-pressed=true]').focus({preventScroll:true});
+  if (!SoulStage.reduced()) {
+    for (const cell of next.querySelectorAll('.reached')) {
+      cell.animate([{opacity:.28},{opacity:1}],{duration:310});
+    }
+  }
+  BoardAudio.drill(rangeExample(type,layers).trace);
+});
 
 // Lessons belong to the player on this device, independently of a story route.
 const DRILL_KEY = 'kw_chess_drills_v1';
@@ -248,14 +382,18 @@ function nextDrill(done, key) {
 function updateDrillMarks(guide, done) {
   const stamp = guide.closest('.sheet').querySelector('.practice-count');
   stamp.textContent = done.size===PIECES.length ? '七招集齐' : `已练 ${done.size} / ${PIECES.length}`;
+  if(guide.querySelector('.chapters [data-piece="stack"][aria-pressed="true"]')) {
+    const count=['R','P'].filter(type=>localStorage.getItem('kw_stack_'+type)==='done').length;
+    stamp.textContent='合体 '+count+' / 2';
+  }
   for (const b of guide.querySelectorAll('.chapters [data-piece]')) {
-    const passed = done.has(b.dataset.piece);
+    const passed = b.dataset.piece==='stack'?stackLearned():done.has(b.dataset.piece);
     b.classList.toggle('learned',passed);
     b.setAttribute('aria-label',b.textContent+(passed?'，已完成':''));
   }
 }
 
-function basics(done) {
+function basics(done,classic=false) {
   const key = nextDrill(done) || 'horse';
   const piece = PIECE_BY_KEY[key];
   const rules = [
@@ -265,26 +403,27 @@ function basics(done) {
     ['相','走田字，不能过河或塞象眼。'],
     ['仕','在九宫内斜走一格。'],
     ['兵','向前一格，过河后也可横走。'],
-    ['帅','在九宫内横竖走一格。将帅照面时，可直接吃掉对面未觉醒的将帅。']
+    ['帅',classic?'将帅在九宫内横竖走一格。两将照面，可直接吃掉对方将帅。':'在九宫内横竖走一格。将帅照面时，可直接吃掉对面未觉醒的将帅。']
   ];
   return `<div class="guide-body">
     <div class="guide-lead">
-      <img src="${piece.image}" alt="">
+      <img src="${classic?'./assets/story-art/q-chief.webp':piece.image}" alt="">
       <div><h3>红方先走，先失将的一方负</h3>
         <p>先点己方棋子，再点落点。红点也能走。将军或没有安全落点都不会提前判负。</p></div>
     </div>
-    <div class="legend intro-key"><span>可走</span><span>将帅掉层</span><span>可能失将</span><span>叠层</span></div>
+    ${classic ? '<div class="legend intro-key classic-key"><span>可走</span><span>可能失将</span></div>' :
+      '<div class="legend intro-key"><span>可走</span><span>将帅掉层</span><span>可能失将</span><span>叠层</span></div>'}
     <div class="basic-moves">${rules.map(([glyph,text])=>`<div><b>${glyph}</b><span>${text}</span></div>`).join('')}</div>
-    <div class="guide-start"><div><h3>棋子带星，就有新招</h3>
+    ${classic ? '' : `<div class="guide-start"><div><h3>棋子带星，就有新招</h3>
       <p>进入棋魂篇后，每天觉醒一种棋魂，次日 AI 也会学会。车冲撞、仕相波动、兵卒爆炸都能杀王。</p></div>
       <button class="action" data-action="guide" data-piece="${key}">${done.size===7?'再练':'试走'}${piece.title}${icon('arrow')}</button>
-    </div></div>`;
+    </div>`}</div>`;
 }
 
 function guide(key='base') {
   const el = app.querySelector('dialog.sheet[open]:has(.lessons)') || openSheet('棋魂图鉴','<div class="lessons"></div>');
   const content = el.querySelector('.lessons');
-  const tabs = [['base','入门'],['stack','叠层'],...PIECES.map(p=>[p.key,p.name])];
+  const tabs = [['base','入门'],['stack','合体'],...PIECES.map(p=>[p.key,p.name])];
   if (!content.children.length) {
     el.querySelector('.sheet-head h2').insertAdjacentHTML('afterend','<span class="practice-count" aria-live="polite"></span>');
     content.innerHTML = `<nav class="chapters" aria-label="选择练习">
@@ -300,11 +439,14 @@ function guide(key='base') {
   page.innerHTML = key==='base' ? basics(done) : key==='stack' ? `${stackGuide()}
     <div class="stack-rules">
       <h3>叠在一起，先走谁？</h3>
-      <p>把觉醒棋子走到己方同类上。分开的数字表示还没合体，点一下只走最上面一组。双击或点「特殊操作」，选「合」花一手合体。兵会自动合体。</p>
+      <p>觉醒棋子走到己方同类上，或被车推到同类上，就叠在了一起。数字分开时，单击只走最上面一组。下次轮到你，选中这叠子，点「特殊操作」再点「合为一体」，用一手合体。兵卒叠上就合。车推到一起的两枚未觉醒棋子只能分开走。</p>
       <h3>合体后，可以分开走吗？</h3>
-      <p>点一下整叠移动，也可以选「拆」带走几层，其余留在原位。将帅不能拆分。</p>
+      <p>单击整叠移动。想留子守家，就在「特殊操作」里选「拆出 1 层」再点落点。将帅不能拆分。</p>
       <h3>吃子看这一步带了几层</h3>
       <p>进攻层数不低于守方，吃掉对手，自己不减层。反过来，进攻部分消失，守方扣掉相应层数。一层车吃两层炮，车没了，炮还剩一层。</p>
+      <h3>多一层，能打多远？</h3>
+      <p>仕相走完才发波，原地合体和叠子时不发波。切换棋子和层数，看看两枚黑子各掉几层。</p>
+      ${rangeGuide()}
       <h3>兵卒连爆</h3>
       <p>自爆算第一轮。被炸到的觉醒兵卒下一轮一起爆，每枚只爆一次。未觉醒兵卒和其他棋子每中一次掉一层，友军也会受伤。每轮结算后，双王同轮阵亡判和，只有一方失将就立即判负。</p>
     </div>` : lesson(PIECE_BY_KEY[key]);

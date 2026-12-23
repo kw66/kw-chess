@@ -180,7 +180,7 @@ function createTracePainter(ctx, px, py, cell) {
         // name the captured piece so it never looks like the survivor lost a layer.
         const gone = after && h.gone;
         const color = gone && h.owner === 'black' ? '#23484d' : '#9c3018';
-        badge(h, (gone ? h.name : '') + '−' + h.lost, color, clash ? 1 : -1, clash ? -1 : 1);
+        badge(h, _CLASSIC ? '吃' + h.name : (gone ? h.name : '') + '−' + h.lost, color, clash ? 1 : -1, clash ? -1 : 1);
       }
     }
     for (const s of f.sources) {
@@ -529,10 +529,6 @@ function createSpectator() {
         inspection.review(marks);
         sound?.end();
         fx.impact(f);
-        if (f.join && kind === 'charge') {
-          const end = f.push.at(-1);
-          fx.seal(end.col, end.row, f.join);
-        }
         render();
         return;
       }

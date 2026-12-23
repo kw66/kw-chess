@@ -46,12 +46,13 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
   const x=i=>i*300/end, y=i=>104-values[i];
   const points=values.map((_,i)=>x(i)+','+y(i)).join(' ');
   const sheet=openSheet(archived?'第 '+day+' 局 · 棋谱':'本局复盘',`<div class="replay">
-    <iframe data-sound-board title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=impact3"></iframe>
+    <iframe data-sound-board title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=voices2"></iframe>
     <div class="replay-tools">
       <div class="replay-turn">
         <img src="./assets/story-art/q-champion.webp" alt="">
         <div><div class="replay-info"><span>${side==='red'?'我方执红':'我方执黑'}</span><span class="replay-index"></span></div>
           <h3 aria-live="polite"></h3></div>
+        <button class="review-read" aria-label="听这手棋谱" title="听这手棋谱">${icon('sound')}</button>
       </div>
       <div class="replay-loss"></div>
       <div class="review-beat">
@@ -116,9 +117,12 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
     timer=null;
     buttonLabel(play,cursor===end?'restart':'play',cursor===end?'重播':'播放');
   }
+  const reader=get('.review-read');
   function draw(i,motion){
+    MoveReader.stop();
     cursor=Math.max(0,Math.min(end,i));
     const m=moves[cursor-1];
+    reader.hidden=!m||!soundOn||!SceneSound.levels.voice;
     seek.value=cursor;
     get('.replay-index').textContent=`第 ${cursor} / ${end} 手`;
     const opponent = m && m.side!==side;
@@ -127,7 +131,9 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
     if (portrait.getAttribute('src')!==src) portrait.src=src;
     get('.replay-turn').classList.toggle('by-ai',!!opponent);
     get('h3').textContent=m ? (m.side===side?'我方':'AI')+' · '+m.label : '开局 · 红方先行';
-    get('.replay-loss').textContent=m ? (m.losses?'损失层数　'+m.losses:'双方均未损失棋子层数'):'用下方滑块查看每一步';
+    get('.replay-loss').textContent=!m ? '用下方滑块查看每一步' :
+      classic ? (m.losses ? '吃掉' + m.losses.replace(/ −1/g,'') : '移子') :
+      m.losses ? '损失层数　'+m.losses : '双方均未损失棋子层数';
     get('.replay-tools strong').textContent=values[cursor]+'%'+(delta(cursor)?'  ('+(delta(cursor)>0?'+':'')+delta(cursor)+')':'');
     for(const a of ['x1','x2']) plot.querySelector('line').setAttribute(a,x(cursor));
     plot.querySelector('circle').setAttribute('cx',x(cursor));
@@ -141,10 +147,11 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
     position(motion);
   }
   frame.addEventListener('load',()=>position(startPly?'single':''));
-  sheet.addEventListener('close',stop);
+  sheet.addEventListener('close',()=>{stop();MoveReader.stop()});
   sheet.addEventListener('click',e=>{
     const btn=e.target.closest('button');
     if(!btn) return;
+    if(btn===reader){stop();SceneSound.readMove(moves[cursor-1]?.label,reader);return}
     if(btn.classList.contains('review-again')){stop();position('single');return}
     if(btn.classList.contains('review-trace')){showTrace=!showTrace;position();return}
     if(btn===play){

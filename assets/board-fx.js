@@ -757,6 +757,40 @@ function boardEffects(surface, px, py, cell, quiet, boardAt) {
       spark(-25 - t * 9, 18, 6);
     });
   }
+  // Two crescents close on the rim. Only a completed fusion releases the gold ring.
+  function joinAt(p, type, fused) {
+    const x = px(p.col), y = py(p.row);
+    const ink = inks[type] || inks.R;
+    add(fused ? 840 : 510, (t) => {
+      const toward = out(Math.min(1, t / .43));
+      const away = Math.max(0, (t - .41) / .59);
+      const r = 24 + (fused ? 40 : 19) * (1 - toward);
+      g.translate(x, y);
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.globalAlpha = Math.min(1, t * 11) * (1 - away);
+      g.shadowBlur = 8;
+      g.shadowColor = ink[1];
+      for (let j=0; j<2; j++) {
+        const a = Math.PI * j + toward * 2.2 + away * .9;
+        const spread = .38 + toward * (fused ? 1.13 : .54);
+        arc(0, 0, r, a-spread, a+spread, ink[0], 5);
+        arc(0, 0, r, a-spread, a+spread, ink[2], 3.1);
+        arc(0, 0, r, a-spread, a+spread, white, 1.15);
+        spark(r*Math.cos(a+spread),r*Math.sin(a+spread),fused?7:4);
+      }
+      if (!fused || !away) return;
+      const radius = 24 + 37 * out(away);
+      haze(0,0,74,ink[2],.8);
+      arc(0,0,radius,0,tau,'#bb600d',2.8);
+      arc(0,0,radius-1,0,tau,gold,2.2);
+      for (let i=0;i<10;i++) {
+        const a=tau*i/10+.25*t;
+        const d=radius + (i%2===0?10:0)*away;
+        spark(Math.cos(a)*d,Math.sin(a)*d,2+6*Math.sin(away*Math.PI));
+      }
+    });
+  }
   function impact(trace) {
     if (!trace || quiet()) return;
     const { to, origin, kind } = trace;
@@ -777,10 +811,9 @@ function boardEffects(surface, px, py, cell, quiet, boardAt) {
       if (trace.awake) burst(dest, origin, Math.atan2(dy, dx), heavy);
       else if (!trace.impact.some((h) => h.gone)) scatter(dest.col, dest.row, origin);
     }
-    if (kind === 'stack' || kind === 'merge' || trace.growth) {
-      const land = trace.push.at(-1) || to;
-      seal(land.col, land.row, trace.growth ? 'K' : origin);
-    }
+    if (trace.join || kind === 'merge') {
+      joinAt(dest, trace.join || origin, kind === 'merge' || trace.join === 'P');
+    } else if (trace.growth) seal(dest.col, dest.row, 'K');
     for (const h of trace.impact) {
       if (!h.moving && (h.row !== to.row || h.col !== to.col) && kind !== 'charge') continue;
       const s = h.moving ? (kind === 'charge' ? trace.target : trace.from) : h;
@@ -863,7 +896,7 @@ function cycleThreat() {
   if (game.gameOver || anim.playing || isAITurn() || game.kingDanger === 'safe') return;
   if (!threatView) {
     const lines = MoveTrace.threats(
-      { genAll, applyMove, enemy, findKing },
+      { genAll, applyMove, enemy, findKing, _CLASSIC },
       game.board,
       game.turn,
       game.kingDanger,

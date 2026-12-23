@@ -1436,6 +1436,7 @@ function renderEmbeddedMatch(scene) {
   const exitLabel = scene.practice ? '返回首页' : scene.pieceKey ? '改选棋魂' : scene.day === 10 ? '改让魂' : '离席';
   const metaLabel = scene.practice ? (practice.side === 'red' ? '执红 · 先手' : '执黑 · 后手') : firstDay ? '传统走法' : scene.day === 10 ? '加赛' : '先取八胜';
   const liveHint = getDefaultLiveHint(scene);
+  const classic = getMatchConfig(scene).mode === 'classic';
   const side = scene.practice ? practice.side : getPlayerSideForDay(scene.day);
   const meRed = side==='red';
   const opponent=scene.practice&&practice.mode==='kw'&&practice.guest&&reviewedContestants().find(g=>g.id===practice.guest);
@@ -1463,7 +1464,7 @@ function renderEmbeddedMatch(scene) {
           <button type="button" class="nav-btn secondary compact" data-action="exit-match" data-idle-label="${exitLabel}">${icon(scene.practice ? 'home' : 'story')}${exitLabel}</button>
         </div>
       </div>
-      <div class="story-game-side" data-side="${side}" data-turn="red" data-soul="${scene.pieceKey||''}">
+      <div class="story-game-side" data-classic="${classic}" data-guest="${opponent ? 1 : ''}" data-side="${side}" data-turn="red" data-soul="${scene.pieceKey||''}">
         <div class="story-game-meta">
           <span>${scene.matchTitle}</span>
           <strong>${metaLabel}</strong>
@@ -1472,7 +1473,7 @@ function renderEmbeddedMatch(scene) {
         <section class="story-side-card story-winrate" aria-label="局势估计 · 我方">
           <div class="opponents">
             <div data-player="${side}">${SceneSound.face('我','grit')}<span>你<small>${meRed?'红':'黑'}方</small></span></div>
-            <div class="estimate"><strong id="story-player-pct">${DEFAULT_MATCH_PROGRESS.playerPct}%</strong><span>我方局势</span><b class="result-seal"></b></div>
+            <div class="estimate" title="按当前棋盘和觉醒能力估算，数值越高我方越有利。百分比仅表示局势。"><strong id="story-player-pct">${DEFAULT_MATCH_PROGRESS.playerPct}%</strong><span>我方局势</span><b class="result-seal"></b></div>
             <div data-player="${meRed?'black':'red'}">${SceneSound.face('机','grit')}<span>${escapeHtml(opponent?.name||(scene.practice?'AI':'大肥鱼'))}<small>${meRed?'黑':'红'}方</small></span></div>
           </div>
           <div class="story-winrate-track" aria-hidden="true">
@@ -1502,8 +1503,12 @@ function renderEmbeddedMatch(scene) {
           </div>
           ${BoardAssist.controls()}
         </section>
-        <div class="legend"><span>可走</span><span>受伤</span><span>危险</span><span>叠层</span></div>
-        <button class="reference" data-action="guide">${icon('book')}查看走法与规则</button>
+        ${classic ? '<div class="legend classic-key"><span>可走</span><span>可能失将</span></div>' :
+          '<div class="legend"><span>可走</span><span>受伤</span><span>危险</span><span>叠层</span></div>'}
+        <div class="board-help">
+          ${classic ? '' : `<button type="button" class="join-tip${stackLearned()?' learned':''}" data-action="guide" data-piece="stack">${icon('spark')}试走合体</button>`}
+          <button class="reference" data-action="guide">${icon('book')}查看走法与规则</button>
+        </div>
       </div>
     </div>
   `;
@@ -1549,7 +1554,7 @@ function gameRuleParams(config) {
 function buildGameSrc(scene) {
   const config = getMatchConfig(scene);
   const params = gameRuleParams(config);
-  params.set('ui','impact3');
+  params.set('ui','voices2');
   params.set('levelId', String(config.levelId));
   params.set('ai', '1');
   params.set('aiSide', config.aiSide);
@@ -1685,7 +1690,10 @@ function completeMatchFromGame(scene, stats) {
     showMatchFinishedPanel(scene, false, attempt);
     return;
   }
-  if(matchGoalReached(scene,stats)&&typeof stats?.reel==='string'&&stats.reel.length===attempt.plies*8&&attempt.plies)attempt.reel=stats.reel;
+  if(matchGoalReached(scene,stats)&&typeof stats?.reel==='string'&&stats.reel.length===attempt.plies*8&&attempt.plies){
+    attempt.reel=stats.reel;
+    if(Number.isInteger(stats.openingRedPct))attempt.openingRedPct=clamp(stats.openingRedPct,1,99);
+  }
   if(scene.day===1&&isDayCompleted(1)){
     const previous=getMatchResultForDay(1);
     const kept=retainedOpening();
@@ -1818,10 +1826,6 @@ function confirmSoulChoice(slot, approved = false) {
 function handleGameMessage(event) {
   if (!event.data || event.source !== document.querySelector('[data-story-game-frame]')?.contentWindow) return;
   if (event.data.type === 'soul-play') {
-    if(state.activeMatch===PRACTICE_MATCH_SCENE.id){
-      const data=event.data;
-      SceneSound.react(data.owner===practice.side,data.check?'grit':data.capture?'wry':'grit',data.check?'shock':'grit');
-    }
     SoulStage.voice(event.data);
     BoardAssist.cutin(event.data);return;
   }
@@ -1829,7 +1833,7 @@ function handleGameMessage(event) {
   if (event.data.type === 'game-ready') {
     markEmbeddedFrameReady(event);
     SoulStage.ready();
-    if(state.activeMatch==='match-1')SceneSound.line('aiMeet',0,true);
+    SceneSound.opening();
     if(state.activeMatch==='match-9')SceneSound.react(false,'grit','smile');
     return;
   }
@@ -1898,19 +1902,9 @@ function bindEmbeddedFrameLoad() {
 }
 
 function resetMatchPanel() {
-  requestAnimationFrame(() => {
-    bindEmbeddedFrameLoad();
-    setText('#story-player-pct', `${DEFAULT_MATCH_PROGRESS.playerPct}%`);
-    setText('#story-turn-text', DEFAULT_MATCH_PROGRESS.turnText);
-    setText('#story-round-text', DEFAULT_MATCH_PROGRESS.roundText);
-    const fill = document.querySelector('#story-player-fill');
-    if (fill) fill.style.width = `${DEFAULT_MATCH_PROGRESS.playerPct}%`;
-    const hint = document.querySelector('#story-live-hint');
-    if (hint) {
-      hint.textContent = hint.dataset.defaultHint || DEFAULT_MATCH_PROGRESS.hint;
-      hint.classList.remove('active');
-    }
-  });
+  // The fresh template already contains the placeholders. A frame can have
+  // published the actual opening estimate before the next animation frame.
+  requestAnimationFrame(bindEmbeddedFrameLoad);
 }
 
 function updateMatchStatusPanel(data) {
@@ -1976,7 +1970,7 @@ function updateMatchProgressPanel(data) {
   const playerPct = (state.activeMatch === PRACTICE_MATCH_SCENE.id ? practice.side === 'black' : scene?.kind === 'match' && getPlayerSideForDay(scene.day) === 'black')
     ? 100 - redPct
     : redPct;
-  SceneSound.swing(playerPct,data.plies||0);
+  SceneSound.swing(playerPct,data.plies||0,data.moves?.at(-1),data.ended);
   setText('#story-player-pct', `${playerPct}%`);
   const fill = document.querySelector('#story-player-fill');
   if (fill) fill.style.width = `${playerPct}%`;
@@ -2193,6 +2187,7 @@ function handleStoryAction(button, event) {
   if (button.dataset.action==='motion') return SoulStage.toggle(button);
   playStone();
   const action = button.dataset.action;
+  if (action === 'repeat-voice') return SceneSound.repeat(button.closest('.soul-voice'));
   if (action === 'recent-move')return postGameCommand('review',{ply:Number(button.dataset.ply)});
   if (action === 'preview-mode')return BoardAssist.toggle(button);
   if (action === 'read-game') return Chronicle.open(Number(button.dataset.day),button);

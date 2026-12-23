@@ -72,7 +72,11 @@ const Chronicle = (() => {
     const rules = createXiangqi('?' + gameRuleParams(config).toString());
     const focus = Object.keys(TYPE_TO_PIECE_KEY).find((t) => TYPE_TO_PIECE_KEY[t] === pieceKey);
     const replay = MatchAlbum.rebuild(rules, result.reel, config.playerSide, focus);
-    if (replay) replay.day = day;
+    if (replay) {
+      replay.day = day;
+      if (Number.isInteger(result.openingRedPct))
+        replay.frames[0].lastRedPct = Math.max(1,Math.min(99,result.openingRedPct));
+    }
     memo = { signature, result, line: result.reel, replay };
     const summary = replay
       ? { count: replay.moves.length, side: replay.side, highlight: replay.highlight }

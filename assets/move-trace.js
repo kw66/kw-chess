@@ -95,6 +95,7 @@ const MoveTrace = ((album) => {
       push: [],
       wave: [],
       range: 0,
+      ability: skill,
       action: skill?.kind || '',
       type: skill?.kind || origin,
       title:
@@ -181,7 +182,9 @@ const MoveTrace = ((album) => {
       if (!data.push.length) notes.push(glyph(q) + '原地不动');
       else if (t?.owner === owner) {
         data.join = q.type;
-        notes.push(q.type === 'P' ? '落地自动合体' : '落地只叠层，合体另用一手');
+        data.dormantJoin = q.type !== 'P' && on(after,land)?.upgraded === false;
+        notes.push(q.type === 'P' ? '落地自动合体' :
+          data.dormantJoin ? '只叠层，未觉醒时只能分开走' : '落地只叠层，合体另用一手');
       } else if (t) clash(land, layers, q, t);
       else if (q.groups.length === 1) notes.push(glyph(q) + '前进 ' + data.push.length + ' 格');
     } else {
@@ -195,6 +198,7 @@ const MoveTrace = ((album) => {
           if (victim && victim.owner !== owner) hit(pos, victim, on(after, pos));
         }
         data.action = 'wave';
+        notes.push('波及' + data.range + '格，每枚敌子受' + data.range + '层伤害');
         data.title = (origin === 'A' ? '斜线光波' : '十字地震') + ' · ' + data.range + ' 格';
         if (!hits.length) notes.push('范围内没有敌子');
       } else if (awake && directions[origin] && kind === 'eat' && landed?.owner !== owner) {
@@ -276,7 +280,7 @@ const MoveTrace = ((album) => {
       else if (f.origin === 'K' && Math.abs(z.srcRow - z.row) > 1) label = '将帅照面 · 飞将';
       const name = glyph(on(b, king));
       const price = out.kingCaptured === enemy ? '，对方失将' : '';
-      const detail = king.layer + ' → ' + rest + ' 层' + (fatal ? '，失' + name : price);
+      const detail = rules._CLASSIC ? '下一手可吃掉' + name : king.layer + ' → ' + rest + ' 层' + (fatal ? '，失' + name : price);
       lines.set(id, { trace: f, label, detail, rest, rounds });
     }
     return [...lines.values()].sort(

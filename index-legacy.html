@@ -395,11 +395,11 @@ body.in-iframe #board-canvas{display:block;width:100%;height:auto;border:0;borde
 <script src="./assets/search-data.js?v=board51"></script>
 <script src="./assets/search-core.js?v=board51"></script>
 <script src="./assets/engine.js?v=board51"></script>
-<script src="./assets/album.js?v=reel1"></script>
-<script src="./assets/move-trace.js?v=light2"></script>
-<script src="./assets/move-audio.js?v=sound4"></script>
-<script src="./assets/board-trace.js?v=sound4"></script>
-<script src="./assets/board-fx.js?v=impact3"></script>
+<script src="./assets/album.js?v=voices2"></script>
+<script src="./assets/move-trace.js?v=voices2"></script>
+<script src="./assets/move-audio.js?v=voices2"></script>
+<script src="./assets/board-trace.js?v=voices2"></script>
+<script src="./assets/board-fx.js?v=voices2"></script>
 <div id="game-layout">
   <!-- 左侧：双方损失 -->
   <div id="cap-col">
@@ -789,6 +789,7 @@ function calcLegalMoves(col, row, layers) {
     const danger=sim.kingCaptured ? (sim.kingCaptured===game.turn?'fatal':'safe') :
       _CLASSIC && wouldLeaveOwnerUnsafe(sim.board,game.turn)?'fatal':assessKingDanger(sim.board,game.turn);
     const trace=MoveTrace.inspect(game.board,z,sim,danger);
+    if (_CLASSIC) trace.changes=trace.impact.map(h=>'吃掉'+h.name);
     return {...m,danger,trace,...(trace.kind==='charge'&&trace.join?{joinType:trace.join}:{})};
   });
 }
@@ -800,17 +801,17 @@ const PIECE_HINTS_CLASSIC = {
   C: '炮：移动像车；吃子必须隔着正好一枚炮架。',
   B: '相：斜跳两格，不能过河；象眼被占住不能跳。',
   A: '仕：斜走一格，只能在九宫里活动。',
-  K: '帅在九宫内横竖走一步。同列无遮挡，可飞将吃掉未觉醒的敌方将帅。',
+  K: _CLASSIC ? '将帅在九宫内横竖走一步。同列无遮挡时，可以直接吃掉对方将帅。' : '将帅在九宫内横竖走一步。同列无遮挡，可飞将吃掉未觉醒的敌方将帅。',
   P: '兵：未过河只能前进；过河后可向前、左、右走一步。',
 };
 const PIECE_HINTS_KEWANG = {
   R: '车魂\n隔空点友子，把它推出去。撞敌按层数交战，撞己方同类会叠层。\n只有兵卒自动合体。',
   H: '马魂\n走法：日字，或直线两格。\n特殊：不受马腿限制；借任意友子再跳，直接点终点。\n注意：吃敌子后本步结束。',
   C: '炮魂\n走法：横竖移动。\n特殊：可选择连续棋子作为炮架，越过后落空点或吃第一枚敌子。\n注意：炮架不会移动或被吃。',
-  B: '相魂\n走法：斜向两格，可过河。\n特殊：不看象眼；移动或吃子落点触发十字地震。\n注意：地震可以杀王，叠层不发波。',
-  A: '仕魂\n走法：斜向一格，可离宫过河。\n特殊：移动或吃子落点触发 X 形光波。\n注意：光波可以杀王，叠层不发波。',
+  B: '相魂\n走法：斜向两格，可过河。\n特殊：不看象眼；移动或吃子后触发十字地震。带几层就打几格，每枚敌子掉几层。\n注意：地震可以杀王，叠层不发波。',
+  A: '仕魂\n走法：斜向一格，可离宫过河。\n特殊：移动或吃子后触发斜线光波。带几层就打几格，每枚敌子掉几层。\n注意：光波可以杀王，叠层不发波。',
   K: '帅魂\n走法：九宫内八向一格。\n特殊：吃子加 1 层；同列无遮挡可远距吃未觉醒敌将帅。\n注意：不能主动离宫。',
-  P: '兵魂\n走法：上下左右一格。\n特殊：己方兵叠层后自动合体；双击选「爆」，只有觉醒兵卒会在下一轮连爆。\n注意：敌我都会受伤。双王同轮阵亡判和，否则先失将的一方负。',
+  P: '兵魂\n走法：上下左右一格。\n特殊：叠兵自动合体。双击选「爆」，几层就炸周围几格，每个爆点伤一层。只有觉醒兵卒会连爆。\n注意：敌我都会受伤。双王同轮阵亡判和，否则先失将的一方负。',
 };
 
 function postPieceHint(pieceType, hint, upgraded = false) {
@@ -840,7 +841,7 @@ function postPieceHint(pieceType, hint, upgraded = false) {
       });
       const outcome = kingCaptured === 'draw' ? '双王同归，和棋' : kingCaptured === p.owner ? '我方失将，负' : '对方失将，胜';
       const verdict = kingCaptured ? `第 ${explosionRound} 轮${outcome}\n` : '';
-      blast = verdict + `我方损失 ${names(p.owner)}　对方损失 ${names(enemy(p.owner))}`;
+      blast = verdict + `周围 ${p.layer} 格 · 每个爆点伤 1 层\n我方损失 ${names(p.owner)}　对方损失 ${names(enemy(p.owner))}`;
     }
     window.parent.postMessage({type:'piece-selected',pieceType,hint,upgraded,specials,menu,blast,rounds,risk,
       glyph:p?CHARS[p.owner][p.type]:'',layer:p?.layer}, '*');
@@ -868,8 +869,8 @@ function summarizeLegalMoves(moves) {
 }
 
 function describeLayerStatus(piece) {
-  if (_CLASSIC || !piece || piece.upgraded === false) return '';
-  if (!piece || piece.layer <= 1) return '';
+  if (_CLASSIC || !piece || piece.layer <= 1) return '';
+  if (piece.upgraded === false) return piece.groups?.length > 1 ? '未觉醒的叠子只能走最上面一枚。' : '';
   if (piece.type === TYPE.KING) return `当前${piece.layer}层，帅必须整体行动，不能拆分。`;
   const isPawn = piece.type === TYPE.PAWN;
   const groups = piece.groups && piece.groups.length > 1
@@ -877,7 +878,7 @@ function describeLayerStatus(piece) {
     : '';
   const actions = [];
   if (canSplitPiece(piece)) actions.push('拆分');
-  if (canMergePiece(piece)) actions.push('合体');
+  if (canMergePiece(piece)) return '尚未合体，单击只走最上面一组。点「特殊操作」合为一体，要用掉这一手。';
   if (isPawn) actions.push('自爆');
   return actions.length
     ? `当前${piece.layer}层${groups}，双击可${actions.join('或')}。`
@@ -905,6 +906,10 @@ function showLayerMenuHint(piece, fallback = '') {
   postPieceHint(pieceType, hint, !!(piece && piece.upgraded !== false && !_CLASSIC));
 }
 
+function stackHint(piece, moves) {
+  if (_CLASSIC || !piece?.upgraded || !moves.some(m=>m.kind==='stack')) return '';
+  return piece.type==='P' ? '点蓝圈叠兵，落地就合体。' : '点蓝圈叠子。下次轮到你时，选这叠子，点「特殊操作」可合体。';
+}
 function showPieceHint(pieceOrType, prefix = '') {
   const piece = typeof pieceOrType === 'object' && pieceOrType ? pieceOrType : null;
   const pieceType = piece ? piece.type : pieceOrType;
@@ -913,9 +918,12 @@ function showPieceHint(pieceOrType, prefix = '') {
   const hint = hints[pieceType] || '';
   const layerHint = describeLayerStatus(piece);
   const moveHint = piece ? summarizeLegalMoves(game.legalMoves) : '';
-  const joins=pieceType==='R'?[...new Set(game.legalMoves.map(m=>m.joinType).filter(Boolean))]:[];
-  const landing=joins.map(t=>'推'+CHARS[piece.owner][t]+(t==='P'?'可叠层并自动合体':'可叠层，合体另花一手')).join('。');
-  const fullHint = [prefix, hint, layerHint, moveHint,landing].filter(Boolean).join('\n');
+  const joins = pieceType==='R' ? game.legalMoves.filter(m=>m.joinType).map(m=>
+    '推'+CHARS[piece.owner][m.joinType]+(m.joinType==='P'?'可叠层并自动合体':
+      m.trace.dormantJoin?'可叠层，未觉醒时只能分开走':'可叠层，合体另花一手')) : [];
+  const landing = [...new Set(joins)].join('。');
+  const method = stackHint(piece, game.legalMoves);
+  const fullHint = [prefix, hint, layerHint, moveHint, landing, method].filter(Boolean).join('\n');
   const el = document.getElementById('piece-hint');
   if (el) el.textContent = fullHint;
   postPieceHint(pieceType, fullHint, !!(piece && piece.upgraded !== false && !_CLASSIC));
@@ -1033,15 +1041,25 @@ async function executeMove(move) {
   const trace=MoveTrace.inspect(oldBoard,{...move,srcCol,srcRow,layers:moveLayers},
     {board:newBoard,kingCaptured,explosionRounds,explosionRound});
   const newCaps = diffCaptures(oldBoard, newBoard);
+  const victims = trace.impact.filter(h => h.owner !== piece.owner);
+  const special = trace.ability;
+  const endCell=trace.push.at(-1);
   const impact={
+    to:move.col+','+move.row, direct:move.kind==='eat',
+    edge:!!endCell&&(endCell.row===0||endCell.row===9||endCell.col===0||endCell.col===8),
+    exposed:!kingCaptured && assessKingDanger(newBoard,piece.owner,true)==='fatal',
+    classic:_CLASSIC, range:trace.range, join:trace.join, dormantJoin:trace.dormantJoin, ability:special?.kind, split:!!trace.left, screens:trace.screens.length,
+    leg:special?.leg===true, pushed:trace.push.length,
+    victims:victims.filter(h=>h.gone).map(h=>h.name),
+    lastLayer:victims.some(h=>!h.gone&&newBoard[h.row][h.col]?.layer===1),
     ended:!!kingCaptured,
-    taken:trace.impact.filter(h=>h.owner!==piece.owner&&h.gone).length,
+    taken:victims.filter(h=>h.gone).length,
     left:newBoard.reduce((n,row)=>n+row.filter(Boolean).length,0),
     friendlyFire:trace.impact.some(h=>h.owner===piece.owner&&(h.col!==srcCol||h.row!==srcRow)),
     ride:move.kind==='charge'&&trace.passenger.type!=='K'&&trace.passenger.layers===2&&trace.push.length>0,
     owner:piece.owner,piece:piece.type,awake:piece.upgraded,ply:game.history.length,
-    capture:trace.impact.some(h=>h.owner!==piece.owner),
-    signature:!!MatchAlbum.skill(oldBoard,{...move,srcCol,srcRow,layers:moveLayers},newBoard,explosionRound),
+    capture:victims.length>0,
+    signature:!!special,
     title:trace.title,text:trace.text,changes:trace.changes,result:trace.result,
     depth:trace.path.length-1,rounds:trace.rounds,
     check:!kingCaptured && assessKingDanger(newBoard,enemy(piece.owner),true)==='fatal'
@@ -1068,14 +1086,15 @@ async function executeMove(move) {
       trace.screens.forEach((p,i)=>fx.ring(p.col,p.row,'C',false,45+i*34));
     }
     if (move.kind === 'merge') {
-      fx.ring(srcCol,srcRow,piece.type,true);
       if(!quietMotion()){
         const [first,...rest]=piece.groups;
         game.board[srcRow][srcCol]={...piece,layer:piece.layer-first,groups:rest};
         await animSlide({...piece,layer:first,groups:[first]},srcCol,srcRow,srcCol,srcRow,290,20);
       }
       game.board = newBoard; render();
-      fx.label(srcCol,srcRow,'合体',true);
+      fx.impact(trace);
+      sound.end();
+      fx.label(srcCol,srcRow,'合体',true,155);
       await animGlow(srcCol, srcRow, '#27ae60', 230);
     }
     // ── 兵自爆动画 ──
@@ -1213,7 +1232,7 @@ async function executeMove(move) {
       game.board = newBoard; render();
     }
 
-    fx.impact(trace);
+    if (move.kind!=='merge') fx.impact(trace);
     sound.end();
     // Give the final contact a beat before handing over to the AI or the result panel.
     if(!quietMotion()&&piece.upgraded&&(move.kind==='eat'||trace.result)&&!trace.wave.length)
@@ -1224,7 +1243,7 @@ async function executeMove(move) {
       fx.label(move.col,move.row,'+1',true);
     }
     if(isStack)fx.label(move.col,move.row,piece.type==='P'?'合体':'叠层',true);
-    if (isStack || piece.upgraded && move.kind==='eat' && ['C','H'].includes(piece.type))
+    if (piece.upgraded && move.kind==='eat' && ['C','H'].includes(piece.type))
       fx.ring(move.col,move.row,piece.type);
     // 叠层升级光环（绿色）/ 拆分降级光环（红色）
     if (isStack) {
@@ -1292,21 +1311,22 @@ async function executeMove(move) {
     toRow: move.kind === 'charge' ? move.row - move.dr : move.row };
   game.hoveredMoveIdx = null;
   landingPulse(game.lastMove);
-  addLog(log.join(' | '));
+  const record = _CLASSIC ? moveCaption(piece,game.lastMove,move.kind,moveLayers) +
+    (victims.length ? '　吃' + victims[0].name : '') : log.join(' | ');
+  addLog(record);
   if (_LEVEL_ID) {
     const losses = newCaps.map(c => (c.owner === RED ? '红' : '黑') + CHARS[c.owner][c.type]);
     moveLogSimple.push({
-      side: piece.owner, text: log.join(' | '),
+      side: piece.owner, text: record,
       ply:moveLogSimple.length+1,skill:trace.action,brief:trace.title,
       label: moveCaption(piece,game.lastMove,move.kind,moveLayers),
       losses: [...new Set(losses)].map(name => name + ' −' + losses.filter(x => x === name).length).join('　')
     });
   }
-  // 仅在黑方走完后（完整一回合结束）推入折线图数据点，避免吃子后被立即反吃导致曲线剧烈抖动
   // enemy(game.turn) = 下一个实际走棋方（game.turn 此时尚未翻转）
   // 只查原始候选，包含所有红点和自爆。对方无安全着法仍有权走棋。
   const immobile = !kingCaptured && !genAll(newBoard,enemy(game.turn)).length;
-  updateScoreDisplay(game.turn === BLACK, enemy(game.turn), immobile ? 'draw' : kingCaptured);
+  updateScoreDisplay(true, enemy(game.turn), immobile ? 'draw' : kingCaptured);
 
   game.chosenLayers = null;
 
@@ -1333,19 +1353,6 @@ async function executeMove(move) {
   game.kingDanger = assessKingDanger(game.board, game.turn);
   updateUI(); updateCapturedDisplay(); render();
 
-  // 局内星星进度实时上报
-  if (_LEVEL_ID) {
-    try { window.parent.postMessage({
-      type: 'game-progress', plies:moveLogSimple.length,
-      stats: { ...gameStats },
-      redPct: lastRedPct,
-      advantage: lastAdvantage,
-      capturedRed: game.captured.filter(c => c.owner === RED).map(c => CHARS[RED][c.type]),
-      capturedBlack: game.captured.filter(c => c.owner === BLACK).map(c => CHARS[BLACK][c.type]),
-      moves: moveLogSimple.slice(-12),
-    }, '*'); } catch(e) {}
-  }
-
   scheduleAIIfNeeded(25);
 }
 
@@ -1371,17 +1378,6 @@ function undoMove() {
   clearPieceHint();
   updateUI(); updateCapturedDisplay(); render();
   updateScoreDisplay(false);
-  if (_LEVEL_ID) {
-    try { window.parent.postMessage({
-      type: 'game-progress', plies:moveLogSimple.length,
-      stats: { ...gameStats },
-      redPct: lastRedPct,
-      advantage: lastAdvantage,
-      capturedRed: game.captured.filter(c => c.owner === RED).map(c => CHARS[RED][c.type]),
-      capturedBlack: game.captured.filter(c => c.owner === BLACK).map(c => CHARS[BLACK][c.type]),
-      moves: moveLogSimple.slice(-12),
-    }, '*'); } catch(e) {}
-  }
 }
 
 function undoCommand() {
@@ -1443,18 +1439,6 @@ function restartGame() {
   AI.clearTT();
   updateUI(); updateCapturedDisplay(); updateAIUI(); render();
   updateScoreDisplay(false);
-  // 重置局内进度
-  if (_LEVEL_ID) {
-    try { window.parent.postMessage({
-      type: 'game-progress', plies:moveLogSimple.length,
-      stats: { ...gameStats },
-      redPct: lastRedPct,
-      advantage: lastAdvantage,
-      capturedRed: [],
-      capturedBlack: [],
-      moves: [],
-    }, '*'); } catch(e) {}
-  }
   scheduleAIIfNeeded(300);
 }
 
@@ -2130,7 +2114,7 @@ function updateUI() {
 const _TYPE_CN = { K:'王', R:'车', C:'炮', H:'马', B:'象', A:'士', P:'兵' };
 
 // ── 胜率历史 & 日志状态 ──
-const wrHistory = [0.5];   // 每步结束后红方胜率
+const wrHistory = [];   // 开局和每手落定后的红方局势估计
 let logMoveNum = 0;
 
 function cnText(t) {
@@ -2198,15 +2182,25 @@ function logReset() {
   const el = document.getElementById('log-moves');
   if (el) el.innerHTML = '';
   wrHistory.length = 0;
-  wrHistory.push(0.5);
   logMoveNum = 0;
   const cntEl = document.getElementById('log-move-count');
   if (cntEl) cntEl.textContent = '0 步';
 }
 
-// ── 胜率计算与图表 ──
-const WR_K = 600;  // sigmoid 缩放系数（越大曲线越平缓）
-function scoreToWR(s) { return 1 / (1 + Math.exp(-s / WR_K)); }
+// ── 局势估计与图表 ──
+const WR_K = 600;
+function scoreToWR(s, board = game.board) {
+  // 觉醒残局的分值较易饱和，按盘上实际剩余子力校准。叠子不减子力，将帅成长不增加棋子数。
+  // 仅供显示和对白使用，搜索分数、合法走法、裁判结果不受影响。样本及误差见 docs/balance.md。
+  let k = WR_K;
+  if (!_CLASSIC) {
+    let remaining = 0;
+    for (const row of board) for (const p of row)
+      if (p) remaining += p.type === 'K' ? 1 : p.layer;
+    k += 1.5 * Math.min(24, Math.max(0, 32 - remaining)) ** 2;
+  }
+  return 1 / (1 + Math.exp(-s / k));
+}
 
 function advantageText(score) {
   const a = Math.abs(score);
@@ -2214,22 +2208,18 @@ function advantageText(score) {
   if (a < 60)   return '均势';
   if (a < 400)  return side + '微优';
   if (a < 1500) return side + '优势';
-  if (a < 6000) return side + '大优';
-  return side + '必胜';
+  return side + '大优';
 }
 
 function updateScoreDisplay(push, nextMover, kingCaptured = null) {
-  // 胜率条固定为红方视角，但必须看下一方最佳走法和对手最佳应对。
-  // 不能只看静态分，否则会漏掉一手战术；也不能只看下一方一步，否则会把单方先手权误当长期优势。
-  const rawScore = kingCaptured === 'draw' ? 0 :
-    game.history.length ? getAI().displayEval(game.board, nextMover || game.turn) : 0;
+  // 开局按实际觉醒配置估计子力。此后只用当前棋盘和轮走方，悔棋也得到同一个数。
+  const rawScore = kingCaptured === 'draw' ? 0 : kingCaptured ? (kingCaptured === BLACK ? 100000 : -100000)
+    : game.history.length ? getAI().displayEval(game.board, nextMover || game.turn)
+    : getAI().evaluate(game.board, RED);
   const wr = scoreToWR(rawScore);
-  const lastWr = wrHistory.length ? wrHistory[wrHistory.length - 1] : wr;
-  const terminalLike = !!kingCaptured || Math.abs(rawScore) >= 90000;
-  const smoothWr = terminalLike ? wr : (push === false ? (lastWr * 0.82 + wr * 0.18) : (lastWr * 0.68 + wr * 0.32));
-  if (push !== false) wrHistory.push(wr);
+  const redPct = kingCaptured ? Math.round(wr * 100) : Math.max(1, Math.min(99, Math.round(wr * 100)));
+  if (push !== false || !game.history.length) wrHistory[game.history.length] = redPct / 100;
 
-  const redPct = Math.round(smoothWr * 100);
   const blkPct = 100 - redPct;
   const redEl = document.getElementById('red-wr-pct');
   const blkEl = document.getElementById('blk-wr-pct');
@@ -2248,7 +2238,7 @@ function updateScoreDisplay(push, nextMover, kingCaptured = null) {
   if (_LEVEL_ID && window.self !== window.top) {
     try {
       window.parent.postMessage({
-        type: 'game-progress', plies:moveLogSimple.length,
+        type: 'game-progress', plies:moveLogSimple.length, ended:!!kingCaptured,
         stats: { ...gameStats },
         redPct,
         advantage: lastAdvantage,
@@ -2906,6 +2896,7 @@ function _reportGameEnd() {
   try {
     window.parent.postMessage({ type: 'game-end', stats: {
       ...gameStats, plies:moveLogSimple.length,
+      openingRedPct:game.history[0]?.lastRedPct,
       reel:_LEVEL_ID>=101&&_LEVEL_ID<=110 ? MatchAlbum.encode(game.history,lastRedPct) : '',
       lastLabel:moveLogSimple.at(-1)?.label,
       playerLabel:moveLogSimple.findLast(m=>m.side===playerSide)?.label,
@@ -2923,7 +2914,7 @@ if (window.self !== window.top) {
 // 初始化
 updateUI();
 render();
-updateScoreDisplay(false);
+if (!_urlParams.has('spectate')) updateScoreDisplay(false);
 try { window.parent.postMessage({ type: 'game-ready' }, '*'); } catch(e) {}
 
 // URL 参数：自动开启 AI

@@ -159,7 +159,9 @@ const BoardAssist = (() => {
     box.querySelector('small').textContent = actor + ' · ' + piece.title;
     box.querySelector('strong').textContent = debut ? piece.actTitle : data.title;
     const impact = data.changes?.map((s) => s.replaceAll(' ', '\u00a0')).join('　');
-    const extra = impact || data.text || data.title;
+    const extra = data.skill === 'wave' && data.range
+      ? '范围 ' + data.range + ' 格 · 每枚 ' + data.range + ' 层' + (impact ? '　' + impact : '')
+      : impact || data.text || data.title;
     const round =
       data.skill === 'explode' && data.rounds > 1 ? '第 ' + data.round + ' / ' + data.rounds + ' 轮' : '';
     const brief = debut && extra !== data.title ? data.title + '　' + extra : extra;

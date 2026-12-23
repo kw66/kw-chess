@@ -64,13 +64,31 @@ const SceneSound = (() => {
     chapter = null,
     mode = 'garden',
     activated = false;
-  let exchange = null;
-  let spoken = new Set(),
+  let director,
+    arriving,
+    queued,
+    lastPly = -1,
     lastLine = 0,
-    lastPly = 0,
-    lead = 50,
-    peak = 0,
-    historyPly = 0;
+    finished = false,
+    matchTimer = 0;
+  const playlist = [];
+  const options = [
+    ['mix', '对白穿插报棋'],
+    ['all', '逐手报棋'],
+    ['talk', '只听对白'],
+    ['off', '关闭局内语音'],
+  ];
+  let setting = localStorage.getItem('kw_match_voice');
+  if (!options.some(([k]) => k === setting)) setting = 'mix';
+  const calls = () => setting === 'mix' || setting === 'all';
+  const canHear = () => soundOn && activated && levels.voice && !document.hidden;
+  const reading = () => typeof MoveReader !== 'undefined' && MoveReader.busy();
+  function clearMatch() {
+    clearTimeout(matchTimer);
+    queued = arriving = null;
+    playlist.length = 0;
+    if (reading()) MoveReader.stop();
+  }
   const underlays = new Set();
   function ramp() {
     if (fade) return;
@@ -78,7 +96,9 @@ const SceneSound = (() => {
       fade = 0;
       let moving = false;
       const volume =
-        soundOn && !document.hidden ? levels.music * 0.01 * (channel?.audio?.paused === false ? 0.31 : 1) : 0;
+        soundOn && !document.hidden
+          ? levels.music * 0.01 * (channel?.audio?.paused === false || reading() ? 0.31 : 1)
+          : 0;
       for (const item of underlays) {
         const target = item === bg ? volume : 0;
         const change = target - item.volume;
@@ -118,6 +138,7 @@ const SceneSound = (() => {
     ramp();
   }
   function stop() {
+    clearMatch();
     session++;
     clearTimeout(pending);
     pending = 0;
@@ -206,40 +227,38 @@ const SceneSound = (() => {
   }
   function enter(scene = null, match = false) {
     stop();
+    clearTimeout(pendingEnd);
     chapter = match ? scene : null;
-    exchange = null;
-    spoken = new Set();
-    lastLine = lastPly = historyPly = peak = 0;
-    lead = 50;
+    director = chapter && MatchCues.create();
+    lastPly = -1;
+    lastLine = 0;
+    finished = false;
     score(scene, match);
-    // Only the active chapter can start or resume a spoken paragraph.
+    if (match && calls() && canHear()) MoveReader.prepare();
   }
-  function line(id, didMove = 0, force = false) {
+  function line(id, didMove = 0, force = false, origin = '') {
     const card = document.querySelector('.soul-voice');
-    if (!card || !chapter || chapter.practice || !VoiceBook[id] || document.querySelector('dialog[open]'))
-      return false;
-    if (
-      !force &&
-      (spoken.has(id) ||
-        channel ||
-        (lastLine && Date.now() - lastLine < 8800) ||
-        (lastPly && didMove - lastPly < 4))
-    )
-      return false;
+    if (!card || !chapter || !VoiceBook[id] || document.querySelector('dialog[open]')) return false;
+    if (!force && channel) return false;
     stop();
-    spoken.add(id);
     lastLine = Date.now();
-    lastPly = didMove;
     const [role, text, mood] = VoiceBook[id];
+    card.dataset.cue = id;
     card.dataset.mood = mood;
     card.dataset.mark = marks[mood];
-    setFace(
-      card.querySelector('picture'),
-      role,
-      ['aiTrick', 'myBorrow', 'aiTease', 'myWait', 'aiEscape'].includes(id) ? 'wry' : mood,
-    );
-    card.querySelector('b').textContent = names[role];
+    card.dataset.ply = didMove;
+    setFace(card.querySelector('picture'), role, mood);
+    const title = card.querySelector('b');
+    title.textContent = names[role];
+    if (origin) {
+      const move = document.createElement('small');
+      move.textContent = '第' + didMove + '手 · ' + origin.split(' · ')[0];
+      title.append(move);
+    }
     card.querySelector('span').textContent = '「' + text + '」';
+    const repeat = card.querySelector('button');
+    repeat.hidden = finished || !soundOn || !levels.voice;
+    repeat.title = '重听' + names[role] + '的这句话';
     if (!SoulStage.reduced())
       card.animate(
         [
@@ -248,104 +267,139 @@ const SceneSound = (() => {
         ],
         { duration: 214 },
       );
-    speak(id, card);
+    if (setting !== 'off') speak(id, card);
     return true;
   }
-  function answer(cue, ply, mine) {
-    const pairs = {
-      aiCheck: 'myEscape',
-      myCheck: 'aiEscape',
-      aiTrick: 'myBorrow',
-      stack: 'aiTease',
-      aiWait: 'myWait',
-    };
-    const id = pairs[cue];
-    if (!id || spoken.has(id)) return;
-    exchange = { id, ply: ply + 1, mine: !mine };
+  function opening() {
+    if (!chapter || lastPly > 0 || setting === 'all' || setting === 'off') return;
+    const side = document.querySelector('.story-game-side');
+    if (side?.dataset.guest) return;
+    const red = side?.dataset.side === 'red';
+    const id =
+      chapter.day === 1
+        ? 'aiMeet'
+        : !red
+          ? 'aiFirst'
+          : chapter.day === 9
+            ? 'myHello'
+            : chapter.day === 10
+              ? 'aiReady'
+              : chapter.day === 5
+                ? 'aiYourTurn'
+                : 'myFirst';
+    line(id);
   }
-  function respond(data, mine, key) {
-    if (!chapter || chapter.practice) return false;
-    const ply = data.ply || 1;
+  function repeat(card) {
+    if (!chapter || !card?.dataset.cue || !canHear() || finished) return;
+    const inFlight = arriving;
+    stop();
+    arriving = inFlight;
+    speak(card.dataset.cue, card);
+  }
+  function respond(data, mine) {
+    if (!chapter || finished || data.ply <= lastPly) return;
+    // A chain has several animation events. Its last round has the final check status.
+    arriving = { ...data, mine };
+    if (setting !== 'all') {
+      queued = null;
+      clearTimeout(matchTimer);
+    }
     if (data.check || data.taken > 1 || data.ride) react(mine, 'grit', 'shock');
     else if (data.capture) react(mine, 'wry', 'grit');
-    else if (data.skill === 'stack' || data.skill === 'merge') react(mine, 'smile', 'wry');
-    else if (!data.skill && ply % 3 === 0) react(mine, 'grit', 'grit');
-    const first = key + 'Call',
-      skill = data.awake && data.signature && data.skill;
-    if (data.round > 1 && channel) return true;
-    if (exchange && data.ply >= exchange.ply) {
-      const reply = exchange;
-      exchange = null;
-      if (!data.ended && !data.check && reply.ply === ply && mine === reply.mine) {
-        const own = session;
-        const follow = () => {
-          if (own !== session || historyPly > ply || spoken.has(reply.id)) return;
-          if (channel) {
-            setTimeout(follow, 150);
-            return;
-          }
-          line(reply.id, ply, true);
-        };
-        setTimeout(follow, 230);
-        return true;
+    else if (data.join || data.skill === 'merge') react(mine, 'smile', 'wry');
+    else if (data.ply % 3 === 0) react(mine, 'grit', 'grit');
+  }
+  function deliver() {
+    const item = queued;
+    if (!item) return;
+    if (finished || item.ply !== lastPly || document.hidden || document.querySelector('dialog[open]')) {
+      queued = null;
+      return;
+    }
+    if (channel || reading()) {
+      if (Date.now() < item.expires) matchTimer = setTimeout(deliver, 85);
+      else queued = null;
+      return;
+    }
+    queued = null;
+    if (item.cue) {
+      if (line(item.cue.id, item.ply, false, item.label)) director.mark(item.cue);
+    } else if (canHear() && calls()) {
+      const button = document.querySelector('.recent-plies [data-ply="' + item.ply + '"]');
+      if (MoveReader.read(item.label, button, levels.voice, ramp)) {
+        lastLine = Date.now();
+        ramp();
       }
     }
-    let cue = '';
-    if (data.check) cue = mine ? 'myCheck' : 'aiCheck';
-    else if (mine && data.ride) cue = 'ride';
-    else if (
-      !mine &&
-      skill &&
-      data.skill !== 'stack' &&
-      chapter.day > 2 &&
-      chapter.day < 10 &&
-      state.selected[chapter.day - 3] === key
-    )
-      cue = 'aiTrick';
-    else if (mine && data.skill === 'explode') cue = data.friendlyFire ? 'blast2' : 'pawnCall';
-    else if (mine && data.taken === 2 && !spoken.has('multi')) cue = 'multi';
-    else if (mine && data.taken > 2) cue = 'aiSurprise';
-    else if (mine && data.skill === 'merge') cue = 'merge';
-    else if (mine && data.skill === 'stack' && key !== 'pawn') cue = 'stack';
-    else if (
-      skill &&
-      mine &&
-      (['charge', 'shoot', 'wave', 'grow'].includes(data.skill) || (data.skill === 'jump' && data.depth > 1))
-    )
-      cue = first;
-    else if (mine && data.capture && data.taken >= 2) cue = 'aiSurprise';
-    else if (!mine && data.capture && data.taken >= 2) cue = 'mySurprise';
-    else if (ply >= 34 && data.left <= 9) cue = mine ? 'myLate' : 'aiLate';
-    else if (!mine && ply >= 19 && ply < 37 && Math.abs(lead - 50) < 9) cue = 'aiWait';
-    if (cue && line(cue, ply)) {
-      if (!data.ended) answer(cue, ply, mine);
-      return true;
-    }
-    return !!channel || Date.now() - lastLine < 3000;
   }
-  function swing(pct, ply) {
-    if (!chapter || chapter.practice || !ply || ply <= historyPly) return;
-    const change = pct - lead;
-    if (lead >= 63) peak = 1;
-    else if (lead <= 37) peak = -1;
-    historyPly = ply;
-    lead = pct;
-    if (ply < 5 || pct === 0 || pct === 100) return;
-    if (change >= 16 || (peak === -1 && pct >= 57)) {
-      line('mySwing', ply);
-      peak = 0;
-    } else if (change <= -16 || (peak === 1 && pct <= 43)) {
-      line('aiSwing', ply);
-      peak = 0;
+  // Only the dedicated reader queues consecutive moves. A reaction is
+  // disposable once a new action has started, a recorded move is not.
+  function readNext() {
+    if (reading() || !playlist.length) return;
+    if (finished || !canHear() || document.querySelector('dialog[open]')) {
+      playlist.length = 0;
+      return;
     }
+    const { ply, label } = playlist.shift();
+    const button = document.querySelector('.recent-plies [data-ply="' + ply + '"]');
+    const next = () => {
+      ramp();
+      if (playlist.length) matchTimer = setTimeout(readNext, 25);
+    };
+    if (MoveReader.read(label, button, levels.voice, next)) ramp();
+    else next();
+  }
+  function swing(value, ply, move, ended = false) {
+    if (!chapter || finished || ply === lastPly) return;
+    const d = arriving;
+    arriving = null;
+    if (!ply || ply < lastPly || !d || d.ply !== ply) {
+      director.reset(value);
+      lastPly = ply;
+      return;
+    }
+    lastPly = ply;
+    if (ended || d.ended || setting === 'off') return;
+    if (setting === 'all') {
+      if (canHear() && move?.label && !document.querySelector('dialog[open]')) {
+        playlist.push({ ply, label: move.label });
+        clearTimeout(matchTimer);
+        matchTimer = setTimeout(readNext, 25);
+      }
+      return;
+    }
+    const guest = document.querySelector('.story-game-side')?.dataset.guest;
+    const cue = guest ? null : director.next(d, value);
+    const since = Date.now() - lastLine;
+    if (cue) {
+      if (cue.priority < 3 && since < 2050 && cue.kind !== 'capture') return;
+      if (cue.priority >= 3 && reading()) MoveReader.stop();
+    } else if (!calls() || !move?.label || (setting === 'mix' && (since < 3850 || channel))) return;
+    queued = { ply, cue, label: move?.label, expires: Date.now() + (cue?.priority >= 3 ? 2700 : 1450) };
+    // Allow the board to publish its matching move buttons before highlighting one.
+    if (cue) deliver();
+    else matchTimer = setTimeout(deliver, 25);
+  }
+  function readMove(label, element) {
+    if (!canHear() || !label) return;
+    if (channel && !channel.held && !finished) stop();
+    if (channel && !channel.held) return;
+    if (MoveReader.read(label, element, levels.voice, ramp)) ramp();
   }
   function verdict(winner) {
     return winner === 'draw' ? 'judgeDraw' : winner === 'red' ? 'judgeRed' : 'judgeBlack';
   }
   function finish(scene, outcome, plies, showedNewSkill = false) {
-    exchange = null;
+    finished = true;
+    clearMatch();
+    const replay = document.querySelector('.soul-voice button');
+    if (replay) replay.hidden = true;
     react(outcome === 'win', outcome === 'draw' ? 'wry' : 'smile', outcome === 'draw' ? 'wry' : 'shock');
-    if (!chapter || scene.practice) return;
+    if (setting === 'off' || scene.practice) {
+      stop();
+      return;
+    }
+    if (!chapter) return;
     // The player alternates seats through game nine. Only the referee
     // announces the result. Wait for a finishing call before her verdict.
     const winner = outcome === 'win' ? getPlayerSideForDay(scene.day) : getAiSideForDay(scene.day);
@@ -392,19 +446,38 @@ const SceneSound = (() => {
     pendingEnd = setTimeout(reply, 350);
   }
   let pendingEnd = 0;
-  function reset(full = false) {
+  function reset() {
     stop();
     clearTimeout(pendingEnd);
-    exchange = null;
-    lead = 50;
-    historyPly = peak = 0;
-    lastPly = 0;
+    lastPly = -1;
+    lastLine = 0;
+    finished = false;
+    director?.reset(50);
     react(true, 'grit', 'grit');
-    if (full) {
-      spoken.clear();
-      lastLine = 0;
-    }
   }
+  function picker() {
+    return (
+      '<label class="match-audio">局内语音<select data-match-audio>' +
+      options
+        .map(
+          ([key, label]) =>
+            '<option value="' + key + '"' + (key === setting ? ' selected' : '') + '>' + label + '</option>',
+        )
+        .join('') +
+      '</select></label>'
+    );
+  }
+  document.addEventListener('change', (e) => {
+    const el = e.target;
+    if (!el.matches?.('[data-match-audio]') || !options.some(([k]) => k === el.value)) return;
+    setting = el.value;
+    localStorage.setItem('kw_match_voice', setting);
+    if (chapter && !finished) {
+      stop();
+      SoulStage.resetVoice();
+      if (calls() && canHear()) MoveReader.prepare();
+    }
+  });
   function control() {
     return `<div class="sound-mix">${[
       ['music', '配乐'],
@@ -415,9 +488,14 @@ const SceneSound = (() => {
         ([key, name]) =>
           `<label><b>${name}</b><input type="range" min="0" max="100" step="1" value="${levels[key]}" data-volume="${key}"><output>${levels[key]}</output></label>`,
       )
-      .join('')}</div>`;
+      .join('')}${picker()}</div>`;
+  }
+  function updateButton() {
+    const replay = document.querySelector('.soul-voice[data-cue] button');
+    if (replay) replay.hidden = finished || !soundOn || !levels.voice;
   }
   function sync() {
+    updateButton();
     BoardAudio.sync();
     if (!soundOn) {
       stop();
@@ -432,12 +510,15 @@ const SceneSound = (() => {
     e.target.nextElementSibling.textContent = String(levels[k]);
     localStorage.setItem('kw_vol_' + k, String(levels[k]));
     if (k === 'effects') BoardAudio.sync();
+    if (k === 'voice') updateButton();
     if (k === 'voice' && channel) channel.audio.volume = levels.voice * 0.01;
+    if (k === 'voice' && reading()) MoveReader.volume(levels.voice);
     music();
   });
   function unlock() {
     if (!activated) {
       activated = true;
+      if (chapter && calls() && canHear()) MoveReader.prepare();
       music();
     }
   }
@@ -466,6 +547,13 @@ const SceneSound = (() => {
     byline,
     quote,
     control,
+    opening,
+    readMove,
+    repeat,
+    picker,
+    get setting() {
+      return setting;
+    },
     respond,
     swing,
     finish,

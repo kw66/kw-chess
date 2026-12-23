@@ -11,15 +11,6 @@ const SoulStage = (() => {
     advisor: '#9a4b76',
     king: '#a86014',
   };
-  const sayings = {
-    rook: ['前排坐稳，咱们走！', '借你的力，送我一程。'],
-    horse: ['再借一步！', '这回不用绕路了。'],
-    cannon: ['捂好耳朵！', '排得越齐，打得越远。'],
-    pawn: ['都退后，我来！', '听，第二声。'],
-    advisor: ['斜角那边，交给我。', '这一步，刚好护住你。'],
-    bishop: ['脚下站稳啦！', '隔着河，我也听见了。'],
-    king: ['本帅亲自来。', '换顶大一号的冠。'],
-  };
   function opening(scene) {
     if (scene.practice || !scene.pieceKey || reduced()) return '';
     const p = PIECE_BY_KEY[scene.pieceKey];
@@ -32,30 +23,11 @@ const SoulStage = (() => {
     </div>`;
   }
   function stageLine(scene) {
-    if (scene.practice) return '';
-    const p = PIECE_BY_KEY[scene.pieceKey];
-    const lines = {
-      rook: '都坐稳了，这就出发！',
-      horse: '谁的肩膀借我踩一下？',
-      cannon: '都捂好耳朵，我数到三。',
-      pawn: '别看我小，记得离我远一点！',
-      advisor: '九宫外面，我也能守。',
-      bishop: '我过河的时候，水花可有点大。',
-      king: '这回换我打头阵。',
-    };
-    let who = p?.title || '八冠王',
-      phrase = p ? '「' + lines[p.key] + '」' : '「第一手，我来。」';
-    if (scene.day === 9) {
-      who = '大肥鱼';
-      phrase = '「今天，你可别让着我。」';
-    }
-    if (scene.day === 10) {
-      who = '八冠王';
-      phrase = '「少了几枚棋魂，还能赢吗？」';
-    }
-    const photo = p?.image || './assets/story-art/q-' + (scene.day === 9 ? 'ai' : 'champion') + '.webp';
-    return `<div class="soul-voice" data-voice="${p?.key || ''}" data-intro="${escapeAttr(phrase)}">
-       <picture class="cast-face"><img src="${photo}" alt=""></picture><div><b>${who}</b><span>${phrase}</span></div></div>`;
+    const mode = SceneSound.setting;
+    if (mode === 'off' || mode === 'all' || (scene.practice && practice.mode==='kw' && practice.guest)) return '';
+    return `<div class="soul-voice">
+      ${SceneSound.face('裁','smile')}<div aria-live="polite"><b>对局开始</b><span>红方先行</span></div>
+      <button type="button" hidden data-action="repeat-voice" aria-label="重听对白">${icon('sound')}</button></div>`;
   }
   function rosterButton(scene) {
     if (scene.practice || scene.day < 2) return '';
@@ -103,69 +75,21 @@ const SoulStage = (() => {
     setTimeout(() => finish(intro), 2250);
   }
   function voice(data) {
-    const card = document.querySelector('.soul-voice');
-    if (!card) return;
-    const key = TYPE_TO_PIECE_KEY[data.piece],
-      p = PIECE_BY_KEY[key];
-    const mine = data.owner === document.querySelector('.story-game-side')?.dataset.side;
-    const character = mine ? '八冠王' : '大肥鱼';
-    const skill = data.awake && p && data.skill && (data.signature||data.skill==='shoot'||(data.skill==='wave'&&data.capture));
-    const actor = skill ? p.title : character;
-    if (SceneSound.respond(data, mine, key)) return;
-    delete card.dataset.mood;
-    delete card.dataset.mark;
-    const img = skill ? p.image : './assets/story-art/q-' + (mine ? 'champion' : 'ai') + '.webp';
-    let words;
-    if (data.skill === 'explode')
-      words = data.round > 1 ? '又响了一声！这是第' + data.round + '轮。' : '离远些，我要点火了！';
-    else if (data.skill === 'merge') words = '合到一起，这回能并肩上了。';
-    else if (data.skill === 'stack') words = key === 'pawn' ? '叠好了，一起走！' : '先守在一处，等机会合体。';
-    else if (data.skill === 'grow') words = '本帅又长了一层。';
-    else if (data.skill==='diagonal') words='九宫里的斜路，本帅也走得！';
-    else if (data.skill==='back') words='往后一步，等个好机会。';
-    else if (data.skill==='side') words='河还没过，我先往旁边挪挪。';
-    else if (data.skill==='split') words='留个伴守家，我先走啦！';
-    else if (data.skill==='jump'&&data.depth===1) words='蹩马腿？追上我再说！';
-    else if (skill) words = sayings[key][data.ply % 3 === 0 ? 1 : 0];
-    else if (data.check) words = mine ? '将军。轮到你想了。' : '这一步，你算到了吗？';
-    else if (!mine && data.ply === 1)
-      words = data.capture ? '先借你一枚子。该你了。' : '我先走。让我看看你今天的新招。';
-    else if (data.capture) words = mine ? '这枚棋子，我收下了。' : '刚才那一手，留了空隙。';
-    else return;
-    if (skill) {
-      card.querySelector('picture').className = 'cast-face';
-      card.querySelector('img').src = img;
-    } else
-      SceneSound.setFace(
-        card.querySelector('picture'),
-        mine ? '我' : '机',
-        data.check ? 'grit' : data.capture ? 'wry' : 'smile',
-      );
-    card.querySelector('b').textContent =
-      actor +
-      (skill ? ' · ' + (data.skill === 'merge' ? '合体' : data.skill === 'stack' ? '叠层' : p.actTitle) : '');
-    card.querySelector('span').textContent = '「' + words + '」';
-    if (!reduced()) {
-      card.animate(
-        [
-          { opacity: 0.45, transform: 'translateX(6px)' },
-          { opacity: 1, transform: 'translateX(0)' },
-        ],
-        { duration: 240 },
-      );
-      document
-        .querySelector('.opponents [data-player="' + data.owner + '"] picture')
-        ?.animate(
-          [{ transform: 'translateY(0)' }, { transform: 'translateY(-4px)' }, { transform: 'translateY(0)' }],
-          { duration: 310 },
-        );
-    }
+    const side = document.querySelector('.story-game-side');
+    if (side) SceneSound.respond(data, data.owner === side.dataset.side);
   }
   function resetVoice() {
-    const card = document.querySelector('.soul-voice');
-    if (!card) return;
-    const scene = buildScenes()[state.currentScene];
-    if (scene?.kind === 'match') card.outerHTML = stageLine(scene);
+    const side = document.querySelector('.story-game-side');
+    if (!side) return;
+    const scene = state.activeMatch === PRACTICE_MATCH_SCENE.id ? PRACTICE_MATCH_SCENE : buildScenes()[state.currentScene];
+    side.querySelector('.soul-voice')?.remove();
+    if (scene?.kind !== 'match') return;
+    side.querySelector('.recent-plies').insertAdjacentHTML('beforebegin',stageLine(scene));
+    const card=side.querySelector('.soul-voice');
+    if (card && !side.querySelector('.recent-plies').hidden) {
+      card.querySelector('b').textContent = '对弈中';
+      card.querySelector('span').textContent = '静候落子';
+    }
   }
   // Keep the chapter arrows predictable. Long pages get a separate reading
   // control which scrolls this panel only, never changes progress or starts a game.

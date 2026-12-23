@@ -135,7 +135,7 @@ const MatchAlbum = (() => {
       if (!dx || !dy) return { kind: 'jump', name: '直跳两格', power: 3 };
       const x = z.srcCol + (dx === 2 ? Math.sign(z.col - z.srcCol) : 0),
         y = z.srcRow + (dy === 2 ? Math.sign(z.row - z.srcRow) : 0);
-      if (b[y][x]) return { kind: 'jump', name: '越过马腿', power: 3 };
+      if (b[y][x]) return { kind: 'jump', name: '越过马腿', leg: true, power: 3 };
     }
     if (p.type === 'K') {
       if (to?.owner === p.owner && to.layer > p.layer)

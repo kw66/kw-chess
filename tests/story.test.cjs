@@ -26,6 +26,8 @@ function storySession() {
   });
   for (const module of [
     'voice-book',
+    'match-cues',
+    'move-reader',
     'scene-sound',
     'hall',
     'lessons',
