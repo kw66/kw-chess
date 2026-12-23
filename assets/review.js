@@ -25,7 +25,7 @@ document.addEventListener('keydown', event=>{
       event.target.matches('input, select, textarea, [contenteditable=true]')) return;
   const modal = app.querySelector('dialog[open]');
   const root = modal ? modal.querySelector('.replay') : app.querySelector('.arena');
-  if (!root) return;
+  if (!root || root.hidden) return;
   const input = root.querySelector('input[type=range]');
   const pos = Number(input.value), end=Number(input.max);
   const target = {ArrowLeft:pos-1,ArrowRight:pos+1,Home:0,End:end}[event.key];
@@ -36,17 +36,18 @@ document.addEventListener('keydown', event=>{
 });
 
 // A read-only snapshot of one game. The live board stays mounted while reviewing.
-function showReview({frames,moves,side,classic,over,archived=false,highlight,day,startPly}) {
+function showReview({frames,moves,side,classic,over,archived=false,highlight,day,startPly,keepsake}) {
   const end=moves.length;
   if (!end || frames.length!==end+1 || app.querySelector('dialog[open]')) return;
   const values=frames.map(f=>side==='red'?f.lastRedPct:100-f.lastRedPct);
+  const critical=Variation.target(moves,values,side);
   const delta=i=>i ? values[i]-values[i-1] : 0;
   let swing=0;
   for(let i=1;i<=end;i++) if(Math.abs(delta(i))>Math.abs(delta(swing))) swing=i;
   const x=i=>i*300/end, y=i=>104-values[i];
   const points=values.map((_,i)=>x(i)+','+y(i)).join(' ');
-  const sheet=openSheet(archived?'第 '+day+' 局 · 棋谱':'本局复盘',`<div class="replay">
-    <iframe data-sound-board title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=voices2"></iframe>
+  const sheet=openSheet(keepsake?'成就 · '+keepsake:archived&&day?'第 '+day+' 局 · 棋谱':'本局复盘',`<div class="replay">
+    <iframe data-sound-board title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=jade1"></iframe>
     <div class="replay-tools">
       <div class="replay-turn">
         <img src="./assets/story-art/q-champion.webp" alt="">
@@ -81,12 +82,16 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
       ${swing?`<button class="swing" data-step="${swing}">${icon('stats')}最大变化 · 第 ${swing} 手　${delta(swing)>0?'+':''}${delta(swing)} 点</button>`:''}
       ${highlight?`<button class="revisit" data-step="${highlight.ply}">${icon('spark')}第 ${highlight.ply} 手 · ${highlight.skill?.name||highlight.move.label}</button>`:''}
       </div>
-      <small>${archived?'棋谱随剧情进度保存，改写路线会清除之后的棋谱。':over?'本局结束。退出对局或重开后，复盘记录将清空。':'只显示打开时的局面，AI 会继续走棋。关闭复盘即可回到对局。'}</small>
+      <div class="rewrite-row">
+        ${critical?`<button type="button" class="try-critical">${icon('spark')}试走转折 · 第 ${critical} 手</button>`:''}
+        <button type="button" class="try-current"></button>
+      </div>
+      <small>${keepsake?'这是第一次达成这项成就的棋谱。关闭即可返回收藏。':archived?'棋谱随剧情进度保存，改写路线会清除之后的棋谱。':over?'本局结束。退出对局或重开后，复盘记录将清空。':'只显示打开时的局面，AI 会继续走棋。关闭复盘即可回到对局。'}</small>
     </div>
   </div>`);
   const get=q=>sheet.querySelector(q);
   const frame=get('iframe'), seek=get('input'), play=get('.play'), plot=get('svg.replay-plot');
-  const rules=createXiangqi(classic?'?mode=classic':'?mode=kw');
+  const rules=createXiangqi('?mode='+(classic?'classic':frames[0].board.some(r=>r.some(p=>p&&!p.upgraded))?'mixed':'kw'));
   let cursor=end,timer=null,showTrace=true;
   const rate = addReplayRate(get('.sheet-head'),get('[data-action=close-sheet]'),()=>{
     if (timer) start();
@@ -118,10 +123,23 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
     buttonLabel(play,cursor===end?'restart':'play',cursor===end?'重播':'播放');
   }
   const reader=get('.review-read');
+  const rewrite=get('.try-current');
+  function tryAt(ply){
+    stop();MoveReader.stop();
+    Variation.open(sheet,{frames,moves,classic,side,ply},()=>draw(ply));
+  }
+  if(critical)get('.try-critical').onclick=()=>tryAt(critical);
+  rewrite.onclick=()=>tryAt(Number(rewrite.dataset.tryAt));
   function draw(i,motion){
     MoveReader.stop();
     cursor=Math.max(0,Math.min(end,i));
     const m=moves[cursor-1];
+    const nearby=cursor===0 ? moves.findIndex(z=>z.side===side)+1 : m.side===side?cursor:
+      cursor<end&&moves[cursor].side===side?cursor+1:cursor-1;
+    rewrite.hidden=nearby===critical||nearby<1||moves[nearby-1]?.side!==side||!moves[nearby-1]?.played;
+    rewrite.dataset.tryAt=nearby;
+    rewrite.textContent='试走第 '+nearby+' 手';
+    get('.rewrite-row').hidden=rewrite.hidden&&!critical;
     reader.hidden=!m||!soundOn||!SceneSound.levels.voice;
     seek.value=cursor;
     get('.replay-index').textContent=`第 ${cursor} / ${end} 手`;

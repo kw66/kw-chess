@@ -198,8 +198,8 @@ function normalizeState(saved) {
     pendingChoice: {},
     editingSlot: null,
     completedDays,
-    // An iframe is a live session. A reload returns to the chapter or its
-    // completed game instead of starting a new match behind the menu.
+    pendingGames: Object.fromEntries(Object.entries(saved.pendingGames||{}).filter(([id])=>/^match-([1-9]|handicap)$/.test(id))),
+    // Never start a worker until the player actually opens the saved chapter.
     activeMatch: null,
     matchResults: saved.matchResults && typeof saved.matchResults === 'object' ? saved.matchResults : {},
     achievements: saved.achievements && typeof saved.achievements === 'object' ? saved.achievements : {},
@@ -223,6 +223,7 @@ function saveState() {
       selected: state.selected,
       handicapDisabled: state.handicapDisabled,
       completedDays: state.completedDays,
+      pendingGames: state.pendingGames,
       matchResults: state.matchResults,
       achievements: state.achievements,
       mobileTrackCollapsed: state.mobileTrackCollapsed,
@@ -268,6 +269,7 @@ function createSaveSnapshot(extra = {}) {
     selected: [...state.selected],
     handicapDisabled: [...state.handicapDisabled],
     completedDays: [...state.completedDays],
+    pendingGames: JSON.parse(JSON.stringify(state.pendingGames)),
     matchResults: JSON.parse(JSON.stringify(state.matchResults || {})),
     achievements: { ...(state.achievements || {}) },
     ...extra,
@@ -988,9 +990,11 @@ function renderSceneActions(scene) {
 }
 
 // The chapter bar keeps the same scene indexes as manual and automatic saves.
+let trackAdjusted=false;
 function renderStoryTrack(scenes) {
   const scene = scenes[state.currentScene];
-  const collapsed = state.mobileTrackCollapsed;
+  const collapsed = state.mobileTrackCollapsed || (!trackAdjusted && !!state.activeMatch &&
+    !!window.matchMedia?.('(max-height: 620px), (max-width: 760px) and (max-height: 760px)').matches);
   const playing = !!state.activeMatch;
   const chapter = scene.kind === 'match' && !playing ? Chronicle.art(scene.day).place : scene.title;
   const day = scene.day || ({ 'first-win-ending': 1, 'after-loss': 1, 'awakening-prelude-2': 2, 'before-final': 9, ending: 9 })[scene.id] || 0;
@@ -1185,7 +1189,7 @@ function renderInfoSettingsPage() {
     ${state.notice ? `<div class="storage-notice" role="status">${icon('check')}${escapeHtml(state.notice)}</div>` : ''}
     ${slot('手动存档',state.manualSave,'点「存档」保存当前段落与觉醒顺序。')}
     ${slot('通关存档',loadAutoClearanceSave(),'赢下第九局后，自动保存这条路线。',true)}
-    <small>已完成的剧情棋谱随进度保存在当前浏览器。未下完的棋局不会恢复。</small>
+    <small>已完成的剧情棋谱随进度保存在当前浏览器。每手落定自动保存。自由对弈另存一盘。</small>
   </div>`;
 }
 
@@ -1431,6 +1435,7 @@ function getPrimaryActionLabel(scene) {
 }
 
 function renderEmbeddedMatch(scene) {
+  const saved = GameSeat.get(scene);
   const firstDay = scene.day === 1;
   const actionClass = firstDay ? ' five' : ' four';
   const exitLabel = scene.practice ? '返回首页' : scene.pieceKey ? '改选棋魂' : scene.day === 10 ? '改让魂' : '离席';
@@ -1453,7 +1458,7 @@ function renderEmbeddedMatch(scene) {
             data-story-game-frame
           ></iframe>
           <div class="story-game-loading" aria-hidden="true">棋盘载入中</div>
-          ${SoulStage.opening(scene)}
+          ${saved?'':SoulStage.opening(scene)}
         </div>
         ${BoardAssist.bar()}
         <div class="story-game-actions${actionClass}">
@@ -1554,7 +1559,7 @@ function gameRuleParams(config) {
 function buildGameSrc(scene) {
   const config = getMatchConfig(scene);
   const params = gameRuleParams(config);
-  params.set('ui','game7');
+  params.set('ui','jade1');
   params.set('levelId', String(config.levelId));
   params.set('ai', '1');
   params.set('aiSide', config.aiSide);
@@ -1567,7 +1572,9 @@ function buildGameSrc(scene) {
     params.set('newSoul',Object.keys(TYPE_TO_PIECE_KEY).find(t=>TYPE_TO_PIECE_KEY[t]===scene.pieceKey));
   }
   params.set('aiStrength', config.aiStrength || 'story');
-  return `./index-legacy.html?${params.toString()}`;
+  const saved=GameSeat.get(scene);
+  const tail=saved?'#seat='+saved.line+'&open='+saved.opening:'';
+  return `./index-legacy.html?${params.toString()}${tail}`;
 }
 
 function getPlayerSideForDay(day) {
@@ -1808,6 +1815,9 @@ function confirmSoulChoice(slot, approved = false) {
     return;
   }
   const day = slot + 2;
+  for (const id of Object.keys(state.pendingGames)) {
+    if (id==='match-handicap'||Number(id.slice(6))>=day) delete state.pendingGames[id];
+  }
   state.selected = state.selected.slice(0, slot);
   state.selected[slot] = pieceKey;
   state.completedDays = state.completedDays.filter((doneDay) => doneDay < day);
@@ -1829,10 +1839,23 @@ function handleGameMessage(event) {
     SoulStage.voice(event.data);
     BoardAssist.cutin(event.data);return;
   }
+  if(event.data.type==='lesson-unavailable'){
+    const id=app.querySelector('.story-game-side')?.dataset.soul;
+    if(id)guide(id);
+    return;
+  }
   if (event.data.type === 'game-review') { showReview(event.data); return; }
   if (event.data.type === 'game-ready') {
     markEmbeddedFrameReady(event);
     SoulStage.ready();
+    if(event.data.continued){
+      const card=app.querySelector('.soul-voice');
+      if(card){
+        card.querySelector('b').textContent='接续上局';
+        card.querySelector('span').textContent='棋盘已恢复到第 '+event.data.plies+' 手，可以继续走棋。';
+      }
+      return;
+    }
     SceneSound.opening();
     if(state.activeMatch==='match-9')SceneSound.react(false,'grit','smile');
     return;
@@ -1850,6 +1873,8 @@ function handleGameMessage(event) {
   }
   if (event.data.type === 'game-progress') {
     markEmbeddedFrameReady(event);
+    const active=getActiveRenderScene(buildScenes()[state.currentScene]);
+    if (active?.id===state.activeMatch && typeof event.data.line==='string') GameSeat.set(active,event.data);
     updateMatchProgressPanel(event.data);
     return;
   }
@@ -1857,6 +1882,8 @@ function handleGameMessage(event) {
   const scenes = buildScenes();
   const scene = state.activeMatch === PRACTICE_MATCH_SCENE.id ? PRACTICE_MATCH_SCENE : scenes[state.currentScene];
   if (!scene || scene.kind !== 'match' || state.activeMatch !== scene.id) return;
+  GameSeat.set(scene,null);
+  Honors.note(scene,event.data.stats);
   if (scene.practice) {
     SceneSound.finish(scene,event.data.stats?.outcome,event.data.stats?.plies);
     completePracticeMatchFromGame(scene, event.data.stats || {});
@@ -1908,6 +1935,8 @@ function resetMatchPanel() {
 }
 
 function updateMatchStatusPanel(data) {
+  const sample=app.querySelector('.lesson-example');
+  if(sample)sample.disabled=!!(data.gameOver||data.moving||data.aiTurn||data.aiThinking);
   for(const cmd of ['undo','review','resign','restart']) {
     const button = document.querySelector(`[data-game-command="${cmd}"]`);
     if (!button) continue;
@@ -1917,7 +1946,11 @@ function updateMatchStatusPanel(data) {
   }
   const verdict = document.querySelector('.game-verdict');
   verdict.hidden = !data.gameOver;
-  if(!data.gameOver)cancelFollow?.();
+  if(!data.gameOver){
+    cancelFollow?.();
+    delete verdict.dataset.honor;
+    verdict.removeAttribute('title');
+  }
   if(data.gameOver){
     const decision = SceneSound.verdict(data.turn);
     const practice = state.activeMatch === PRACTICE_MATCH_SCENE.id;
@@ -2170,7 +2203,8 @@ function bindEvents() {
 function confirmBoardExit(leave) {
   const review = app.querySelector('[data-game-command="review"]');
   if (!review || review.disabled || app.querySelector('.game-verdict:not([hidden])')) return leave();
-  askInGame('离开这盘棋？', '当前棋局不会保存，已完成的章节和棋谱会保留。', '离开', leave);
+  const saved=GameSeat.get(getActiveRenderScene(buildScenes()[state.currentScene]));
+  askInGame('离开这盘棋？',saved?'已保存到第 '+saved.line.length/8+' 手，下次可以接着下。':'棋局未能保存，离开后需要重新开局。', '离开', leave);
 }
 
 function leaveBoard() {
@@ -2266,7 +2300,8 @@ function askRestart() {
 }
 
 function toggleStoryTrack(button) {
-  const closed=!state.mobileTrackCollapsed;
+  trackAdjusted=true;
+  const closed=button.getAttribute('aria-expanded')==='true';
   state.mobileTrackCollapsed=closed;
   saveState();
   const label=closed?'展开':'收起';

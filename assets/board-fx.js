@@ -791,6 +791,123 @@ function boardEffects(surface, px, py, cell, quiet, boardAt) {
       }
     });
   }
+  // Relay afterimages make the path legible even after the last jump.
+  // All coordinates come from MoveTrace (including the flipped board).
+  function relay(trace) {
+    if (quiet() || !trace.awake) return;
+    const t=trace.origin;
+    const points=t==='H' && trace.path.length>2?trace.path:
+      t==='R'&& trace.push.length?[trace.from,trace.to,trace.target,...trace.push]:
+      t==='C'&&trace.screens.length?[trace.from,...trace.screens,trace.to]:null;
+    if(!points)return;
+    const ink=inks[t], span=t==='H'?Math.min(1030,(points.length-1)*165)+180:t==='R'?620:260;
+    const pts=points.map(p=>[px(p.col),py(p.row)]);
+    const length=pts.length-1;
+    add(span+470,ratio=>{
+      const ms=ratio*(span+470);
+      const cursor=Math.min(1,ms/span);
+      const fade=1-Math.max(0,(ms-span)/470);
+      g.lineCap='round';
+      for(let j=0;j<length;j++){
+        const [x,y]=pts[j],[u,v]=pts[j+1];
+        const k=Math.min(1,Math.max(0,t==='R'?(j===0?ms/250:1+(ms-400)*(length-1)/220-j):cursor*length-j));
+        if(!k)continue;
+        const dx=(u-x)*k,dy=(v-y)*k;
+        g.save();
+        g.translate(x,y);
+        g.rotate(Math.atan2(dy,dx));
+        const w=Math.hypot(dx,dy);
+        g.globalAlpha=fade*.83;
+        // Rails behind a charging chariot, a constellation behind a horse.
+        for(const shift of t==='R'?[-12,12]:[0]){
+          g.beginPath();g.moveTo(0,shift);g.lineTo(w,shift);
+          g.strokeStyle=ink[0];g.lineWidth=t==='R'?5:6;g.stroke();
+          g.strokeStyle=ink[1];g.lineWidth=3;g.stroke();
+          g.strokeStyle=white;g.lineWidth=1.2;g.stroke();
+          if(t==='H')spark(w*.5,0,4);
+        }
+        g.restore();
+      }
+      if(t==='R')return;
+      for(let j=1;j<length;j++){
+        const [x,y]=pts[j],a=(ms-j*span/length)/340;
+        if(a<-.16||a>1)continue;
+        const d=24+5*a;
+        g.globalAlpha=fade*Math.min(1,1-a);
+        if(t==='C') {
+          const angle=Math.atan2(pts[length][1]-y,pts[length][0]-x);
+          g.save();g.translate(x,y);g.rotate(angle);
+          for(const sign of [-1,1]){
+            const edge=sign*29;
+            polygon([[-15,edge-sign*4],[2,edge],[14,edge],[-2,edge+sign*9]],ink[0]);
+            polygon([[-9,edge],[8,edge+sign*2],[0,edge+sign*6]],gold);
+          }
+          g.restore();
+        } else {
+          arc(x,y,d,0,tau,ink[0],4);
+          arc(x,y,d,0,tau,ink[2],2);
+          spark(x+Math.cos(a*tau)*d,y+Math.sin(a*tau)*d,6);
+        }
+      }
+    });
+  }
+  function fuse(previous, next) {
+    if(quiet())return;
+    for(const p of next) {
+      const start=previous.find(q=>Math.max(Math.abs(p.col-q.col),Math.abs(p.row-q.row))<=q.radius);
+      if(!start)continue;
+      const x=px(start.col),y=py(start.row),dx=px(p.col)-x,dy=py(p.row)-y;
+      add(255,t=>{
+        const k=Math.min(1,2*t);
+        const u=x+dx*k,v=y+dy*k;
+        g.globalAlpha=Math.min(1,(1-t)*2);
+        g.beginPath();g.moveTo(x,y);g.lineTo(u,v);
+        g.lineWidth=7;g.strokeStyle=inks.P[0];g.stroke();
+        g.lineWidth=3;g.strokeStyle=inks.P[2];g.stroke();
+        haze(u,v,25,inks.P[1],1);
+        spark(u,v,12);
+      });
+    }
+  }
+  function verdict(trace,king) {
+    if(quiet())return;
+    const lost=trace.result;
+    if(!lost&&!king)return;
+    const color=lost==='draw'?'#284f48':lost?'#821f18':'#b04020';
+    const inscription=lost==='draw'?'同归':lost==='loss'?'失将':lost?
+      ({explode:'爆破擒将',charge:'冲阵擒将',shoot:'炮火擒将',wave:'震波擒将',jump:'飞马擒将'}[trace.action]||'擒将'):'将军';
+    if(king){
+      const x=px(king.col),y=py(king.row);
+      add(lost?1000:630,t=>{
+        g.translate(x,y);g.globalAlpha=Math.min(1,(1-t)*3);
+        const k=out(t),r=lost?32+73*k:51-19*k;
+        for(let i=0;i<4;i++){
+          const a=Math.PI*.5*i+k*.52;
+          arc(0,0,r,a,a+1.22,color,4*(1-t)+1.2);
+          arc(0,0,r-1,a,a+1.22,gold,1.5);
+          spark(Math.cos(a)*r,Math.sin(a)*r,7*(1-t));
+        }
+        if(lost){
+          const ink=inks[trace.origin]||inks.K;
+          edge(0,0,-.6,1.8,ink,t);
+          splinters(t,ink,20,115,-.2);
+        }
+      });
+    }
+    // Ink stamp on the river. It never intercepts clicks or hides a glyph.
+    add(lost?1110:610,t=>{
+      const k=out(Math.min(1,t*5)),w=inscription.length*18+22;
+      g.translate(300,332);g.rotate(-.055);
+      g.globalAlpha=Math.min(1,t*12,(1-t)*4);
+      g.scale(1.3-.3*k,1.3-.3*k);
+      const bg=g.createLinearGradient(-w,0,w,0);
+      for(const [v,c]of [[0,color+'00'],[.18,color],[.8,color],[1,color+'00']])bg.addColorStop(v,c);
+      g.fillStyle=bg;g.fillRect(-w,-18,w*2,36);
+      g.fillStyle='#fff5bc';g.fillRect(-w*.64,-18,w*1.28,1.6);g.fillRect(-w*.64,17,w*1.28,1.6);
+      g.font='28px Brush, KaiTi, serif';g.textBaseline='middle';g.textAlign='center';
+      g.fillText(inscription,0,1);spark(-w*.7,0,6);spark(w*.7,0,6);
+    },lost?60:0);
+  }
   function impact(trace) {
     if (!trace || quiet()) return;
     const { to, origin, kind } = trace;
@@ -876,6 +993,9 @@ function boardEffects(surface, px, py, cell, quiet, boardAt) {
     wake,
     recoil,
     impact,
+    relay,
+    fuse,
+    verdict,
     hoof,
     ring,
     wave,

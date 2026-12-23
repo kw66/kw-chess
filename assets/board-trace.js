@@ -259,6 +259,35 @@ function boardInspection(surface) {
     game.hoveredMoveIdx = null;
     executeMove({ ...move, layers: game.chosenLayers });
   }
+  // Teach the new rule using one of the player's current moves. This is
+  // a preview, never a call to the search worker or an automatic turn.
+  function example() {
+    if(!spotlight||isAITurn()||anim.playing||game.gameOver||awaitingEntry)return;
+    const candidates=[];
+    for (let y=0;y<10;y++)for(let x=0;x<9;x++){
+      const p=game.board[y][x];
+      if(p?.owner!==game.turn||p.type!==spotlight||!p.upgraded)continue;
+      for(const m of calcLegalMoves(x,y,getDefaultMoveLayers(p))){
+        const f=m.trace;
+        if(m.danger!=='safe'||!f.action||['loss','draw'].includes(f.result))continue;
+        const cost=f.impact.filter(h=>h.owner===p.owner).reduce((n,h)=>n+h.lost,0);
+        if(cost)continue;
+        const score=(f.result==='win'?100:0)+(f.action==='stack'?1:7)+
+          (f.ability?.power||0)+f.impact.length*3+Math.min(3,f.path.length-2)+f.push.length*.1;
+        candidates.push({x,y,m,score});
+      }
+    }
+    candidates.sort((a,b)=>b.score-a.score);
+    const best=candidates[0];
+    if(!best){
+      parent.postMessage({type:'lesson-unavailable'},'*');
+      return;
+    }
+    threatView=null;
+    selectPiece(best.x,best.y);
+    const picked=game.legalMoves.find(m=>m.col===best.m.col&&m.row===best.m.row&&m.kind===best.m.kind);
+    if(picked)pin(picked);
+  }
   function play(move) {
     if (move === pinned) return confirm();
     if (enabled || pinned) return pin(move);
@@ -338,6 +367,7 @@ function boardInspection(surface) {
   );
   return {
     current,
+    example,
     play,
     confirm,
     reset,

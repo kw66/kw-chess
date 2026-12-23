@@ -65,7 +65,16 @@ const MatchCues = (() => {
       ? ['myTake', 'aiLost', 'myEat', 'aiTarget', ...(last?.taken ? ['myTurnTake'] : [])]
       : ['aiTake', 'myLost', 'aiEat', 'myPayback', 'aiGift'];
   }
-  function create() {
+  function recall(d,memory){
+    if(d.mine || !d.awake || d.classic || d.friendlyFire || d.dormantJoin || !d.ability)return;
+    let key=d.ability;
+    if(key==='jump')key=d.depth>1?'relay':d.leg?'leg':'straight';
+    if(key==='shoot'&&d.screens>1)key='battery';
+    if(key==='explode'&&d.rounds>1)key='chain';
+    if(key==='charge'&&d.ride)key='ride';
+    return memory.get(d.piece+':'+key);
+  }
+  function create(memory=new Map()) {
     let last,
       pct,
       priorPct,
@@ -145,6 +154,10 @@ const MatchCues = (() => {
             'check',
           ) || { id: d.mine ? 'myQuickCheck' : 'aiQuickCheck', priority: 4, kind: 'check', ply }
         );
+      const memoryMove=recall(d,memory);
+      if(memoryMove&&!used.has('myBorrow')){
+        return {...offer(['myBorrow'],3,'memory'),memory:memoryMove};
+      }
       const action = skill(d);
       if (d.ability && action.length) {
         const code = d.piece + ':' + d.ability;

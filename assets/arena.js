@@ -30,7 +30,7 @@ function showArena() {
       <strong>AI 棋圣争霸赛</strong>${toolsBar(true)}</header>
     <div class="arena-grid">
       <div class="theater">
-        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=game7"></iframe>
+        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=jade1"></iframe>
         <div class="transport">
           <button id="prev" aria-label="上一手">${icon('back')}上一手</button>
           <button id="playback" aria-label="自动复盘">播放</button>
@@ -407,7 +407,7 @@ function showArena() {
   function draw(duration) {
     const mode = engine._CLASSIC ? 'classic' : 'kw';
     if (!frame.getAttribute('src').includes('mode=' + mode + '&'))
-      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=game7';
+      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=jade1';
     const trace = boardAtCursor(duration);
     const m = matches[view],
       end = m.result;

@@ -95,14 +95,61 @@ function toolsBar(match=false) {
 function masthead(title,match=false) {
   return `<header class="mast"><button class="back" data-action="${match?'exit-match':'home'}">${icon('back')}首页</button><strong>${title}</strong>${toolsBar(match)}</header>`;
 }
+// Keep a compact line, never a serialized board. Story lines follow the
+// save slot. Free play has a separate slot and survives a campaign reset.
+const GameSeat=(()=>{
+  const freeKey='kw.practice.v1';
+  const valid=x=>x && typeof x.line==='string' && x.line.length>0 && x.line.length<=64000 &&
+    x.line.length%8===0 && /^[0-9a-z]+$/.test(x.line) && Number.isInteger(x.opening) && x.opening>=0&&x.opening<=100;
+  function free(){
+    try{
+      const v=JSON.parse(localStorage.getItem(freeKey)||'null');
+      if(valid(v)&&['classic','kw'].includes(v.mode)&&['red','black'].includes(v.side)&&
+        (!v.guest || reviewedContestants().some(g=>g.id===v.guest))) return v;
+    }catch{}
+  }
+  const key=scene=>{
+    const cfg=getMatchConfig(scene);
+    return gameRuleParams(cfg).toString()+'|'+cfg.playerSide+'|'+(scene.practice?practice.guest||'':scene.pieceKey||'');
+  };
+  function get(scene) {
+    if(scene?.kind!=='match')return;
+    const v=scene.practice?free():state.pendingGames[scene.id];
+    if(valid(v)&&v.key===key(scene)) return v;
+  }
+  function set(scene, data){
+    if(!scene||scene.kind!=='match')return;
+    const item=data?.line ? {key:key(scene),line:data.line,opening:data.opening??50}:null;
+    if(item&&!valid(item))return;
+    try{
+      if(scene.practice){
+        if(item)localStorage.setItem(freeKey,JSON.stringify({...item,mode:practice.mode,side:practice.side,guest:practice.guest||''}));
+        else localStorage.removeItem(freeKey);
+      }else{
+        if(item)state.pendingGames[scene.id]=item;
+        else delete state.pendingGames[scene.id];
+        saveState();
+      }
+    }catch{
+      const note=app.querySelector('#story-live-hint');
+      if(note)note.textContent='浏览器暂时无法保存，离开后可能会丢失这盘棋。';
+    }
+  }
+  function label(v) {
+    return (v.mode==='kw'?'七魂全开':'传统象棋')+' · 执'+(v.side==='red'?'红':'黑')+' · '+v.line.length/8+' 手';
+  }
+  return {get,free,set,label};
+})();
+
 function renderHome() {
   SceneSound.enter();
   const soul = PIECE_BY_KEY[featured];
   const scene = buildScenes()[state.currentScene];
   const continued = state.maxScene > 0 || state.activeMatch;
+  const saved=GameSeat.get(scene), free=GameSeat.free();
   const entries = [
-    ['story',continued?'继续剧情':'剧情模式',continued ? scene.act+' · '+scene.title:'从八冠王到棋魂觉醒'],
-    ['practice','自由对弈','传统象棋 · 七魂全开'],
+    ['story',saved?'继续对局':continued?'继续剧情':'剧情模式',saved?scene.title+' · '+saved.line.length/8+' 手':continued ? scene.act+' · '+scene.title:'从八冠王到棋魂觉醒'],
+    ['practice','自由对弈',free?'待续 · '+free.line.length/8+' 手':'传统象棋 · 七魂全开'],
     ['arena','AI 棋圣争霸赛','双 AI 对决 · 观战复盘']
   ];
   app.innerHTML = `<main class="hall">
@@ -113,6 +160,8 @@ function renderHome() {
       <div class="hall-title"><h1>科王象棋</h1><span>觉醒</span></div>
       <p class="motto">楚河汉界 · 七魂觉醒</p>
       <nav class="modes">${entries.map(([action,title,desc])=>`<button data-action="${action}"><i class="mode-mark">${icon(action)}</i><span><strong>${title}</strong><small>${desc}</small></span>${icon('arrow')}</button>`).join('')}</nav>
+      <div class="hall-extra"><button data-action="trials">${icon('scroll')}残局挑战<small data-trial-total>${Trials.count()} / 36</small></button>
+      <button data-action="honors">${icon('medal')}成就收藏<small data-honor-total>${Honors.count()}</small></button></div>
     </div>
     <div class="showcase">
       <button class="soul-name" aria-live="polite" title="打开这枚棋魂的试走棋盘" data-action="guide" data-piece="${soul.key}">${soul.title} <span>·</span> ${soul.actTitle} <em>试走${icon('next')}</em></button>
@@ -149,11 +198,21 @@ function setupPractice() {
     <option value="">弈衡</option>
     ${guests.map(g=>`<option value="${escapeAttr(g.id)}">${escapeHtml(g.name)}</option>`).join('')}
   </select></label>`:'';
+  const saved=GameSeat.free();
   const el=openSheet('自由对弈',`<form class="setup">
+    ${saved?`<button type="button" class="resume-seat">${icon('review')}<span>继续上局<small>${GameSeat.label(saved)}</small></span>${icon('arrow')}</button>`:''}
     ${row('棋局规则','mode',[['kw','七魂全开'],['classic','传统象棋']])}
     ${row('我的执子','side',[['red','红方先行'],['black','黑方后手']])}
     ${picker}${SceneSound.picker()}<p>${icon('undo')}可以随时悔棋或重开，不影响剧情。</p>
     <button class="action" type="submit">开始对弈${icon('arrow')}</button></form>`);
+  function start(value) {
+    practice=value;
+    PRACTICE_MATCH_SCENE.matchTitle=practice.mode==='kw'?'七魂全开':'传统象棋';
+    el.close();
+    atHome=false;
+    startPracticeMatch();
+  }
+  if(saved)el.querySelector('.resume-seat').onclick=()=>start({mode:saved.mode,side:saved.side,guest:saved.guest});
   const select=el.querySelector('.guest-choice select');
   if(select){
     const form=el.querySelector('form');
@@ -164,11 +223,12 @@ function setupPractice() {
   }
   el.querySelector('form').onsubmit=e=>{
     e.preventDefault();
-    practice=Object.fromEntries(new FormData(e.target));
-    PRACTICE_MATCH_SCENE.matchTitle=practice.mode==='kw'?'七魂全开':'传统象棋';
-    el.close();
-    atHome=false;
-    startPracticeMatch();
+    const selected=Object.fromEntries(new FormData(e.target));
+    if(!saved)return start(selected);
+    askInGame('另开一盘？','这会替换自由对弈中未下完的 '+saved.line.length/8+' 手棋。剧情进度不受影响。','另开一盘',()=>{
+      GameSeat.set(PRACTICE_MATCH_SCENE,null);
+      start(selected);
+    });
   };
 }
 
@@ -205,6 +265,8 @@ function switchFeatured(key) {
 function handleHallAction(button) {
   const {action,piece} = button.dataset;
   switch(action) {
+    case 'trials':Trials.open();break;
+    case 'honors':Honors.open();break;
     case 'audio':
       soundOn=!soundOn;
       SceneSound.sync();
@@ -221,7 +283,7 @@ function handleHallAction(button) {
       switchFeatured(piece);
       app.querySelector('.soul-list [aria-pressed=true]').focus({preventScroll:true});
       break;
-    case 'story': atHome=false; playStone(); render(); return true;
+    case 'story': {const scene=buildScenes()[state.currentScene];if(GameSeat.get(scene))state.activeMatch=scene.id;atHome=false; playStone(); render(); return true;}
     case 'guide':
       if (!piece && app.querySelector('.story-game-side[data-classic="true"]')) openSheet('传统象棋 · 走法与规则',basics(readDrills(),true));
       else guide(piece);

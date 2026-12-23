@@ -399,8 +399,8 @@ body.in-iframe #board-canvas{display:block;width:100%;height:auto;border:0;borde
 <script src="./assets/album.js?v=voices2"></script>
 <script src="./assets/move-trace.js?v=voices2"></script>
 <script src="./assets/move-audio.js?v=voices2"></script>
-<script src="./assets/board-trace.js?v=voices2"></script>
-<script src="./assets/board-fx.js?v=voices2"></script>
+<script src="./assets/board-trace.js?v=jade1"></script>
+<script src="./assets/board-fx.js?v=jade1"></script>
 <div id="game-layout">
   <!-- 左侧：双方损失 -->
   <div id="cap-col">
@@ -1084,6 +1084,7 @@ async function executeMove(move) {
 
   try {
     // ── 合体时抬起顶组，再落回合并后的棋子 ──
+    fx.relay(trace);
     if (spotlight===piece.type&&piece.owner===getPlayerSide()&&trace.action)fx.seal(srcCol,srcRow,piece.type);
     if (trace.screens.length){
       fx.recoil(trace.from,trace.to,'C');
@@ -1106,6 +1107,7 @@ async function executeMove(move) {
       for (const [i,round] of explosionRounds.entries()) {
         if(!quietMotion()){
           if(i===0)sound.ignite();
+          if(i)fx.fuse(explosionRounds[i-1].sources,round.sources);
           fx.ignite(round.sources);
           await _wait(i===0?132:88);
         }
@@ -1237,6 +1239,9 @@ async function executeMove(move) {
     }
 
     if (move.kind!=='merge') fx.impact(trace);
+    const kingCell=kingCaptured&&kingCaptured!=='draw' ? findKing(oldBoard,kingCaptured)
+      : impact.check ? findKing(newBoard,enemy(piece.owner)) : null;
+    if (kingCaptured || impact.check) fx.verdict(trace,kingCell);
     sound.end();
     // Give the final contact a beat before handing over to the AI or the result panel.
     if(!quietMotion()&&piece.upgraded&&(move.kind==='eat'||trace.result)&&!trace.wave.length)
@@ -1267,6 +1272,45 @@ async function executeMove(move) {
     anim.palaceGlow = null;
   }
 
+  recordMove(oldBoard, newBoard, piece, move, moveLayers, newCaps, trace, victims, log);
+  landingPulse(game.lastMove);
+  // enemy(game.turn) = 下一个实际走棋方（game.turn 此时尚未翻转）
+  // 只查原始候选，包含所有红点和自爆。对方无安全着法仍有权走棋。
+  const immobile = !kingCaptured && !genAll(newBoard,enemy(game.turn)).length;
+  updateScoreDisplay(true, enemy(game.turn), immobile ? 'draw' : kingCaptured);
+
+  game.chosenLayers = null;
+
+  if (kingCaptured || immobile) {
+    game.gameOver = true;
+    game.isDraw   = immobile || kingCaptured === 'draw';
+    game.winner   = game.isDraw ? null : enemy(kingCaptured);
+    const fallen = kingCaptured === RED ? '红帅' : '黑将';
+    const winner = game.winner === RED ? '红方' : '黑方';
+    const effect = kingEffect === 'explode' ? `第 ${explosionRound} 轮爆炸` :
+      kingEffect === 'charge' ? '车冲撞' :
+      kingEffect === 'wave' ? (piece.type === TYPE.ADVISOR ? '斜线光波' : '十字地震') : '';
+    game.endDetail = immobile ? '无子可动' : game.isDraw ? `第 ${explosionRound} 轮双王同归` :
+      (effect ? `${effect} · ` : '') + fallen + '阵亡';
+    game.endMessage = game.endDetail + (game.isDraw ? '，和棋。' : `，${winner}获胜。`);
+    addLog(`【${game.endMessage}】`,true);
+    updateUI(); updateCapturedDisplay(); render();
+    _reportGameEnd();
+    return;
+  }
+
+  game.turn = enemy(game.turn);
+
+  game.kingDanger = assessKingDanger(game.board, game.turn);
+  updateUI(); updateCapturedDisplay(); render();
+
+  scheduleAIIfNeeded(25);
+}
+
+// Rebuild a paused game with the same bookkeeping as a live move, without
+// playing audio, charging a turn, or accepting a saved board as input.
+function recordMove(oldBoard,newBoard,piece,move,moveLayers,newCaps,trace,victims,log) {
+  const {srcCol,srcRow}=game.history.at(-1).played;
   // 追踪损失棋子（用动画前的快照比较，因为动画过程中 game.board 已被修改）
   game.captured.push(...newCaps);
   recordRedSurvivalLosses(newCaps, gameStats.totalMoves + (piece.owner === RED ? 1 : 0));
@@ -1315,7 +1359,6 @@ async function executeMove(move) {
     toCol: move.kind === 'charge' ? move.col - move.dc : move.col,
     toRow: move.kind === 'charge' ? move.row - move.dr : move.row };
   game.hoveredMoveIdx = null;
-  landingPulse(game.lastMove);
   const record = _CLASSIC ? moveCaption(piece,game.lastMove,move.kind,moveLayers) +
     (victims.length ? '　吃' + victims[0].name : '') : log.join(' | ');
   addLog(record);
@@ -1328,43 +1371,42 @@ async function executeMove(move) {
       losses: [...new Set(losses)].map(name => name + ' −' + losses.filter(x => x === name).length).join('　')
     });
   }
-  // enemy(game.turn) = 下一个实际走棋方（game.turn 此时尚未翻转）
-  // 只查原始候选，包含所有红点和自爆。对方无安全着法仍有权走棋。
-  const immobile = !kingCaptured && !genAll(newBoard,enemy(game.turn)).length;
-  updateScoreDisplay(true, enemy(game.turn), immobile ? 'draw' : kingCaptured);
+}
 
-  game.chosenLayers = null;
-
-  if (kingCaptured || immobile) {
-    game.gameOver = true;
-    game.isDraw   = immobile || kingCaptured === 'draw';
-    game.winner   = game.isDraw ? null : enemy(kingCaptured);
-    const fallen = kingCaptured === RED ? '红帅' : '黑将';
-    const winner = game.winner === RED ? '红方' : '黑方';
-    const effect = kingEffect === 'explode' ? `第 ${explosionRound} 轮爆炸` :
-      kingEffect === 'charge' ? '车冲撞' :
-      kingEffect === 'wave' ? (piece.type === TYPE.ADVISOR ? '斜线光波' : '十字地震') : '';
-    game.endDetail = immobile ? '无子可动' : game.isDraw ? `第 ${explosionRound} 轮双王同归` :
-      (effect ? `${effect} · ` : '') + fallen + '阵亡';
-    game.endMessage = game.endDetail + (game.isDraw ? '，和棋。' : `，${winner}获胜。`);
-    addLog(`【${game.endMessage}】`,true);
-    updateUI(); updateCapturedDisplay(); render();
-    _reportGameEnd();
-    return;
+function continueLine() {
+  if (!_LEVEL_ID || _urlParams.has('spectate') || !location.hash.startsWith('#seat=')) return false;
+  const args=new URLSearchParams(location.hash.slice(1));
+  const line=args.get('seat');
+  if(!line || line.length>64000) return false;
+  const replay=MatchAlbum.rebuild({initBoard,genAll,applyMove,enemy,_CLASSIC},line,getPlayerSide());
+  const last=replay?.frames.at(-1);
+  if(!last || !findKing(last.board,RED) || !findKing(last.board,BLACK) || !genAll(last.board,last.turn).length)return false;
+  const start=Number(args.get('open'));
+  lastRedPct=Number.isInteger(start)&&start>0&&start<100?start:50;
+  wrHistory[0]=lastRedPct/100;
+  for(let i=0;i<replay.moves.length;i++){
+    const move=replay.moves[i].played;
+    const before=game.board, piece=before[move.srcRow][move.srcCol];
+    const sim=applyMove(before,move.srcCol,move.srcRow,move,move.kind==='explode');
+    const trace=MoveTrace.inspect(before,move,sim);
+    game.history.push({...createHistorySnapshot(),played:move});
+    recordMove(before,sim.board,piece,move,move.layers,diffCaptures(before,sim.board),trace,
+      trace.impact.filter(h=>h.owner!==piece.owner),sim.log);
+    game.turn=enemy(game.turn);
+    lastRedPct=replay.frames[i+1].lastRedPct;
+    wrHistory[i+1]=lastRedPct/100;
   }
-
-  game.turn = enemy(game.turn);
-
-  game.kingDanger = assessKingDanger(game.board, game.turn);
-  updateUI(); updateCapturedDisplay(); render();
-
-  scheduleAIIfNeeded(25);
+  game.kingDanger=assessKingDanger(game.board,game.turn);
+  awaitingEntry=false;
+  updateCapturedDisplay();
+  return true;
 }
 
 function undoMove() {
   threatView=null;
   if (anim.playing || !game.history.length) return;
   abortAIThinking();
+  fx.clear();
   const prev = game.history.pop();
   logUndo();
   restoreHistorySnapshot(prev);
@@ -1401,6 +1443,7 @@ function restartGame() {
   threatView=null;
   if (anim.playing) return;
   abortAIThinking();
+  fx.clear();
   game.board = initBoard();
   game.turn = RED;
   game.phase = 'select';
@@ -2231,6 +2274,8 @@ function updateScoreDisplay(push, nextMover, kingCaptured = null) {
       window.parent.postMessage({
         type: 'game-progress', plies:moveLogSimple.length, ended:!!kingCaptured,
         stats: { ...gameStats },
+        line: !kingCaptured && !game.gameOver ? MatchAlbum.encode(game.history,redPct) : '',
+        opening:game.history[0]?.lastRedPct,
         redPct,
         advantage: lastAdvantage,
         capturedRed: game.captured.filter(c => c.owner === RED).map(c => CHARS[RED][c.type]),
@@ -2823,6 +2868,7 @@ document.getElementById('btn-resign').addEventListener('click', resignGame);
 
 window.addEventListener('message', (e) => {
   if (e.source !== parent || !e.data || e.data.type !== 'game-command') return;
+  if(e.data.command==='lesson-example'){inspection.example();return}
   if(e.data.command==='soul-ready'){welcomeSoul();return}
   if(e.data.command==='inspect-threat'){cycleThreat();return}
   if(e.data.command==='blast-round'){inspection.round(e.data.round);return}
@@ -2888,7 +2934,7 @@ function _reportGameEnd() {
     window.parent.postMessage({ type: 'game-end', stats: {
       ...gameStats, plies:moveLogSimple.length,
       openingRedPct:game.history[0]?.lastRedPct,
-      reel:_LEVEL_ID>=101&&_LEVEL_ID<=110 ? MatchAlbum.encode(game.history,lastRedPct) : '',
+      reel:MatchAlbum.encode(game.history,lastRedPct),
       lastLabel:moveLogSimple.at(-1)?.label,
       playerLabel:moveLogSimple.findLast(m=>m.side===playerSide)?.label,
       detail:game.endDetail
@@ -2903,10 +2949,11 @@ if (window.self !== window.top) {
 }
 
 // 初始化
+const continuedGame = continueLine();
 updateUI();
 render();
 if (!_urlParams.has('spectate')) updateScoreDisplay(false);
-try { window.parent.postMessage({ type: 'game-ready' }, '*'); } catch(e) {}
+try { window.parent.postMessage({ type: 'game-ready', continued:continuedGame, plies:game.history.length }, '*'); } catch(e) {}
 
 // URL 参数：自动开启 AI
 if (_AI_ON) {

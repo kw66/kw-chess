@@ -229,14 +229,14 @@ const SceneSound = (() => {
     stop();
     clearTimeout(pendingEnd);
     chapter = match ? scene : null;
-    director = chapter && MatchCues.create();
+    director = chapter && MatchCues.create(Chronicle.notebook(chapter).memory);
     lastPly = -1;
     lastLine = 0;
     finished = false;
     score(scene, match);
     if (match && calls() && canHear()) MoveReader.prepare();
   }
-  function line(id, didMove = 0, force = false, origin = '') {
+  function line(id, didMove = 0, force = false, origin = '',memory=null) {
     const card = document.querySelector('.soul-voice');
     if (!card || !chapter || !VoiceBook[id] || document.querySelector('dialog[open]')) return false;
     if (!force && channel) return false;
@@ -253,6 +253,11 @@ const SceneSound = (() => {
     if (origin) {
       const move = document.createElement('small');
       move.textContent = '第' + didMove + '手 · ' + origin.split(' · ')[0];
+      if(memory){
+        move.textContent='学自第 '+memory.day+' 局 · 第 '+memory.ply+' 手';
+        move.title=memory.label+' · '+memory.name;
+        react(false,'star','wry');
+      }
       title.append(move);
     }
     card.querySelector('span').textContent = '「' + text + '」';
@@ -323,7 +328,7 @@ const SceneSound = (() => {
     }
     queued = null;
     if (item.cue) {
-      if (line(item.cue.id, item.ply, false, item.label)) director.mark(item.cue);
+      if (line(item.cue.id, item.ply, false, item.label,item.cue.memory)) director.mark(item.cue);
     } else if (canHear() && calls()) {
       const button = document.querySelector('.recent-plies [data-ply="' + item.ply + '"]');
       if (MoveReader.read(item.label, button, levels.voice, ramp)) {

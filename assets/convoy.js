@@ -62,17 +62,24 @@ const endgameStudies = {
 
 // Optional exercises in the guide. The normal referee resolves every move.
 // Their ply targets and the agreed rook trade apply only to the exercises.
-function showConvoy() {
-  const entry = app.querySelector('dialog[open] .study-entry');
+function showConvoy(options = {}) {
+  const series = !!options.series;
+  const entry = series ? options.entry : app.querySelector('dialog[open] .study-entry');
   if (!entry) return;
   const sheet = entry.closest('dialog');
   if (sheet.querySelector('.convoy')) return;
   const title = sheet.querySelector('h2');
   const kind = entry.dataset.study;
-  const problem = endgameStudies[kind];
+  const problem = series ? Trials.problem(kind) : endgameStudies[kind];
+  const extra = !!problem.art,
+    art = problem.art || kind;
+  if (series) sheet.querySelector('.trial-atlas').hidden = true;
+  let assisted = false,
+    watched = false;
   // The line doubles as a guided example for browsers without deflate-raw.
   const example = problem.example,
-    limit = example.length;
+    limit = example.length,
+    allowance = limit + (series ? 4 : 0);
   const trade = kind === 'bishop',
     horse = kind === 'horse',
     advisor = kind === 'advisor',
@@ -82,13 +89,13 @@ function showConvoy() {
   title.textContent = problem.title;
   const back = document.createElement('button');
   back.className = 'convoy-back';
-  buttonLabel(back, 'back', PIECE_BY_KEY[kind].title);
+  buttonLabel(back, 'back', series ? '关卡' : PIECE_BY_KEY[kind].title);
   title.before(back);
   const study = document.createElement('section');
-  study.className = 'convoy study-' + kind;
+  study.className = 'convoy study-' + art;
   study.innerHTML = `
     <div class="convoy-board">
-      <iframe tabindex="-1" data-sound-board title="${title.textContent}棋盘" src="./index-legacy.html?spectate&mode=kw&ui=game7"></iframe>
+      <iframe tabindex="-1" data-sound-board title="${title.textContent}棋盘" src="./index-legacy.html?spectate&mode=kw&ui=jade1"></iframe>
       <div class="convoy-targets" role="group" aria-label="选择红子或落点"></div>
     </div>
     <div class="convoy-coach">
@@ -98,6 +105,7 @@ function showConvoy() {
       <p role="status">正在摆棋…</p>
       <div class="convoy-skills" hidden></div>
       <div class="convoy-moves"></div>
+      <div class="convoy-award" hidden></div>
       <div class="convoy-controls">
         <button data-do="undo" disabled>${icon('undo')}悔棋</button>
         <button data-do="hint" disabled>${icon('spark')}提示一步</button>
@@ -112,11 +120,17 @@ function showConvoy() {
     frame = get('iframe'),
     targets = get('.convoy-targets');
   const e = drillEngine;
+  get('.convoy-hero').style.setProperty(
+    '--art',
+    'url("' + new URL('./assets/story-art/q-jade-' + art + '.webp', document.baseURI).href + '")',
+  );
+  if (series) sheet.scrollTop = 0;
   const start = () => {
     const b = e.emptyBoard();
     for (const [x, y, type, layer = 1, owner = 'red'] of problem.men)
       b[y][x] = { type, owner, layer, groups: [layer], upgraded: true };
-    b[0][4] = { type: 'K', owner: 'black', layer: 1, groups: [1], upgraded: true };
+    const [kx, ky] = problem.black || [4, 0];
+    b[ky][kx] = { type: 'K', owner: 'black', layer: 1, groups: [1], upgraded: true };
     return b;
   };
   let m,
@@ -139,7 +153,11 @@ function showConvoy() {
     back.remove();
     title.textContent = savedTitle;
     sheet.setAttribute('aria-label', savedTitle);
-    if (sheet.open) entry.focus({ preventScroll: true });
+    if (!sheet.open) return;
+    if (series) {
+      Trials.menu(sheet);
+      sheet.querySelector('[data-study="' + kind + '"]').focus();
+    } else entry.focus({ preventScroll: true });
   }
   function board(ms = 0) {
     if (compare) {
@@ -186,6 +204,8 @@ function showConvoy() {
           );
       return { z };
     }
+    if (playing && seq.every((index, i) => example[i] === index) && moves[example[seq.length]])
+      return { z: moves[example[seq.length]] };
     const preferred = ai.bestMove(m.board, m.turn, 50, [], { nodes: 2048, analyze: true });
     const z = moves[findMoveIndex(moves, preferred)];
     const { reason, score } = ai.searchStats();
@@ -206,6 +226,13 @@ function showConvoy() {
     if (compare) return '右仕的起点往左挪了一格。两枚仕现在都只能走青圈，黑将在菱形标记之间就能守和。';
     if (m.result) {
       if (m.result.winner === 'red') {
+        if (extra)
+          return (
+            '第 ' +
+            n +
+            ' 手，红方擒将！' +
+            (seq.every((index, i) => example[i] === index) ? problem.finish : '这条路也能赢。')
+          );
         const ending = advisor
           ? m.result.reason === '波动杀王'
             ? '一枚仕封住退路，另一枚仕落地，斜线光波击中黑将。'
@@ -225,8 +252,29 @@ function showConvoy() {
       }
       if (m.result.winner === 'black') return '红帅失守。悔一步，先避开黑将的攻击。';
       return (
-        (m.result.reason === '三次重复' ? '相同局面出现了三次。' : '已满 ' + limit + ' 手，黑将还在。') +
-        '悔棋再试，或从头看解法。'
+        (m.result.reason === '三次重复'
+          ? '相同局面出现了三次。'
+          : m.result.reason === '双王同归'
+            ? '两军同归。'
+            : '已满 ' + allowance + ' 手，黑将还在。') + '悔棋再试，或从头看解法。'
+      );
+    }
+    if (extra) {
+      if (hint)
+        return hint.kind === 'explode'
+          ? '爆炸可以接力。点「自爆」，看第二轮能波及哪里。'
+          : '试试「' +
+              ArenaDesk.label(m.board, hint) +
+              '」。' +
+              (hint.kind === 'merge' ? '点「合体」。' : '金圈标出了落点。');
+      if (!playing && !pending && m.turn === 'black') return '推演已暂停。点「黑方应手」继续。';
+      if (!n) return problem.clue;
+      if (missed()) return '按这条路线走，黑将有机会拖过目标手数。可以继续挑战，或悔棋换招。';
+      if (playing || responding()) return problem.task + '。';
+      if (selected !== null) return '看清黑将还能往哪儿逃，再点落点。';
+      return (
+        '轮到红方了。' +
+        (suggestion.distance > 0 ? '黑方全力防守时，还需 ' + suggestion.distance + ' 手取胜。' : problem.clue)
       );
     }
     if (setup()) {
@@ -469,16 +517,32 @@ function showConvoy() {
         if (p?.owner !== 'red' || used.has(at)) continue;
         target(x, y, selected === at ? 'chosen' : 'own', '选择红' + MatchAlbum.glyph(p), () => {
           selected = selected === at ? null : at;
-          layers = p.groups[0];
+          layers = e.getDefaultMoveLayers(p);
           hint = null;
           playStone();
           paint();
         });
       }
   }
+  function award() {
+    const box = get('.convoy-award');
+    box.hidden = !series || m.result?.winner !== 'red';
+    if (box.hidden) return;
+    const stars = Trials.score(seq.length, limit, assisted, watched);
+    const next = Trials.list[Trials.list.indexOf(kind) + 1];
+    if (stars) Trials.earned(kind, stars);
+    box.innerHTML = `<span>${stars ? Trials.badges(stars) + (stars === 3 ? '独立破局' : stars === 2 ? '借助提示' : '加时破局') : '看过推演 · 重来可摘星'}</span>
+    <button type="button">${!stars ? '自己试试' : next ? '下一关' : '返回关卡'}${icon('next')}</button>`;
+    box.querySelector('button').onclick = () => {
+      if (!stars) return ctl('reset').click();
+      leave();
+      if (next) sheet.querySelector('[data-study="' + next + '"]').click();
+    };
+  }
   function paint() {
     const n = seq.length;
     controls();
+    award();
     get('.convoy-info strong').textContent = compare
       ? '摆棋对照 · 黑可守和'
       : m.result
@@ -492,7 +556,8 @@ function showConvoy() {
           : m.turn === 'black'
             ? '黑方应手'
             : '红方走棋';
-    get('.convoy-info span').textContent = n + ' / ' + limit + ' 手';
+    get('.convoy-info span').textContent =
+      (n > limit ? '加时 ' : '') + n + ' / ' + (n > limit ? allowance : limit) + ' 手';
     Array.from(get('.convoy-track').children).forEach(
       (s, i) => (s.className = i >= n ? '' : i % 2 ? 'dark' : 'lit'),
     );
@@ -540,17 +605,21 @@ function showConvoy() {
     seq = line;
     layers = 1;
     if (trade && !seq.length) selected = 9 * e.COLS + 4;
-    m = createMatch({ ...e, initBoard: start }, limit);
+    m = createMatch({ ...e, initBoard: start }, allowance);
     for (const index of seq) m.play(index);
     suggestion = plan();
     board();
     paint();
   }
-  ctl('reset').onclick = () => reset();
+  ctl('reset').onclick = () => {
+    watched = assisted = false;
+    reset();
+  };
   ctl('undo').onclick = () =>
     reset(trade && seq.length <= 4 ? [] : seq.slice(0, seq.length - (seq.length % 2 ? 1 : 2)));
   ctl('hint').onclick = () => {
     if (responding()) return go(suggestion.z);
+    assisted = true;
     hint = suggestion.z;
     selected = hint.srcRow * 9 + hint.srcCol;
     layers = hint.kind === 'merge' ? 1 : hint.layers;
@@ -564,7 +633,8 @@ function showConvoy() {
       return;
     }
     if (m.result || missed()) reset();
-    playing = true;
+    watched = playing = true;
+    suggestion = plan();
     paint();
     if (!pending) go(suggestion.z);
   };
@@ -590,6 +660,7 @@ function showConvoy() {
     });
 }
 document.addEventListener('DOMContentLoaded', () => {
+  if (location.hash === '#trials') return Trials.open();
   const kind = {
     '#convoy': 'rook',
     '#bishop': 'bishop',

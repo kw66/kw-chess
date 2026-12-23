@@ -94,7 +94,10 @@ const Cinema = (() => {
       }
       const [role, words, mood, seconds] = VoiceBook[item.cue];
       beats.push({ role, words, mood, seconds, cue: item.cue, image: art, shot: name });
-      if (item.cue === 'window' && scene.quote) prose(scene.quote);
+      if (item.cue === 'window' && scene.quote) {
+        const move=Chronicle.read(1)?.moves.findLast(m=>m.side==='red');
+        prose(move?scene.quote.replace(/「.*?」/,'「'+move.label+'」'):scene.quote);
+      }
     }
     return { scene, image, shot, beats };
   }
@@ -117,6 +120,7 @@ const Cinema = (() => {
     return `<section class="novel" aria-label="剧情">
       <div class="art-window"><div class="projection"></div>
         <div class="scene-mark" aria-hidden="true"></div>
+        <div class="memory-cut" aria-hidden="true" hidden></div>
         <div class="scene-links"></div>
       </div>
       <section class="script">
@@ -153,6 +157,7 @@ const Cinema = (() => {
     const stage = get('.projection'), script = get('.script'), copy = get('.passage');
     const links = get('.scene-links'), rail = get('.film-seek');
     let part = -1, line = 0, automatic = true, ended = false;
+    let prefetched;
     let timer, serial = 0, started = 0, elapsed = 0, closed = false, finishedTake = false;
     const section = () => parts[part];
     const passage = () => section().beats[line];
@@ -280,6 +285,14 @@ const Cinema = (() => {
       saveState();
       const beat = passage(), { words, role, mood, seconds, cue } = beat;
       project(beat);
+      Folio.render(host,section().scene,beat,i);
+      const nextCue=section().beats[i+1]?.cue||parts[part+1]?.beats[0]?.cue;
+      if(!muted()&&nextCue&&prefetched?.dataset.clip!==nextCue) {
+        prefetched=new Audio();
+        prefetched.preload='auto';
+        prefetched.dataset.clip=nextCue;
+        prefetched.src='./assets/audio/voice/'+nextCue+'.mp3?v=novel1';
+      }
       script.dataset.role = role;
       const by = get('.script-heading b');
       by.textContent = SceneSound.byline(role);
@@ -311,9 +324,10 @@ const Cinema = (() => {
       const id = serial;
       const voiced = cue && !muted();
       const linger = ['sure', 'doubt', 'caught', 'now', 'today', 'pulse'].includes(cue);
-      const gap = linger ? 1030 : finalLine() ? 710 : role === '旁' ? 450 : 330;
+      const gap = linger ? 980 : finalLine() ? 680 : role === '旁' ? 360 : 270;
       const readMs = Math.max(2390, 680 + Array.from(words).length * 173);
-      const duration = voiced ? Math.max(seconds * 1000, readMs * 0.84) : readMs;
+      const duration = voiced ? Math.max(seconds * 1000, readMs * 0.84) :
+        !i && section().scene.kind==='match' ? Math.min(3500,readMs) : readMs;
       function wait() {
         if (id !== serial || closed) return;
         finishedTake = true;

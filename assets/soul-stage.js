@@ -38,7 +38,9 @@ const SoulStage = (() => {
         : scene.day === 9
           ? '双方七魂全开'
           : '我方独有 · ' + PIECE_BY_KEY[scene.pieceKey].title;
-    return `<button class="soul-roster" data-action="soul-roster">${icon('spark')}<b>${label}</b><span>棋魂对照</span>${icon('next')}</button>`;
+    const roster=`<button class="soul-roster" data-action="soul-roster">${icon('spark')}<b>${label}</b><span>棋魂对照</span>${icon('next')}</button>`;
+    if(!scene.pieceKey)return roster;
+    return `<div class="soul-tutor">${roster}<button class="lesson-example" data-game-command="lesson-example" disabled title="在当前棋盘预演一招，不会自动落子">${icon('eye')}看招式</button></div>`;
   }
   function showRoster(scene) {
     const config = getMatchConfig(scene);

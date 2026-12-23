@@ -20,6 +20,7 @@ function storySession() {
     document: { querySelector: (selector) => (selector === '#app' ? app : null), addEventListener() {} },
     localStorage: {
       getItem: (key) => saves.get(key) ?? null,
+      removeItem:key=>saves.delete(key),
       setItem: (key, value) => saves.set(key, value),
     },
     createXiangqi: require('../assets/engine.js'),
@@ -37,6 +38,10 @@ function storySession() {
     'board-audio',
     'chronicle',
     'foley',
+    'folio',
+    'trials',
+    'honors',
+    'variation',
     'cinema',
     'story',
   ]) {
@@ -370,4 +375,37 @@ test('让魂选择页确认相同组合会开新局，浏览旧赛果仍保留�
   assert.equal(run('launched'), 'match-handicap');
   assert.equal(run('getMatchResultForDay(10).plies'), 44);
   assert.equal(run('isMatchCompleted(buildScenes()[state.currentScene])'), true);
+});
+
+
+test('断点随路线和手动槽恢复，自由对弈另存，错误盘面不会写进棋谱',()=>{
+  const run=storySession();
+  run(`restoreProgress({selected:['horse'],completedDays:[1],matchResults:{'match-1':{win:false}}});
+    const day2=buildScenes().find(s=>s.id==='match-2');
+    const e=createXiangqi('?'+gameRuleParams(getMatchConfig(day2)).toString());
+    const b=e.initBoard(),step=e.genAll(b,'red')[0];
+    const line=MatchAlbum.encode([{board:b,played:step}],36);
+    GameSeat.set(day2,{line,opening:33});
+    const snapshot=createSaveSnapshot();
+    practice={mode:'kw',side:'black'};
+    GameSeat.set(PRACTICE_MATCH_SCENE,{line,opening:47});`);
+  assert.equal(run("loadState().pendingGames['match-2'].opening"),33);
+  assert.equal(run("GameSeat.free().opening"),47);
+  assert.equal(run("GameSeat.get(day2).line===line"),true);
+  assert.equal(run("state.selected[0]='bishop';!GameSeat.get(day2)"),true);
+  assert.equal(run("restoreProgress({});!!GameSeat.get(day2)"),false);
+  assert.equal(run("restoreProgress(snapshot);GameSeat.get(day2).line===line"),true);
+  assert.equal(run("GameSeat.set(day2,null);!GameSeat.get(day2)&&GameSeat.free().line===line"),true);
+  assert.equal(run("GameSeat.set(day2,{line:'xxxxxxxx;'});GameSeat.get(day2)"),undefined);
+  assert.equal(run("MatchAlbum.rebuild(e,'0099z1zz','red')"),null);
+  assert.equal(run("GameSeat.set(PRACTICE_MATCH_SCENE,null);!!GameSeat.free()"),false);
+});
+
+test('转折试走只取玩家的回落手，忽略棋谱中缺少着法的记录',()=>{
+ const run=storySession();
+ run("const vv=['red','black','red','black'].map(side=>({side,played:{}}))");
+ assert.equal(run("Variation.target(vv,[60,44,21,15,2],'red')"),1);
+ assert.equal(run("Variation.target(vv,[60,44,21,15,2],'black')"),2);
+ assert.equal(run("delete vv[0].played;Variation.target(vv,[60,44,21,15,2],'red')"),3);
+ assert.equal(run("Variation.target(vv,[50,50,52,51,49],'red')"),0);
 });

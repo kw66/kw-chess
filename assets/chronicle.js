@@ -59,6 +59,41 @@ const Chronicle = (() => {
   function signatureFor(day, result) {
     return JSON.stringify([day, state.selected.slice(0, day - 1), result.handicapDisabled]);
   }
+  // Only completed earlier chapters inform the next scene. Never inspect
+  // a later branch or count moves played by the opponent as the player's.
+  function collect(moves,side){
+    const own=moves.filter(m=>m.side===side);
+    const notes={};
+    moves.forEach((m,i)=>{
+      if(m.side!==side||!m.skill)return;
+      let technique=m.skill.kind;
+      if(technique==='jump')technique=m.skill.path?'relay':m.skill.leg?'leg':'straight';
+      if(technique==='explode'&&m.skill.power===6)technique='chain';
+      if(technique==='shoot'&&m.skill.power===5)technique='battery';
+      if(technique==='charge'&&m.skill.power===6)technique='ride';
+      const key=m.piece+':'+technique;
+      const row=notes[key]??={ply:i+1,label:m.label,name:m.skill.name,piece:m.piece,count:0};
+      row.count++;
+    });
+    return {notes,first:own[0]?.piece};
+  }
+  function notebook(scene){
+    const memory=new Map(),starts={},hits={};
+    if(!scene?.day||scene.practice)return {memory};
+    for(const day of days()){
+      if(day>=scene.day)continue;
+      const {notes,first}=summary(day).book;
+      if(first)starts[first]=(starts[first]||0)+1;
+      for(const [key,note] of Object.entries(notes)){
+        hits[key]=(hits[key]||0)+note.count;
+        memory.set(key,{...note,day});
+      }
+    }
+    const best=table=>Object.keys(table).sort((a,b)=>table[b]-table[a])[0];
+    const code=best(hits),first=best(starts),focus=memory.get(code);
+    const habit=first&&starts[first]>1?`你有 ${starts[first]} 局，第一手都动了${PIECE_BY_KEY[TYPE_TO_PIECE_KEY[first]].name}。`:'';
+    return {memory,focus,habit,total:hits[code]||0};
+  }
   function read(day) {
     if (!Number.isInteger(day) || day < 1 || day > 10 || !isDayCompleted(day)) return null;
     const result = getMatchResultForDay(day);
@@ -79,7 +114,7 @@ const Chronicle = (() => {
     }
     memo = { signature, result, line: result.reel, replay };
     const summary = replay
-      ? { count: replay.moves.length, side: replay.side, highlight: replay.highlight }
+      ? { count: replay.moves.length, side: replay.side, highlight: replay.highlight, book:collect(replay.moves,replay.side) }
       : null;
     summaries.set(result, { signature, line: result.reel, summary });
     return replay;
@@ -129,9 +164,11 @@ const Chronicle = (() => {
     if (!key) return SceneSound.quote(scene);
     const title = PIECE_BY_KEY[key].title;
     const h = read(scene.day - 1)?.highlight;
+    const book=notebook(scene);
     const note =
       h?.own && h.skill
-        ? `我的${title}也醒了。昨天第 ${h.ply} 手，换我来走会怎样？`
+        ? `第 ${h.ply} 手，${h.move.label}。我把这一页折了个角。今天，轮到我的${title}了。`
+        : book.habit ? book.habit+`这回，我会盯着它的。`
         : `昨天你选了${title}。今天，它也能替我出场了。`;
     return `<blockquote class="learned">${SceneSound.face('机', 'smile')}<span>${note}</span></blockquote>`;
   }
@@ -193,5 +230,5 @@ const Chronicle = (() => {
     const sheet = showReview(saved);
     if (fromShelf && sheet) sheet.addEventListener('close', () => shelf(null, day), { once: true });
   }
-  return { art, passage, read, card, open, learned, response, days, shelfButton, shelf };
+  return { art, passage, read, collect, notebook, card, open, learned, response, days, shelfButton, shelf };
 })();
