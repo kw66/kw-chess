@@ -13,6 +13,7 @@ function storySession() {
     },
   };
   const context = vm.createContext({
+    URLSearchParams,
     clearTimeout,
     setTimeout,
     window: { location: { hostname: '', protocol: 'file:' }, addEventListener() {} },
@@ -23,7 +24,18 @@ function storySession() {
     },
     createXiangqi: require('../assets/engine.js'),
   });
-  for (const module of ['voice-book', 'scene-sound', 'hall', 'lessons', 'story']) {
+  for (const module of [
+    'voice-book',
+    'scene-sound',
+    'hall',
+    'lessons',
+    'album',
+    'move-trace',
+    'chronicle',
+    'foley',
+    'cinema',
+    'story',
+  ]) {
     const src = fs.readFileSync(require.resolve('../assets/' + module + '.js'), 'utf8');
     vm.runInContext(src, context, { filename: module + '.js' });
   }
@@ -109,4 +121,135 @@ test('尾声残局只有一手能解围，其他七种都有实际杀王应手',
     run("defenses.find(d=>!d.reply).after.board.flat().filter(Boolean).map(p=>p.type).join('')"),
     'KK',
   );
+});
+
+test('连播会停在开局与选魂前，结尾保留残局图，浏览不写进度', () => {
+  const run = storySession();
+  run(`const initial=buildScenes(),snapshot=JSON.stringify(state);
+        const intro=Cinema.program(initial,0)`);
+  assert.equal(run('initial[intro.next].id'), 'match-1');
+  assert.equal(run('JSON.stringify(state)'), run('snapshot'));
+  run(`state.completedDays=[1,2,3,4,5,6,7,8,9];
+       state.matchResults={'match-1':{win:false,outcome:'loss',plies:0}};
+       state.selected=[...ALL_PIECE_KEYS];
+       const all=buildScenes(), start=id=>all.findIndex(s=>s.id===id);
+       const show=id=>Cinema.program(all,start(id));
+       const to=id=>all[show(id).next].id;`);
+  assert.equal(run("to('match-1')"), 'choice-2');
+  assert.equal(run("to('match-8')"), 'match-9');
+  assert.equal(run("show('match-9').letter"), true);
+  assert.equal(run("to('match-9')"), 'ending');
+  assert.equal(run("to('handicap-intro')"), 'handicap-choice');
+  for (let day = 2; day <= 8; day++) {
+    assert.equal(run(`to('awakening-${day}')`), 'match-' + day);
+    if (day < 8) assert.equal(run(`to('match-${day}')`), 'choice-' + (day + 1));
+    assert.equal(
+      run(`show('awakening-${day}').parts[0].beats[0].words`),
+      run(`VoiceBook[SceneSound.lines(all[start('awakening-${day}')])[0]][1]`),
+    );
+  }
+  assert.doesNotMatch(run("getMatchBody(all[start('match-1')]).join('')"), /借.*棋谱|带回去/);
+  assert.equal(
+    run(
+      "new Set(all.filter(s=>s.kind==='match'&&s.day>=2&&s.day<=9).map(s=>Chronicle.art(s.day).name)).size",
+    ),
+    8,
+  );
+});
+
+test('重载时返回赛后剧情；重新赢下首局可回到原路线，改选后只移除后续棋谱', () => {
+  const run = storySession();
+  run(`restoreProgress({selected:['horse','pawn'],completedDays:[1,2],maxScene:13,
+      matchResults:{'match-1':{outcome:'loss',win:false,plies:1,reel:'7747m11e'},
+                    'match-2':{win:true,plies:2,reel:'7747m11e0304m11e'}}});
+      const opener=buildScenes().find(s=>s.id==='match-1');
+      state.activeMatch='match-1';
+      saveState()`);
+  assert.equal(run('loadState().activeMatch'), null);
+  assert.equal(run('Chronicle.read(1).highlight.move.label'), '炮二平五');
+  assert.equal(run('Chronicle.read(2).highlight.own'), false);
+  assert.match(run('Chronicle.card(2)'), /马魂藏了一整盘/);
+  run("completeMatchFromGame(opener,{win:true,outcome:'win',plies:1,reel:'0605m11e'})");
+  assert.equal(run('buildScenes().at(-1).id'), 'first-win-ending');
+  assert.equal(run('Chronicle.days().join()'), '1');
+  assert.equal(run('getScore().playerWins'), 1);
+  run('moveToScene=i=>state.currentScene=i; resumeRoute()');
+  assert.equal(run('Chronicle.days().join()'), '1,2');
+  assert.equal(run('state.currentScene'), 13);
+  assert.equal(run('getMatchResultForDay(1).playerLabel'), undefined);
+  assert.equal(run('Chronicle.read(1).highlight.move.label'), '炮二平五');
+  run("state.pendingChoice={0:'bishop'};confirmSoulChoice(0,true)");
+  assert.equal(run('Chronicle.days().join()'), '1');
+  assert.equal(run('getMatchResultForDay(2)'), null);
+});
+
+test('让魂复盘保留当时的逐枚觉醒状态；旧档和损坏棋谱都能继续看剧情', () => {
+  const run = storySession();
+  run(`restoreProgress({selected:ALL_PIECE_KEYS,completedDays:[1,2,3,4,5,6,7,8,9,10],
+     handicapDisabled:['rook-left'],matchResults:{'match-handicap':{win:true,handicapDisabled:['horse-left'],reel:'0605m11e',plies:1}}});
+     const first=Chronicle.read(10).frames[0].board;`);
+  assert.equal(run('first[9][0].upgraded'), true);
+  assert.equal(run('first[9][1].upgraded'), false);
+  assert.equal(run('first[9][7].upgraded'), true);
+  assert.equal(run('Chronicle.card(3)'), '');
+  assert.equal(run("getMatchResultForDay(10).reel='baddata1';Chronicle.card(10)"), '');
+  assert.match(run("renderAfterMatch(buildScenes().find(s=>s.day===3&&s.kind==='match'))"), /粉笔/);
+});
+
+test('遍历七魂的全部唤醒顺序，末两夜、先后手和对手已学棋魂随所选路线变化', () => {
+  const run = storySession();
+  const result = run(`
+    const configs=new Set(),ends=new Set();
+    let routes=0;
+    state.completedDays=[1,2,3,4,5,6,7,8,9];
+    function visit(order){
+      if(order.length<7){
+        for (const key of ALL_PIECE_KEYS) if(!order.includes(key))visit(order.concat(key));
+        return;
+      }
+      state.selected=order;
+      state.matchResults={'match-1':{win:false,outcome:routes++%2?'draw':'loss'}};
+      const scenes=buildScenes(),find=id=>scenes.find(s=>s.id===id);
+      const last=PIECE_BY_KEY[order[6]];
+      if(!find('match-7').body.at(-1).includes('没醒的'+last.name)||
+         !find('match-8').body[1].includes(last.title)||!find('before-final').body[1].includes(last.title))throw Error(order.join());
+      for(let i=0;i<7;i++){
+        const d=i+2,selected=order[i];
+        const config=getMatchConfig(find('match-'+d));
+        const own=d%2?config.redUpgrades:config.blackUpgrades;
+        const other=d%2?config.blackUpgrades:config.redUpgrades;
+        if(own.join()!==order.slice(0,i+1).join()||other.join()!==order.slice(0,i).join())throw Error(d+' '+order.join());
+        configs.add(other.slice().sort().join()+'|'+selected);
+      }
+      ends.add(find('match-9').resultText);
+    }
+    visit([]);
+    [routes,configs.size,ends.size]
+  `);
+  assert.deepEqual(Array.from(result), [5040, 448, 2]);
+});
+
+test('图鉴七个练习的线路从真实落点生成，试走和其他可选走法都能单独重放',()=>{
+ const run=storySession();
+ const lines=run(`Object.entries(drills).map(([key,d])=>{
+   const x=resolveDrill(key,d.target);
+   if(!x.win)throw Error('目标 '+key);
+   const labels=[];
+   for(const m of x.moves){
+     const loc=x.coord(m);
+     const a=trialBoard(key,loc);
+     if(a.includes('NaN')||a.includes('undefined')||!a.includes('drill-replay')||a.includes('演练完成')!==(loc===d.target))throw Error(key+loc);
+     labels.push(loc);
+   }
+   return [key,x.trace.kind,x.trace.path.length,x.trace.sources.length,x.trace.wave.length,x.trace.screens.length,labels.length];
+ })`);
+ const drill=Object.fromEntries(Array.from(lines,a=>[a[0],Array.from(a.slice(1))]));
+ assert.equal(Object.keys(drill).length,7);
+ assert.equal(drill.horse[1],3);
+ assert.equal(drill.pawn[2],2);
+ assert.equal(drill.advisor[3],4);
+ assert.equal(drill.bishop[3],4);
+ assert.equal(drill.cannon[4],2);
+ assert.equal(drill.rook[0],'charge');
+ assert.equal(drill.king[0],'eat');
 });

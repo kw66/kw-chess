@@ -17,6 +17,7 @@ const SceneSound = (() => {
   };
   const names = {
     教: '老教练',
+    童: '棋院小棋手',
     心: '八冠王 · 心声',
     我: '八冠王',
     机: 'AI 棋手',
@@ -30,6 +31,7 @@ const SceneSound = (() => {
   };
   const art = {
     教: 'coach',
+    童: 'chalk',
     机: 'ai',
     心: 'champion',
     我: 'champion',
@@ -43,6 +45,7 @@ const SceneSound = (() => {
   };
   const portrait = (role) => './assets/story-art/q-' + art[role] + '.webp';
   function expression(role, mood) {
+    if(role==='童')return ' face-kid';
     if (!['心', '机', '我'].includes(role)) return '';
     const frame = { grit: 0, star: 1, smile: 1, shock: 2, sweat: 2, wonder: 3, wry: 3 }[mood] ?? 0;
     return ' face-' + art[role] + ' pose-' + frame;
@@ -71,7 +74,7 @@ const SceneSound = (() => {
     advisor: 'heroAdvisor',
     king: 'heroKing',
   };
-  const marks = { star: '✦', grit: '!', sweat: '…', smile: '♪', shock: '!?', wonder: '?' };
+  const marks = { wry: '…', star: '✦', grit: '!', sweat: '…', smile: '♪', shock: '!?', wonder: '?' };
   const defaults = { music: 22, voice: 86, effects: 75 };
   const levels = { ...defaults };
   for (const k in levels) {
@@ -155,29 +158,31 @@ const SceneSound = (() => {
   function speak(id, element, then = null) {
     if (!soundOn || !levels.voice || document.hidden || !activated || typeof Audio === 'undefined') return;
     const audio = new Audio();
-    const line = { audio, element };
+    const line = { audio, element, id, then };
     channel = line;
     const end = () => {
       if (channel !== line) return;
       channel = null;
       audio.pause();
       audio.onended = audio.onerror = null;
-      element?.classList.remove('talking');
+      line.element?.classList.remove('talking');
       clearTimeout(pending);
       ramp();
-      if (then) pending = setTimeout(then, 190);
+      if (line.then) pending = setTimeout(line.then, 190);
     };
+    line.end=end;
     audio.preload = 'auto';
     audio.onended = audio.onerror = end;
     audio.onplaying = () => {
       if (channel !== line) return;
-      element?.classList.add('talking');
+      line.element?.classList.add('talking');
       ramp();
     };
     audio.src = './assets/audio/voice/' + id + '.mp3';
     audio.volume = levels.voice * 0.01;
     pending = setTimeout(end, Math.max(4800, (VoiceBook[id][3] + 3) * 1000));
     audio.play().catch(end);
+    return true;
   }
   function lines(scene) {
     if (scene.kind === 'awakening') return [declaim[scene.pieceKey]];
@@ -200,9 +205,45 @@ const SceneSound = (() => {
     const [role, text, mood] = VoiceBook[id],
       color = role === '机' ? 'jade' : role === '心' ? 'thought' : 'warm';
     return `<button type="button" class="voice-line ${color}" data-action="hear-line" data-cue="${id}" aria-label="重听${names[role]}，${text}">
-      <span class="portrait">${face(role, id === 'pEight' ? 'wry' : mood)}<i>${marks[mood]}</i></span>
+      <span class="portrait">${face(role, id === 'pEight' ? 'wry' : mood)}<i>${marks[mood] || ''}</i></span>
       <span class="delivery"><b>${names[role]}</b><span>${text}</span></span>
       <span class="waveform" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>`;
+  }
+  function score(scene, match=false) {
+    mode = match ? 'crossing' :
+      ['after-loss','awakening-prelude-2','before-final'].includes(scene?.id) ||
+        (scene?.kind==='match'&&[2,7,8].includes(scene.day)) ? 'lantern' : 'garden';
+    music();
+  }
+  function playhead(id){
+    if(!id||channel?.id!==id)return null;
+    return channel.audio.currentTime||0;
+  }
+  function hold(){
+    if(!channel)return;
+    clearTimeout(pending);
+    channel.held=true;
+    channel.audio.pause();
+    channel.element?.classList.remove('talking');
+    ramp();
+  }
+  function perform(id,element,done,inherit) {
+    // When the same line is already playing on the page, move the caption
+    // and completion callback to the theatre without repeating its opening.
+    if(inherit&&playhead(id)!==null){
+      const take=channel;
+      take.element?.classList.remove('talking');
+      take.element=element;
+      take.then=done;
+      if(take.held){
+        take.held=false;
+        pending=setTimeout(take.end,(VoiceBook[id][3]+3-playhead(id))*1000);
+        take.audio.play().catch(take.end);
+      }else if(!take.audio.paused)element.classList.add('talking');
+      return true;
+    }
+    stop();
+    return !!VoiceBook[id]&&!!speak(id,element,done);
   }
   function enter(scene = null, match = false) {
     stop();
@@ -211,12 +252,7 @@ const SceneSound = (() => {
     spoken = new Set();
     lastLine = lastPly = historyPly = peak = 0;
     lead = 50;
-    mode = match
-      ? 'crossing'
-      : ['after-loss', 'awakening-prelude-2', 'before-final'].includes(scene?.id)
-        ? 'lantern'
-        : 'garden';
-    music();
+    score(scene, match);
     if (match || !scene) return;
     const own = session;
     const nodes = [...document.querySelectorAll('.story-panel .voice-line')];
@@ -225,7 +261,7 @@ const SceneSound = (() => {
       if (own !== session || !nodes[i]?.isConnected || document.querySelector('dialog[open]')) return;
       speak(nodes[i].dataset.cue, nodes[i], i + 1 < nodes.length ? () => next(i + 1) : null);
     }
-    pending = setTimeout(() => next(0), 215);
+    pending = setTimeout(() => next(0), 480);
   }
   function line(id, didMove = 0, force = false) {
     const card = document.querySelector('.soul-voice');
@@ -284,7 +320,7 @@ const SceneSound = (() => {
     else if (data.skill === 'stack' || data.skill === 'merge') react(mine, 'smile', 'wry');
     else if (!data.skill && ply % 3 === 0) react(mine, 'grit', 'grit');
     const first = key + 'Call',
-      skill = data.awake && data.skill;
+      skill = data.awake && data.signature && data.skill;
     if (data.round > 1 && channel) return true;
     if (exchange && data.ply >= exchange.ply) {
       const reply = exchange;
@@ -316,10 +352,12 @@ const SceneSound = (() => {
     )
       cue = 'aiTrick';
     else if (mine && data.skill === 'explode') cue = data.friendlyFire ? 'blast2' : 'pawnCall';
-    else if (mine && data.taken >= 2 && !spoken.has('multi')) cue = 'multi';
+    else if (mine && data.taken === 2 && !spoken.has('multi')) cue = 'multi';
+    else if (mine && data.taken > 2) cue = 'aiSurprise';
     else if (mine && data.skill === 'merge') cue = 'merge';
     else if (mine && data.skill === 'stack' && key !== 'pawn') cue = 'stack';
-    else if (skill && mine && data.skill !== 'stack' && data.skill !== 'merge') cue = first;
+    else if (skill && mine && (['charge','shoot','wave','grow'].includes(data.skill) ||
+      (data.skill==='jump'&&data.depth>1))) cue = first;
     else if (mine && data.capture && data.taken >= 2) cue = 'aiSurprise';
     else if (!mine && data.capture && data.taken >= 2) cue = 'mySurprise';
     else if (ply >= 34 && data.left <= 9) cue = mine ? 'myLate' : 'aiLate';
@@ -346,12 +384,22 @@ const SceneSound = (() => {
       peak = 0;
     }
   }
-  function finish(scene, outcome) {
+  function finish(scene, outcome, plies, showedNewSkill=false) {
     exchange = null;
     react(outcome === 'win', outcome === 'draw' ? 'wry' : 'smile', outcome === 'draw' ? 'wry' : 'shock');
     if (!chapter || scene.practice) return;
     if (scene.day === 1) {
       stop();
+      const card=document.querySelector('.soul-voice');
+      if(card){
+        delete card.dataset.mark;
+        delete card.dataset.mood;
+        setFace(card.querySelector('picture'),'机',plies?'smile':'wonder');
+        card.querySelector('b').textContent=names.机;
+        card.querySelector('span').textContent=!plies?'「今天……不下了吗？」':
+          outcome==='win'?'「刚才那一步，能再摆一遍吗？」':
+          outcome==='draw'?'「这局和了。明天换我先走！」':'「这盘棋，我可以带回去吗？」';
+      }
       return;
     }
     const key =
@@ -363,7 +411,7 @@ const SceneSound = (() => {
             ? 'pThanks'
             : scene.day === 10
               ? 'pOneMore'
-              : scene.day % 2 === 0
+              : showedNewSkill
                 ? 'pTrain'
                 : 'aiLearn';
     const own = session;
@@ -453,6 +501,12 @@ const SceneSound = (() => {
   });
   return {
     enter,
+    score,
+    perform,
+    playhead,
+    hold,
+    lines,
+    names,
     quote,
     control,
     respond,
@@ -466,6 +520,7 @@ const SceneSound = (() => {
     stop,
     face,
     setFace,
+    button,
     react,
   };
 })();

@@ -24,7 +24,8 @@ function takeTurn(match, bot, mode, timeout) {
     windowsHide: true,
     maxBuffer: 65536,
   });
-  if (result.error?.code === 'ETIMEDOUT' || performance.now() - started > timeout) {
+  const elapsed = performance.now() - started;
+  if (result.error?.code === 'ETIMEDOUT' || elapsed > timeout) {
     match.lose('超时');
   } else if (result.error || result.status !== 0) {
     console.error(path.basename(bot), result.error?.message || result.stderr.slice(0, 400));
@@ -37,9 +38,10 @@ function takeTurn(match, bot, mode, timeout) {
       match.lose('非法着法');
     }
   }
+  return elapsed;
 }
 
-function playGame(bots, red, mode, timeout, check = () => {}, opening = []) {
+function playGame(bots, red, mode, timeout, check = () => {}, opening = [], times) {
   const match = createMatch(createXiangqi('?mode=' + mode));
   for (const step of opening) {
     const i = findMoveIndex(match.choices(), step);
@@ -49,7 +51,8 @@ function playGame(bots, red, mode, timeout, check = () => {}, opening = []) {
   if (match.result || match.turn !== 'red') throw Error('开局须轮到红方且尚未终局');
   while (!match.result) {
     check();
-    takeTurn(match, bots[match.turn === 'red' ? red : 1 - red], mode, timeout);
+    const elapsed = takeTurn(match, bots[match.turn === 'red' ? red : 1 - red], mode, timeout);
+    times?.push(+elapsed.toFixed(3));
   }
   return match.record(red, 1 - red);
 }

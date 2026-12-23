@@ -104,12 +104,15 @@ const SoulStage = (() => {
   }
   function voice(data) {
     const card = document.querySelector('.soul-voice');
-    if (!card) return;
+    if (!card) {
+      if(data.awake&&data.skill)playAccent(data.skill,data.round);
+      return;
+    }
     const key = TYPE_TO_PIECE_KEY[data.piece],
       p = PIECE_BY_KEY[key];
     const mine = data.owner === document.querySelector('.story-game-side')?.dataset.side;
     const character = mine ? '八冠王' : 'AI';
-    const skill = data.awake && p && data.skill;
+    const skill = data.awake && p && data.skill && (data.signature||data.skill==='shoot'||(data.skill==='wave'&&data.capture));
     const actor = skill ? p.title : character;
     if (skill) playAccent(data.skill, data.round);
     if (SceneSound.respond(data, mine, key)) return;
@@ -122,6 +125,11 @@ const SoulStage = (() => {
     else if (data.skill === 'merge') words = '合到一起，这回能并肩上了。';
     else if (data.skill === 'stack') words = key === 'pawn' ? '叠好了，一起走！' : '先守在一处，等机会合体。';
     else if (data.skill === 'grow') words = '本帅又长了一层。';
+    else if (data.skill==='diagonal') words='九宫里的斜路，本帅也走得！';
+    else if (data.skill==='back') words='往后一步，等个好机会。';
+    else if (data.skill==='side') words='河还没过，我先往旁边挪挪。';
+    else if (data.skill==='split') words='留个伴守家，我先走啦！';
+    else if (data.skill==='jump'&&data.depth===1) words='蹩马腿？追上我再说！';
     else if (skill) words = sayings[key][data.ply % 3 === 0 ? 1 : 0];
     else if (data.check) words = mine ? '将军。轮到你想了。' : '这一步，你算到了吗？';
     else if (!mine && data.ply === 1)

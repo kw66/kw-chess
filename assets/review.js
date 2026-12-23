@@ -36,7 +36,7 @@ document.addEventListener('keydown', event=>{
 });
 
 // A read-only snapshot of one game. The live board stays mounted while reviewing.
-function showReview({frames,moves,side,classic,over}) {
+function showReview({frames,moves,side,classic,over,archived=false,highlight,day,startPly}) {
   const end=moves.length;
   if (!end || frames.length!==end+1 || app.querySelector('dialog[open]')) return;
   const values=frames.map(f=>side==='red'?f.lastRedPct:100-f.lastRedPct);
@@ -45,8 +45,8 @@ function showReview({frames,moves,side,classic,over}) {
   for(let i=1;i<=end;i++) if(Math.abs(delta(i))>Math.abs(delta(swing))) swing=i;
   const x=i=>i*300/end, y=i=>104-values[i];
   const points=values.map((_,i)=>x(i)+','+y(i)).join(' ');
-  const sheet=openSheet('本局复盘',`<div class="replay">
-    <iframe title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}"></iframe>
+  const sheet=openSheet(archived?'第 '+day+' 局 · 棋谱':'本局复盘',`<div class="replay">
+    <iframe title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=light2"></iframe>
     <div class="replay-tools">
       <div class="replay-turn">
         <img src="./assets/story-art/q-champion.webp" alt="">
@@ -54,6 +54,10 @@ function showReview({frames,moves,side,classic,over}) {
           <h3 aria-live="polite"></h3></div>
       </div>
       <div class="replay-loss"></div>
+      <div class="review-beat">
+        <button class="review-trace" aria-pressed="true" title="切换棋盘上的走法标记">${icon('eye')}<span></span></button>
+        <button class="review-again" aria-label="重看这手的动作">${icon('restart')}重看这手</button>
+      </div>
       <div class="replay-info"><span>我方局势估计</span><strong></strong></div>
       <svg viewBox="-5 0 310 108" preserveAspectRatio="none" aria-label="点击曲线跳到对应手数" class="replay-plot">
         <defs><linearGradient id="plot-fill" x1="0" y1="0" x2="0" y2="1">
@@ -70,33 +74,53 @@ function showReview({frames,moves,side,classic,over}) {
       <input type="range" aria-label="复盘手数" min="0" max="${end}" value="${end}">
       <div class="replay-actions">
         <button data-step="0">开局</button><button data-skip="-1" aria-label="上一手">${icon('back')}上手</button>
-        <button class="play">播放</button><button data-skip="1" aria-label="下一手">下手${icon('next')}</button><button data-step="${end}">最新</button>
+        <button class="play">播放</button><button data-skip="1" aria-label="下一手">下手${icon('next')}</button><button data-step="${end}">${over?'末手':'最新'}</button>
       </div>
+      <div class="replay-extra">
       ${swing?`<button class="swing" data-step="${swing}">${icon('stats')}最大变化 · 第 ${swing} 手　${delta(swing)>0?'+':''}${delta(swing)} 点</button>`:''}
-      <small>${over?'本局结束。退出对局或重开后，复盘记录将清空。':'只显示打开时的局面，AI 会继续走棋。关闭复盘即可回到对局。'}</small>
+      ${highlight?`<button class="revisit" data-step="${highlight.ply}">${icon('spark')}第 ${highlight.ply} 手 · ${highlight.skill?.name||highlight.move.label}</button>`:''}
+      </div>
+      <small>${archived?'棋谱随剧情进度保存，改写路线会清除之后的棋谱。':over?'本局结束。退出对局或重开后，复盘记录将清空。':'只显示打开时的局面，AI 会继续走棋。关闭复盘即可回到对局。'}</small>
     </div>
   </div>`);
   const get=q=>sheet.querySelector(q);
   const frame=get('iframe'), seek=get('input'), play=get('.play'), plot=get('svg.replay-plot');
-  let cursor=end, timer=null;
+  const rules=createXiangqi(classic?'?mode=classic':'?mode=kw');
+  let cursor=end,timer=null,showTrace=true;
   const rate = addReplayRate(get('.sheet-head'),get('[data-action=close-sheet]'),()=>{
     if (timer) start();
   });
   function start() {
     clearInterval(timer);
     buttonLabel(play,'pause','暂停');
-    timer=setInterval(()=>sheet.open?draw(cursor+1):stop(),1000/rate());
+    timer=setInterval(()=>sheet.open?draw(cursor+1,'play'):stop(),1000/rate());
   }
-  function position(){
+  function position(motion){
     const {board,lastMove}=frames[cursor];
-    frame.contentWindow?.postMessage({type:'game-command',command:'position',board,lastMove},'*');
+    const prev=frames[cursor-1],move=moves[cursor-1]?.played;
+    const trace=move&&BoardAssist.annotate(rules,prev?.board,move,board);
+    const show=get('.review-trace');
+    show.disabled=!trace;
+    const again=get('.review-again');
+    again.disabled=!trace;
+    again.hidden=SoulStage.reduced();
+    show.setAttribute('aria-pressed',String(showTrace));
+    show.querySelector('span').textContent=!trace?'走法标记':trace.title;
+    show.setAttribute('aria-label',!trace?'走法标记':(showTrace?'隐藏走法 · ':'显示走法 · ')+trace.title);
+    const phases=trace?Math.max(1,trace.path.length-1,trace.rounds,trace.wave.length||trace.passenger?2:1):1;
+    const ms=motion==='play'?Math.min(833,395*phases)/rate():motion==='single'?Math.min(3400,540+350*phases)/rate():0;
+    BoardAssist.position(frame,board,lastMove,trace,prev?.board,showTrace,ms);
+    if(motion&&trace){
+      if(trace.awake&&trace.action)playAccent(trace.action);
+      playStone(trace.impact.length>0);
+    }
   }
   function stop(){
     clearInterval(timer);
     timer=null;
     buttonLabel(play,cursor===end?'restart':'play',cursor===end?'重播':'播放');
   }
-  function draw(i){
+  function draw(i,motion){
     cursor=Math.max(0,Math.min(end,i));
     const m=moves[cursor-1];
     seek.value=cursor;
@@ -112,25 +136,29 @@ function showReview({frames,moves,side,classic,over}) {
     for(const a of ['x1','x2']) plot.querySelector('line').setAttribute(a,x(cursor));
     plot.querySelector('circle').setAttribute('cx',x(cursor));
     plot.querySelector('circle').setAttribute('cy',y(cursor));
+    if (highlight) get('.revisit').classList.toggle('here',cursor===highlight.ply);
     if (swing) get('.swing').classList.toggle('here',cursor===swing);
     for(const btn of sheet.querySelectorAll('.replay-actions [data-step],.replay-actions [data-skip]')){
       btn.disabled=btn.dataset.step!==undefined ? +btn.dataset.step===cursor : +btn.dataset.skip<0?cursor===0:cursor===end;
     }
     if(cursor===end || !timer) stop();
-    position();
+    position(motion);
   }
-  frame.addEventListener('load',position);
+  frame.addEventListener('load',()=>position(startPly?'single':''));
   sheet.addEventListener('close',stop);
   sheet.addEventListener('click',e=>{
     const btn=e.target.closest('button');
     if(!btn) return;
+    if(btn.classList.contains('review-again')){stop();position('single');return}
+    if(btn.classList.contains('review-trace')){showTrace=!showTrace;position();return}
     if(btn===play){
       if(timer) return stop();
       if(cursor===end) draw(0);
       start();
     }else if(btn.dataset.step!==undefined || btn.dataset.skip){
       stop();
-      draw(btn.dataset.skip?cursor+Number(btn.dataset.skip):Number(btn.dataset.step));
+      draw(btn.dataset.skip?cursor+Number(btn.dataset.skip):Number(btn.dataset.step),
+        btn.dataset.skip==='1'?'play':btn.classList.contains('revisit')?'single':'');
     }
   });
   seek.oninput=()=>{stop();draw(+seek.value)};
@@ -139,5 +167,6 @@ function showReview({frames,moves,side,classic,over}) {
     const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(plot.getScreenCTM().inverse());
     draw(Math.round(end*pt.x/300));
   };
-  draw(end);
+  draw(startPly??highlight?.ply??end);
+  return sheet;
 }

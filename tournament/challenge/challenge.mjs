@@ -16,6 +16,8 @@ import {
   version,
   leagueOpenings,
   offline,
+  hasExternalInterface,
+  timingSummary,
 } from './match.mjs';
 
 const file = (name) => path.join(contest, name);
@@ -30,9 +32,11 @@ const validRound = (round) =>
   Array.isArray(round.identity) &&
   round.identity.length === 3 &&
   round.identity.every((s) => typeof s === 'string' && s.trim() && s.length <= 80 && !/[\r\n]/.test(s));
+const template = fs.readFileSync(files.starter, 'utf8').trim();
 const validSource = (src, round) =>
   typeof src?.code === 'string' &&
-  src.code.length > 0 &&
+  src.code.trim().length > 0 &&
+  src.code.trim() !== template &&
   Buffer.byteLength(src.code, 'utf8') <= 4 * 1024 * 1024 &&
   Number.isFinite(src.stamp) &&
   src.stamp >= round.start &&
@@ -44,18 +48,31 @@ const readRound = () => {
   return round;
 };
 function snapshot(round) {
-  if (!fs.existsSync(strategy)) return;
+  // Editors can atomically replace or temporarily remove the file. Retain
+  // the last complete UTF-8 snapshot when that happens around the deadline.
+  try {
+    return takeSnapshot(round);
+  } catch (error) {
+    if (!['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+  }
+}
+function takeSnapshot(round) {
   const stat = fs.statSync(strategy);
   if (
+    !stat.isFile() ||
     stat.mtimeMs < round.start ||
     stat.mtimeMs > round.deadline ||
     stat.size > 4 * 1024 * 1024 ||
     !stat.size
   )
     return;
-  const code = fs.readFileSync(strategy, 'utf8');
-  if (fs.statSync(strategy).mtimeMs !== stat.mtimeMs) return;
-  return { code, stamp: stat.mtimeMs };
+  const bytes = fs.readFileSync(strategy);
+  const end = fs.statSync(strategy);
+  if (end.mtimeMs !== stat.mtimeMs || end.ino !== stat.ino || bytes.length !== stat.size) return;
+  const code = bytes.toString('utf8');
+  if (!Buffer.from(code, 'utf8').equals(bytes)) return;
+  const src = { code, stamp: stat.mtimeMs };
+  return validSource(src, round) ? src : undefined;
 }
 
 // Only one of the timer, manual submission and cancellation may finalize a round.
@@ -63,7 +80,7 @@ function finalize(round, cancel = false) {
   if (fs.existsSync(finish)) return;
   const draft = file('draft.json');
   const source = cancel ? null : snapshot(round) || (fs.existsSync(draft) ? read(draft) : null);
-  if (!cancel && !source) throw Error('没有找到截止前的策略');
+  if (!cancel && !source) throw Error('没有找到截止前的有效策略。空文件、未改模板或非 UTF-8 文件不计。');
   if (!cancel && !validSource(source, round)) throw Error('快照无效或超出计时区间');
   const result = cancel
     ? { cancelled: true }
@@ -112,11 +129,11 @@ async function watch() {
         if (!fs.existsSync(marker)) write(marker, { detected: Date.now() });
       }
       const current = snapshot(round);
-      if (current && current.stamp !== last) {
+      if (current && (current.stamp !== last?.stamp || current.code !== last?.code)) {
         const tmp = file('draft.tmp');
         fs.writeFileSync(tmp, JSON.stringify(current));
         fs.renameSync(tmp, file('draft.json'));
-        last = current.stamp;
+        last = current;
       }
     } catch (e) {
       if (remaining <= 0) throw e;
@@ -132,6 +149,7 @@ function status() {
   }
   const round = readRound();
   const left = round.deadline - Date.now();
+  if (fs.existsSync(file('network-violation.json'))) console.log('发现外部网卡记录，本场无法计分。');
   if (fs.existsSync(finish)) {
     if (read(finish).cancelled) {
       console.log('已取消');
@@ -147,20 +165,55 @@ function status() {
       Math.max(0, Math.ceil(left / 1000)),
       '截止',
       new Date(round.deadline).toISOString(),
-      left <= 0 ? '请运行 node challenge.mjs submit 补封截止前版本' : '',
+      left <= 0
+        ? '请运行 node challenge.mjs submit 补封截止前版本'
+        : snapshot(round)
+          ? '交卷文件已更新'
+          : '当前未检测到有效新稿，未改模板不能交卷',
     );
 }
 
-function play(args) {
-  if (fs.existsSync(contest)) throw Error('此目录已有场次，请用 status 查看。新场次请重新解压。');
+function checkPackage() {
   if (Number(process.versions.node.split('.')[0]) < 24) throw Error('需要 Node.js 24 或更新版本');
+  if (
+    !fs.existsSync(path.join(import.meta.dirname, 'assets', 'engine.js')) ||
+    ['index.html', 'assets/search-core.js', 'assets/search-data.js'].some((name) =>
+      fs.existsSync(path.join(import.meta.dirname, name)),
+    )
+  )
+    throw Error('请只解压独立挑战包，选手目录不能含有游戏程序。');
+  if (!fs.existsSync(path.join(import.meta.dirname, 'README.md'))) throw Error('挑战包缺少说明文件');
+  if (fs.existsSync(contest)) throw Error('此目录已有场次，请用 status 查看。新场次请重新解压。');
+  if (fs.existsSync(path.join(import.meta.dirname, 'league')))
+    throw Error('此目录已有赛程，请用新目录参赛。');
+  fs.accessSync(import.meta.dirname, fs.constants.W_OK);
+  const lines = leagueOpenings();
+  console.log(
+    'Node',
+    process.versions.node,
+    '｜七魂全开｜' + lines.length + ' 组配对开局｜包版本',
+    version.slice(0, 12),
+  );
   check(files.starter);
+}
+function doctor() {
+  checkPackage();
+  offline();
+  console.log('本机检查通过，未计时。主办方仍须确认工具断网，选手只可读取解压目录。');
+}
+
+function play(args) {
+  checkPackage();
   const identity = args.filter((x) => x !== '--confirm');
   if (identity.length !== 3 || identity.some((v) => !v.trim() || v.length > 80 || /[\r\n]/.test(v)))
     throw Error('填写模型、Harness、思考档位三个字段，不清楚的填「未注明」。');
   console.log('选手', identity, '开发限时 60 分钟，不自动上传。输出', contest);
   if (!args.includes('--confirm')) {
-    console.log('预检通过，尚未计时。得到明确授权后在原命令末尾添加 --confirm。');
+    console.log(
+      hasExternalInterface()
+        ? '程序预检通过，尚未计时。当前仍有外部网卡，须在隔离环境中开赛。'
+        : '预检通过，尚未计时。获得开赛授权后在原命令末尾加 --confirm。',
+    );
     return;
   }
   offline();
@@ -182,9 +235,18 @@ function play(args) {
 
 function report(folder, entries, verify) {
   const names = entries.map((entry, i) => ('P' + (i + 1) + ' ' + entry.identity[0]).slice(0, 48));
-  const paths = entries.map((entry, i) =>
-    stage(path.join(folder, 'P' + (i + 1)), 'strategy.cjs', entry.code),
-  );
+  const paths = entries.map((entry, i) => {
+    const dir = path.join(folder, 'P' + (i + 1));
+    if (!verify) return stage(dir, 'strategy.cjs', entry.code);
+    const strategy = path.join(dir, 'strategy.cjs');
+    if (
+      digest(fs.readFileSync(strategy)) !== entry.digest ||
+      digest(fs.readFileSync(path.join(dir, 'engine.js'))) !== digest(fs.readFileSync(files.engine))
+    )
+      throw Error('赛程中的棋手或规则与封卷版本不符');
+    return strategy;
+  });
+  const clocks = names.map(() => []);
   const rows = names.map((name, i) => ({
     name,
     identity: entries[i].identity,
@@ -193,6 +255,9 @@ function report(folder, entries, verify) {
     wins: 0,
     draws: 0,
     losses: 0,
+    redPoints: 0,
+    blackPoints: 0,
+    faults: 0,
   }));
   const results = [];
   const linesByPair = leagueOpenings();
@@ -202,14 +267,28 @@ function report(folder, entries, verify) {
       for (const [k, opening] of linesByPair.entries()) {
         const group = k === 0 ? base : path.join(base, 'opening-' + (k + 1));
         if (!verify) fs.mkdirSync(group, { recursive: true });
-        const { games } = pair(group, [names[i], names[j]], [paths[i], paths[j]], 2000, { verify, opening });
+        const { games, clocks: pairTimes } = pair(group, [names[i], names[j]], [paths[i], paths[j]], 2000, {
+          verify,
+          opening,
+        });
         for (const { red, black, result, moves } of games) {
+          for (const [turn, t] of pairTimes[red].entries()) {
+            const seat = turn % 2 ? black : red;
+            clocks[seat === 0 ? i : j].push(t);
+          }
           const first = rows[red === 0 ? i : j],
             second = rows[black === 0 ? i : j];
           for (const [side, row] of [
             ['red', first],
             ['black', second],
           ]) {
+            row[side + 'Points'] += !result.winner ? 0.5 : result.winner === side ? 1 : 0;
+            if (
+              result.winner &&
+              result.winner !== side &&
+              ['超时', '程序错误', '非法着法'].includes(result.reason)
+            )
+              row.faults++;
             if (!result.winner) {
               row.draws++;
               row.points += 0.5;
@@ -228,24 +307,48 @@ function report(folder, entries, verify) {
         }
       }
     }
+  rows.forEach((row, i) => (row.timing = timingSummary(clocks[i], 2000)));
   rows.sort((a, b) => b.points - a.points);
   const summary = { version, timeout: 2000, rows, results };
   const out = path.join(folder, 'report.json');
   if (verify || fs.existsSync(out)) {
     if (!isDeepStrictEqual(read(out), summary)) throw Error('成绩与复盘不符');
-    console.log('对局及计分核验通过');
   } else if (!fs.existsSync(out)) {
     write(out, summary);
   }
-  const lines = ['# AI 棋圣争霸赛', ''];
+  const lines = [
+    '# AI 棋圣争霸赛',
+    '',
+    '七魂全开 · 每手 2 秒。计时包含进程启动、输入与输出。用时和程序失误单列，排名只按总分。',
+    '',
+  ];
   for (const row of rows)
     lines.push(
       row.name + ' · ' + row.points + ' 分，' + row.wins + ' 胜 ' + row.draws + ' 和 ' + row.losses + ' 负',
       '',
+      '执红 ' +
+        row.redPoints +
+        ' 分，执黑 ' +
+        row.blackPoints +
+        ' 分。程序失误 ' +
+        row.faults +
+        ' 局。' +
+        (row.timing.turns
+          ? '用时中位数 ' +
+            row.timing.medianMs +
+            ' 毫秒，95 分位 ' +
+            row.timing.p95Ms +
+            ' 毫秒，最大 ' +
+            row.timing.maxMs +
+            ' 毫秒。'
+          : '未调用。'),
+      '',
     );
   for (const g of results)
     lines.push(
-      '红 ' +
+      '开局 ' +
+        g.opening +
+        ' · 红 ' +
         g.red +
         ' 对 黑 ' +
         g.black +
@@ -258,8 +361,14 @@ function report(folder, entries, verify) {
         '）',
       '',
     );
-  fs.writeFileSync(path.join(folder, 'analysis.md'), lines.join('\n'));
-  console.log(lines.join('\n'));
+  const analysis = path.join(folder, 'analysis.md');
+  if (verify) {
+    if (fs.readFileSync(analysis, 'utf8') !== lines.join('\n')) throw Error('成绩说明与复算结果不符');
+    console.log('对局及计分核验通过');
+  } else {
+    fs.writeFileSync(analysis, lines.join('\n'));
+    console.log(lines.join('\n'));
+  }
 }
 
 function league(args, verify) {
@@ -267,9 +376,16 @@ function league(args, verify) {
   const dirs = args.map((name) => fs.realpathSync(name));
   if (new Set(dirs).size !== dirs.length) throw Error('同一场次重复报名');
   const entries = dirs.map(sealed);
+  const signatures = entries.map((x) => JSON.stringify([x.identity, x.digest, x.submitted, x.stamp]));
+  if (new Set(signatures).size !== entries.length) throw Error('同一份封卷不能重复报名');
   const folder = path.join(import.meta.dirname, 'league');
   const manifest = path.join(folder, 'entries.json');
-  const ids = entries.map((x) => ({ identity: x.identity, digest: x.digest }));
+  const ids = entries.map((x) => ({
+    identity: x.identity,
+    digest: x.digest,
+    submitted: x.submitted,
+    stamp: x.stamp,
+  }));
   if (!fs.existsSync(folder) && !verify) {
     fs.mkdirSync(folder);
     write(manifest, ids);
@@ -279,6 +395,7 @@ function league(args, verify) {
 }
 
 async function main([cmd, ...args]) {
+  if (cmd === 'doctor') return doctor();
   if (cmd === 'play')
     return play(args.some((x) => x !== '--confirm') ? args : ['未注明', '未注明', '未注明', ...args]);
   if (cmd === 'timer') return watch();
@@ -293,7 +410,7 @@ async function main([cmd, ...args]) {
     return status();
   }
   if (cmd === 'league' || cmd === 'verify-league') return league(args, cmd === 'verify-league');
-  throw Error('node challenge.mjs play | status | submit | stop | league | verify-league');
+  throw Error('node challenge.mjs doctor | play | status | submit | stop | league | verify-league');
 }
 main(process.argv.slice(2)).catch((error) => {
   console.error(error.message);

@@ -865,7 +865,15 @@ dialog.game-info-panel:not([open]) {
   --edge: #1a6756;
   --label: #fff8d9;
 }
-.special-tray .nav-btn[data-sector='explode'] {
+.special-tray .nav-btn[data-risk='hurt'] {
+  --surface-top: #ffda8a;
+  --surface-bottom: #ebb55c;
+  --base: #a5692a;
+  --edge: #bb7b26;
+  --label: #5b3218;
+}
+.special-tray .nav-btn[data-sector='explode']:not([data-risk='hurt']),
+.special-tray .nav-btn[data-risk='fatal'] {
   --surface-top: #d7522b;
   --surface-bottom: #aa321b;
   --base: #7c2315;
@@ -1112,8 +1120,14 @@ dialog.game-info-panel:not([open]) {
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
+.arena .duel .long-name {
+  font-size: min(1em, 14px);
+  text-wrap: balance;
+}
 .arena .duel strong {
   font-size: 25px;
+  font-variant-numeric: tabular-nums;
+  word-spacing: -0.12em;
 }
 .arena .games {
   gap: 8px;
@@ -1125,6 +1139,7 @@ dialog.game-info-panel:not([open]) {
   margin-left: 0;
 }
 .arena #verdict {
+  overflow-wrap: anywhere;
   font-size: 15px;
 }
 .arena .commentary-box {

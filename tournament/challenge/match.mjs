@@ -50,7 +50,7 @@ export function check(file, timeout = 1000) {
   const match = createMatch(engine);
   takeTurn(match, file, 'kw', timeout);
   if (!match.moves.length) throw Error('首手检查失败，' + match.result.reason);
-  console.log('首手检查通过', match.moves[0]);
+  console.log('首手检查通过。');
 }
 
 export function verifyGame(game, red) {
@@ -142,23 +142,39 @@ export function pair(
   timeout,
   { verify = false, guard = () => {}, opening = [] } = {},
 ) {
-  const games = [];
+  const games = [],
+    clocks = [];
   for (const red of [0, 1]) {
     const file = path.join(folder, 'game-' + (red + 1) + '.json');
     guard();
-    let game;
+    let game,
+      times = [];
     if (fs.existsSync(file)) {
-      game = read(file);
+      ({ game, times } = read(file));
       verifyGame(game, red);
     } else {
       if (verify) throw Error('缺少已完成的对局');
       console.log('第' + (red + 1) + '局，' + players[red] + '执红');
-      game = playGame(bots, red, 'kw', timeout, guard, opening);
+      game = playGame(bots, red, 'kw', timeout, guard, opening, times);
       guard();
       verifyGame(game, red);
-      write(file, game);
+      write(file, { game, times });
     }
     if (!isDeepStrictEqual(game.moves.slice(0, opening.length), opening)) throw Error('配对开局不符');
+    const fault = ['超时', '程序错误', '非法着法'].includes(game.result.reason);
+    const calls = game.moves.length - opening.length + (fault ? 1 : 0);
+    if (
+      !Array.isArray(times) ||
+      times.length !== calls ||
+      times.some(
+        (v, i) =>
+          !Number.isFinite(v) ||
+          v < 0 ||
+          (v > timeout && !(game.result.reason === '超时' && i === calls - 1)),
+      )
+    )
+      throw Error('计时记录与对局不符');
+    clocks.push(times);
     games.push(game);
     console.log(game.moves.length, '手', game.result.winner || '和', game.result.reason);
   }
@@ -169,6 +185,8 @@ export function pair(
     timeout,
     players,
     games,
+    clocks,
+    openingPlies: opening.length,
     scores: matchScores(games),
   };
   const replay = path.join(folder, 'replay.json');
@@ -192,4 +210,159 @@ export function stage(folder, filename, code) {
     if (digest(fs.readFileSync(file)) !== digest(body)) throw Error('文件已改变 ' + path.basename(file));
   }
   return target;
+}
+
+// Neutral paired starts for development. No policy or opponent is bundled.
+// Generate from both players' public candidate lists. Reject lost material,
+// immediate threats, repeats within a line and duplicate starting positions.
+export function practiceStarts(count, seed) {
+  if (
+    !Number.isInteger(count) ||
+    count < 1 ||
+    count > 128 ||
+    !Number.isInteger(seed) ||
+    seed < 0 ||
+    seed > 0xffffffff
+  )
+    throw Error('练习需 1 到 128 组开局，种子为 0 到 4294967295 的整数');
+  let s = seed;
+  const rnd = (n) => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return Math.floor((s / 4294967296) * n);
+  };
+  const key = (b, turn) => turn + JSON.stringify(b.flat().map((p) => p && [p.owner, p.type, ...p.groups]));
+  const used = new Set([key(engine.initBoard(), 'red')]);
+  const starts = [[]];
+  for (let retry = 0; starts.length < count && retry < count * 20; retry++) {
+    const match = createMatch(engine),
+      seen = new Set([key(match.board, match.turn)]);
+    const depth = 2 + 2 * ((starts.length - 1) % 3);
+    for (let ply = 0; ply < depth; ply++) {
+      const options = match.choices().map((move, index) => ({ move, index }));
+      let advanced = false;
+      while (options.length) {
+        const { move: m, index } = options.splice(rnd(options.length), 1)[0];
+        if (m.kind === 'eat' || m.kind === 'explode') continue;
+        const out = engine.applyMove(match.board, m.srcCol, m.srcRow, m);
+        if (out.kingCaptured || out.board.flat().reduce((n, p) => n + (p?.layer || 0), 0) !== 32) continue;
+        if (
+          engine.assessKingDanger(out.board, 'red') !== 'safe' ||
+          engine.assessKingDanger(out.board, 'black') !== 'safe'
+        )
+          continue;
+        const next = key(out.board, engine.enemy(match.turn));
+        if (seen.has(next)) continue;
+        seen.add(next);
+        match.play(index);
+        advanced = true;
+        break;
+      }
+      if (!advanced) break;
+    }
+    if (match.moves.length !== depth || match.turn !== 'red' || match.result) continue;
+    const last = key(match.board, match.turn);
+    if (used.has(last)) continue;
+    used.add(last);
+    starts.push([...match.moves]);
+  }
+  if (starts.length !== count) throw Error('练习开局生成不足，请换种子');
+  return starts;
+}
+
+// This in-process helper uses two versions written by the same entrant.
+// It reports elapsed time for diagnosis. Only the separate-process referee
+// enforces a deadline on individual moves.
+export function compareVersions(
+  folder,
+  sources,
+  { timeout = 20, count = 3, seed = 1, guard = () => {} } = {},
+) {
+  guard();
+  if (!Number.isInteger(timeout) || timeout < 1 || timeout > 3000) throw Error('练习每手需 1 到 3000 毫秒');
+  if (sources.length !== 2 || sources.some((x) => !Buffer.isBuffer(x))) throw Error('需要自己的两份版本');
+  if (sources[0].equals(sources[1])) throw Error('两份策略相同，请使用 fast 自对弈');
+  const starts = practiceStarts(count, seed);
+  const bots = sources.map((body, i) => stage(path.join(folder, 'v' + i), 'strategy.cjs', body));
+  const names = ['当前', '历史'];
+  const score = { wins: 0, draws: 0, losses: 0, points: 0 };
+  const totals = { all: { ...score }, red: { ...score }, black: { ...score } };
+  const clocks = [[], []],
+    reasons = {},
+    pairs = [];
+  for (const [i, opening] of starts.entries()) {
+    const games = [];
+    for (const red of [0, 1]) {
+      guard();
+      const handles = bots.map((script, j) => {
+        delete load.cache[load.resolve(script)];
+        const fn = load(script);
+        if (typeof fn !== 'function') throw Error('版本需要导出同步走法函数');
+        return (input) => {
+          const t = performance.now();
+          try {
+            return fn(input);
+          } finally {
+            clocks[j].push(performance.now() - t);
+          }
+        };
+      });
+      const game = spar(handles[red], handles[1 - red], { timeout, opening, guard });
+      game.red = red;
+      game.black = 1 - red;
+      verifyGame(game, red);
+      const side = red === 0 ? 'red' : 'black';
+      const { winner, reason } = game.result;
+      reasons[reason] = (reasons[reason] || 0) + 1;
+      for (const row of [totals.all, totals[side]]) {
+        row[!winner ? 'draws' : winner === side ? 'wins' : 'losses']++;
+        row.points += !winner ? 0.5 : winner === side ? 1 : 0;
+      }
+      games.push(game);
+    }
+    guard();
+    const group = 'pair-' + (i + 1),
+      dir = path.join(folder, group);
+    fs.mkdirSync(dir);
+    const scores = matchScores(games);
+    write(path.join(dir, 'replay.json'), {
+      format: 'kw-duel-1',
+      rules: engine.rulesVersion,
+      mode: 'kw',
+      training: true,
+      openingPlies: opening.length,
+      timeout,
+      players: names,
+      games,
+      scores,
+    });
+    pairs.push({ group, opening, plies: games.map((g) => g.moves.length), scores });
+  }
+  const timings = clocks.map((a) => timingSummary(a, timeout));
+  const report = {
+    training: true,
+    version,
+    seed,
+    count,
+    timeout,
+    digests: sources.map(digest),
+    totals,
+    timings,
+    reasons,
+    pairs,
+  };
+  guard();
+  write(path.join(folder, 'report.json'), report);
+  return report;
+}
+
+export function timingSummary(samples, limit) {
+  const a = [...samples].sort((a, b) => a - b);
+  const at = (p) => (a.length ? +a[Math.ceil(a.length * p) - 1].toFixed(3) : null);
+  return {
+    turns: a.length,
+    medianMs: at(0.5),
+    p95Ms: at(0.95),
+    maxMs: at(1),
+    over: a.filter((v) => v > limit).length,
+  };
 }

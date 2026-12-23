@@ -23,6 +23,7 @@ function boardEffects(surface, px, py, cell, quiet) {
   let queue = [],
     raf = 0;
   function tick(now) {
+    if(quiet())return clear();
     g.clearRect(0, 0, canvas.width / 2, canvas.height / 2);
     queue = queue.filter((effect) => {
       const t = (now - effect.start) / effect.ms;
@@ -137,7 +138,8 @@ function boardEffects(surface, px, py, cell, quiet) {
       const d = Math.max(Math.abs(m.col - target.col), Math.abs(m.row - target.row));
       if (d === 1 || d === m.layers) beam(m, target, ink, 360 + d * 45, 0, protect);
       if (board?.[target.row]?.[target.col]) {
-        ring(target.col, target.row, type, false, 45 * d);
+        if(board[target.row][target.col].owner!==board[m.row][m.col]?.owner)
+          ring(target.col, target.row, type, false, 45 * d);
         continue;
       }
       add(
@@ -190,6 +192,135 @@ function boardEffects(surface, px, py, cell, quiet) {
       });
     }
   }
+  // A short, tapered wake behind a piece. Offsets are perpendicular to
+  // travel, so flipping the camera never reverses impact direction.
+  function wake(a,b,type,ms,lift,protect=[]){
+    const x=px(a.col),y=py(a.row),dx=px(b.col)-x,dy=py(b.row)-y;
+    const dist=Math.hypot(dx,dy);
+    if(dist<2)return;
+    const ink=colors[type],nx=-dy/dist,ny=dx/dist;
+    const point=(u,shift)=>{
+      const e=u<.5?2*u*u:1-2*(1-u)**2;
+      return [x+e*dx+nx*shift,y+e*dy+ny*shift-4*u*(1-u)*lift];
+    };
+    add(ms+150,t=>{
+      const v=t*(ms+150)/ms,k=Math.min(1,v),tail=Math.max(0,v-.59);
+      if(tail>=k)return;
+      g.globalAlpha=Math.min(1,t*8,(1-t)*2.3);
+      g.lineCap='round';g.lineJoin='round';
+      g.beginPath();g.rect(0,0,600,664);
+      for(const p of protect){
+        const u=px(p.col),v=py(p.row);
+        g.moveTo(u+20,v);g.arc(u,v,20,0,tau);
+      }
+      g.clip('evenodd');
+      for(const j of [-1,0,1]){
+        g.beginPath();
+        for(let i=0;i<=14;i++){
+          const progress=i/14,u=tail+(k-tail)*progress;
+          const width=j*(10+9*progress)+Math.sin(u*6+j)*3.5;
+          const [a,b]=point(u,width);
+          g.lineTo(a,b);
+        }
+        g.shadowColor=ink;g.shadowBlur=9;
+        g.lineWidth=(j?3:7);g.strokeStyle=ink+(j?'aa':'a0');g.stroke();
+        g.strokeStyle=gold;g.lineWidth=j?1.3:2.25;g.stroke();
+      }
+      g.shadowBlur=3;
+      for(let j=0;j<5;j++){
+        const [a,b]=point(tail+(k-tail)*j*.2,(j%2?1:-1)*(4+j*3));
+        spark(a,b,1.5+(j%3)*1.4);
+      }
+    });
+  }
+
+  function scatter(c,r,type,large=false){
+    const x=px(c),y=py(r),ink=colors[type],n=large?15:9;
+    add(large?470:330,t=>{
+      g.globalAlpha=Math.min(1,(1-t)*2);
+      for(let i=0;i<n;i++){
+        const angle=(tau*i)/n+.33;
+        const reach=15+(1-(1-t)**2)*(19+(i%4)*5);
+        const a=x+reach*Math.cos(angle),b=y+reach*Math.sin(angle)-14*t+24*t*t;
+        g.save();g.translate(a,b);g.rotate(angle+4*t);
+        const w=(1-t*.9)*(large?4.3:3.3);
+        if(i%3===0)spark(0,0,w*1.75);
+        else{
+          g.fillStyle=i%2?ink:gold;
+          g.beginPath();g.moveTo(-w*1.8,0);g.quadraticCurveTo(0,-w*1.4,w*1.3,0);g.quadraticCurveTo(0,w,-w*1.8,0);g.fill();
+        }
+        g.restore();
+      }
+    });
+  }
+
+  // Each new soul has a brief seal on the board, outside the glyph.
+  function seal(c,r,type,delay=0){
+    const x=px(c),y=py(r),ink=colors[type];
+    const n={B:4,A:4,P:6,H:5,K:8,R:6,C:8}[type];
+    add(1080,t=>{
+      g.translate(x,y);
+      const k=1-(1-t)**3,q=27+9*Math.sin(Math.PI*t);
+      g.rotate((type==='A'?Math.PI/4:0)+.75*(1-k));
+      g.globalAlpha=Math.sin(Math.PI*t)**.55;
+      g.lineWidth=1.45;g.shadowColor=ink;g.shadowBlur=10;
+      for(let i=0;i<n;i++){
+        g.rotate(tau/n);
+        g.beginPath();g.moveTo(q-4,0);
+        g.quadraticCurveTo(q+5,-6,q+12,0);
+        g.quadraticCurveTo(q+5,6,q-4,0);
+        g.strokeStyle=ink;g.fillStyle=gold;g.fill();g.stroke();
+        if(i%2===0)spark(q+15,0,3+3*Math.sin(Math.PI*t));
+      }
+    },delay);
+  }
+
+  // Short bursts tag contact points, not the whole screen.
+  function recoil(from,to,type){
+    const x=px(from.col),y=py(from.row),dx=px(to.col)-x,dy=py(to.row)-y;
+    if(!dx&&!dy)return;
+    const angle=Math.atan2(dy,dx);
+    add(325,t=>{
+      g.translate(x,y);g.rotate(angle);g.globalAlpha=1-t;
+      g.lineCap='round';g.shadowBlur=8;g.shadowColor=colors[type];
+      for(let i=-2;i<=2;i++){
+        const dist=20+(1-(1-t)**2)*(30+4*(i%2));
+        const tilt=i*.33;
+        g.beginPath();
+        g.moveTo(Math.cos(tilt)*dist,Math.sin(tilt)*dist);
+        g.lineTo(Math.cos(tilt)*(dist+15*(1-t)),Math.sin(tilt)*(dist+15*(1-t)));
+        g.strokeStyle=colors[type];g.lineWidth=4;g.stroke();
+        g.strokeStyle='#fff2a0';g.lineWidth=2;g.stroke();
+      }
+    });
+  }
+  function hoof(p,i){
+    const x=px(p.col),y=py(p.row);
+    add(310,t=>{
+      g.translate(x,y);g.globalAlpha=1-t;
+      g.rotate(t*.72+(i%2?1.3:-1.3));
+      g.beginPath();g.ellipse(0,17+5*t,23+14*t,7+6*t,0,0,Math.PI);
+      g.strokeStyle='#0d7460';g.lineWidth=5;g.stroke();
+      g.strokeStyle='#fff2ae';g.lineWidth=2;g.stroke();
+      spark(25+t*9,18,6);spark(-25-t*9,18,6);
+    });
+  }
+  function impact(trace){
+    if(!trace||quiet())return;
+    const {to,origin,kind}=trace;
+    if(kind==='explode')return;
+    if(kind==='stack'||kind==='merge'||trace.growth){
+      const land=trace.push.at(-1)||to;
+      seal(land.col,land.row,trace.growth?'K':origin);
+    }
+    for(const h of trace.impact){
+      if(!h.moving&&(h.row!==to.row||h.col!==to.col)&&kind!=='charge')continue;
+      const s=h.moving?(kind==='charge'?trace.target:trace.from):h;
+      if(h.gone)scatter(s.col,s.row,origin,!!trace.result);
+      if(!h.gone||h.lost>1||h.moving)label(s.col,s.row,'−'+h.lost,false);
+    }
+  }
+
   function label(c, r, text, good) {
     const x = Math.min(560, Math.max(40, px(c) + 19)),
       y = py(r);
@@ -216,7 +347,7 @@ function boardEffects(surface, px, py, cell, quiet) {
         q = after[r][c];
       if (!p) continue;
       const lost = p.layer - (q && q.owner === p.owner && p.type === q.type ? q.layer : 0);
-      if (lost > 0) label(c, r, '−' + lost, false);
+      if (lost > 0) {label(c, r, '−' + lost, false); if(!q)scatter(c,r,p.type);}
     }
   }
   function reveal(piece) {
@@ -230,6 +361,7 @@ function boardEffects(surface, px, py, cell, quiet) {
   }
   return {
     clear,
+    scatter,seal,wake,recoil,impact,hoof,
     ring,
     wave,
     blast,
@@ -247,60 +379,7 @@ let threatView = null;
 function cycleThreat() {
   if (game.gameOver || anim.playing || isAITurn() || game.kingDanger === 'safe') return;
   if (!threatView) {
-    const target = findKing(game.board, game.turn);
-    if (!target) return;
-    const owner = enemy(game.turn),
-      lines = [],
-      ids = new Set();
-    for (const move of genAll(game.board, owner)) {
-      const piece = game.board[move.srcRow][move.srcCol];
-      const out = applyMove(game.board, move.srcCol, move.srcRow, move, move.kind === 'explode');
-      const fatal = out.kingCaptured === game.turn;
-      if (
-        game.kingDanger === 'fatal'
-          ? !fatal
-          : out.kingCaptured === 'draw' || out.board[target.row][target.col]?.layer >= target.layer
-      )
-        continue;
-      const id = [move.srcCol, move.srcRow, move.col, move.row, move.kind].join('/');
-      if (ids.has(id)) continue;
-      ids.add(id);
-      const actor = CHARS[owner][piece.type],
-        a = { col: move.srcCol, row: move.srcRow };
-      const path = [a, move],
-        areas = [],
-        rings = [a];
-      let label = actor + '可直接进攻';
-      if (move.kind === 'explode') {
-        label =
-          out.explosionRound > 1
-            ? actor + '自爆 · 第 ' + out.explosionRound + ' 轮波及将帅'
-            : actor + '可自爆';
-        for (const wave of out.explosionRounds) {
-          areas.push(...wave.sources);
-          rings.push(...wave.sources);
-        }
-        path.length = 0;
-      } else if (move.kind === 'charge') {
-        const ally = game.board[move.row][move.col];
-        path.push(target);
-        rings.push(move);
-        label = actor + '冲撞 · 推' + CHARS[owner][ally.type] + '撞将';
-      } else if (move.col !== target.col || move.row !== target.row) {
-        path.push(target);
-        rings.push(move);
-        label = actor + '落地 · ' + (piece.type === 'A' ? '斜线光波' : '十字地震');
-      } else if (piece.type === 'H' && piece.upgraded) {
-        const steps = findHorsePath(game.board, a.col, a.row, move.col, move.row);
-        if (steps.length > 2) {
-          label = actor + '借力连跳';
-          path.splice(0, 2, ...steps);
-          rings.push(...steps.slice(1, -1));
-        }
-      } else if (piece.type === 'C') label = actor + '可隔子进攻';
-      else if (piece.type === 'K' && Math.abs(a.row - move.row) > 1) label = '将帅照面 · 飞将';
-      lines.push({ path, areas, rings, label });
-    }
+    const lines=MoveTrace.threats({genAll,applyMove,enemy,findKing},game.board,game.turn,game.kingDanger);
     if (!lines.length) return;
     game.phase = 'select';
     game.selected = null;
@@ -314,52 +393,6 @@ function cycleThreat() {
   render();
   postGameStatus();
 }
-function drawThreat() {
-  const { lines, index } = threatView,
-    { path, rings, areas } = lines[index];
-  ctx.save();
-  const ink = game.kingDanger === 'fatal' ? '#bb3c1e' : '#a37305';
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const s of areas) {
-    const d = (s.radius + 0.42) * CELL;
-    ctx.fillStyle = '#fa853419';
-    ctx.strokeStyle = '#d46128b0';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(cx(s.col) - d, cy(s.row) - d, 2 * d, 2 * d, 8);
-    ctx.fill();
-    ctx.stroke();
-  }
-  if (path.length) {
-    ctx.beginPath();
-    for (const p of path) ctx.lineTo(cx(p.col), cy(p.row));
-    ctx.lineWidth = 7;
-    ctx.strokeStyle = '#fff0b8';
-    ctx.stroke();
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = ink;
-    ctx.setLineDash([8, 5]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-  for (const p of rings) {
-    const x = cx(p.col),
-      y = cy(p.row);
-    ctx.beginPath();
-    ctx.arc(x, y, 31, 0, Math.PI * 2);
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = '#fff0b8';
-    ctx.stroke();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = ink;
-    ctx.stroke();
-    if (!game.board[p.row][p.col]) {
-      ctx.fillStyle = ink;
-      ctx.beginPath();
-      ctx.arc(x, y, 6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.restore();
+function visibleThreat() {
+  return threatView && !anim.playing && !game.gameOver ? threatView.lines[threatView.index] : null;
 }

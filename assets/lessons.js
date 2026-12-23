@@ -1,19 +1,19 @@
 // The exercises use a 7 × 5 window on the real board. The red palace is
 // visible in the king exercise, at columns 3–5 and rows 7–9 of the full game.
 const drills = {
-  rook:    { layout:'02R 22P 62p', target:'22', kind:'charge', path:'02 12 22 62',
-    goal:'点友兵，把它推到黑卒的位置。', result:'车停在兵的身后。兵撞掉黑卒，直达右边界。' },
-  horse:   { layout:'03H 23P 42p', target:'42', kind:'eat', path:'03 23 42',
+  rook:    { layout:'02R 22P 62p', target:'22', kind:'charge',
+    goal:'点友兵，把它推到黑卒的位置。', result:'车停在兵原位的左边一格。兵撞掉黑卒，占住了卒的位置。' },
+  horse:   { layout:'03H 23P 42p', target:'42', kind:'eat',
     goal:'借兵再跳一次。直接点黑卒。', result:'马借兵起跳，吃掉黑卒。兵仍在原位。' },
-  cannon:  { layout:'02C 22P 32B 62p', target:'62', kind:'eat', path:'02 62',
+  cannon:  { layout:'02C 22P 32B 62p', target:'62', kind:'eat',
     goal:'越过紧挨的兵和相，点右侧黑卒。', result:'两枚友子合做炮架，炮越过去吃卒，炮架留在原位。' },
-  pawn:    { layout:'22P 11R 32p 43b', target:'22', kind:'explode', zones:['22','32'],
-    goal:'点「爆」，试试连爆能否炸到黑象。', result:'黑卒引发第二次爆炸，波及黑象。友车也被第一波炸掉了。' },
-  advisor: { layout:'23A 21p 43b', target:'32', kind:'move', path:'23 32', zones:['21','41','23','43'],
+  pawn:    { layout:'22P 11R 32p 43b', target:'22', kind:'explode',
+    goal:'点「爆」，试试连爆能否炸到黑象。', result:'第 1 轮，红兵炸掉友车。第 2 轮，黑卒连爆，炸掉黑象。' },
+  advisor: { layout:'23A 21p 43b', target:'32', kind:'move',
     goal:'斜走至金圈，让光波同时打到卒和象。', result:'仕从落点打出四道斜波，卒和象各掉一层，同时离盘。' },
-  bishop:  { layout:'14B 31p 42b 23P', target:'32', kind:'move', path:'14 32', zones:['31','33','22','42'],
+  bishop:  { layout:'14B 31p 42b 23P', target:'32', kind:'move',
     goal:'越过挡眼的兵，跳到金圈震掉两子。', result:'相跃过兵，震掉正上方的卒和右侧的象。友兵不受伤。' },
-  king:    { layout:'33K 42p', target:'42', kind:'eat', path:'33 42',
+  king:    { layout:'33K 42p', target:'42', kind:'eat',
     goal:'在九宫里斜走一步，吃掉黑卒。', result:'帅吃卒后长到两层。右下角的数字就是它现在的层数。' }
 };
 
@@ -35,36 +35,55 @@ function practiceGrid(key){
   const palace=key==='king'?'<path d="M100 100l80 80m0-80-80 80" stroke="#9e6435" stroke-width="1.5"/>':'';
   return '<path d="'+lines+'" fill="none" stroke="#a67e4e"/>'+palace;
 }
+function resolveDrill(key,choice) {
+ const info=drillPosition(key);
+ const {board,col,row,moves,config}=info;
+ const coord=m=>String(m.col-1)+String(m.row-5);
+ const hint=moves.find(m=>coord(m)===config.target&&m.kind===config.kind);
+ const action=moves.find(m=>coord(m)===choice);
+ const move={...action||hint,srcCol:col,srcRow:row,layers:1};
+ const out=drillEngine.applyMove(board,col,row,move,true);
+ const trace=MoveTrace.inspect(board,move,out);
+ return {...info,coord,action,trace,win:!!action&&action===hint,after:action?out.board:board};
+}
 function trialBoard(key,choice='') {
-  const {config,board,source,col,row,moves}=drillPosition(key);
-  const coord=m=>String(m.col-1)+String(m.row-5);
-  const action=moves.find(m=>coord(m)===choice);
-  const after=action ? drillEngine.applyMove(board,col,row,{...action,layers:1}).board : board;
-  const win=action && action.kind===config.kind && choice===config.target;
-  const pos=n=>20+40*Number(n);
-  const route=config.path?.split(' ').map(([x,y])=>pos(x)+','+pos(y)).join(' ');
-  const zones=(config.zones||[]).map(([x,y],i)=>{
-    const s=key==='pawn'?56:18;
-    return `<rect x="${pos(x)-s}" y="${pos(y)-s}" width="${s*2}" height="${s*2}" rx="3" fill="#bf311518" stroke="#b8492e" stroke-dasharray="4 3" style="animation-delay:${i*90}ms"/>`;
+  const {config,board,source,moves,coord,action,win,after,trace}=resolveDrill(key,choice);
+  const x=p=>20+40*(p.col-1),y=p=>20+40*(p.row-5);
+  const points=trace.kind==='charge'?[...trace.path,trace.target,...trace.push]:trace.path;
+  const route=points.map(p=>x(p)+','+y(p)).join(' ');
+  const zones=[...trace.wave,...trace.sources].map((p,i)=>{
+    const s=p.radius?40*p.radius+16:18;
+    return `<rect x="${x(p)-s}" y="${y(p)-s}" width="${s*2}" height="${s*2}" rx="4" fill="#bf311516" stroke="#b8492e" stroke-dasharray="4 3" style="animation-delay:${i*90}ms"/>`;
   }).join('');
   const path=route ? `<polyline points="${route}" fill="none" stroke="#207467" stroke-width="2.5" stroke-dasharray="5 4" />` : '';
   let buttons='';
   for(let y=0;y<5;y++) for(let x=0;x<7;x++) {
     const p=after[y+5][x+1], at=String(x)+String(y);
-    const glyph=p?drillName[p.owner==='red'?p.type:p.type.toLowerCase()]:'';
+    const glyph=p?MatchAlbum.glyph(p):'';
     const playable=!action && moves.some(m=>coord(m)===at);
     const target=at===config.target;
     const arrived=action && p && (!board[y+5][x+1] || p.owner!==board[y+5][x+1].owner);
     const movedAway = at===source || (action?.kind==='charge' && at===choice);
     const removed = action && board[y+5][x+1] && !p && (action.kind==='explode'||!movedAway);
+    const hit=removed&&trace.hits.find(h=>coord(h)===at);
+    const ghost=hit?`<i class="drill-echo" data-team="${hit.owner}" data-round="${hit.round}" aria-hidden="true">${hit.name}<b>${hit.round||'−'+hit.lost}</b></i>`:'';
     const cls=[arrived?'arrived':'',p?.owner||'empty',source===at&&!action?'origin':'',playable?'can':'',target&&playable?'goal':'',removed?'gone':''].join(' ');
-    const label=(p?(p.owner==='red'?'红':'黑')+glyph:'空位')+(target&&playable?'，目标':'')+'，第'+(x+1)+'列第'+(y+1)+'行';
-    buttons+=`<button type="button" class="try-cell ${cls}" data-at="${at}" aria-label="${label}" ${playable?'':'disabled'}>${p?`<span>${glyph}${p.layer>1?'<small>'+p.layer+'</small>':''}</span>`:''}</button>`;
+    const label=(p?(p.owner==='red'?'红':'黑')+glyph:hit?hit.name+(hit.round?'第 '+hit.round+' 轮':'已')+'离盘':'空位')+(target&&playable?'，目标':'')+'，第'+(x+1)+'列第'+(y+1)+'行';
+    buttons+=`<button type="button" class="try-cell ${cls}" data-at="${at}" aria-label="${label}" ${playable?'':'disabled'}>${p?`<span>${glyph}${p.layer>1?'<small>'+p.layer+'</small>':''}</span>`:ghost}</button>`;
   }
-  const feedback=!action?config.goal:win?config.result:'这一步可以走，但没完成目标。点「再试一次」后试试金圈。';
-  return `<div class="trial ${action?'resolved':''}${win?' solved':''}" data-drill="${key}">
+  const hints={
+    rook:'车自己走，兵就留在原地了。试着点一下友兵。',
+    horse:'借兵再跳一次才够远。再试时，直接点黑卒。',
+    cannon:'炮能一次越过两枚紧挨的棋子。瞄准右边的黑卒。',
+    pawn:'要让黑卒跟着炸，得先点「爆」。',
+    king:'帅得亲自吃子才会长一层。试试斜前方的黑卒。',
+    advisor:'想一次打到两枚，试试两条斜线的交点。',
+    bishop:'想一次震到两枚，试试黑卒正下方的落点。'
+  };
+  const feedback=!action?config.goal:win?config.result:hints[key];
+  return `<div class="trial ${action?'resolved':''}${win?' solved':''}" data-drill="${key}" data-step-at="${choice}">
     <div class="trial-top"><b>${action?(win?'演练完成':'换个落点'):'试走一手'}</b>
-      ${action?`<button type="button" data-at="">${icon('restart')}再试一次</button>`:key==='pawn'?'<button class="blast" type="button" data-at="22">爆</button>':'<small>棋子已选中</small>'}
+      ${action?`<button type="button" class="drill-replay" aria-label="重看动作" title="重看动作">${icon('play')}</button><button type="button" data-at="">${icon('restart')}再试一次</button>`:key==='pawn'?'<button class="blast" type="button" data-at="22">爆</button>':'<small>棋子已选中</small>'}
     </div>
     <div class="trial-grid">
       <svg viewBox="0 0 280 200" aria-hidden="true">${practiceGrid(key)}${action&&!win?'':zones+path}</svg>
@@ -81,7 +100,95 @@ function lesson(piece) {
       <p>${move}</p><p>${skill}</p><div class="drill-key"><i></i>起点<i></i>可走<i></i>目标</div></div>
   </section>`;
 }
+// Transform a disposable copy of the starting pieces. The real controls
+// already reflect the final board, even if the player immediately retries.
+function runDrillMotion(root,choice) {
+  if(SoulStage.reduced()||!root.isConnected||!Element.prototype.animate)return;
+  const info=resolveDrill(root.dataset.drill,choice);
+  if(!info.action)return;
+  const grid=root.querySelector('.trial-grid'),f=info.trace;
+  grid.querySelector('.drill-flight')?.remove();
+  const flight=document.createElement('div');
+  flight.className='drill-flight';
+  flight.setAttribute('aria-hidden','true');
+  grid.append(flight);
+  grid.classList.add('demonstrating');
+  const tokens=new Map(),frames=[];
+  const id=p=>p.row*9+p.col;
+  const put=(name,c,r)=>{
+    const el=document.createElement('div');el.className=name;
+    el.style.gridArea=(r-4)+'/'+c;flight.append(el);return el;
+  };
+  for(let r=5;r<10;r++)for(let c=1;c<8;c++){
+    const p=info.board[r][c];if(!p)continue;
+    const el=put('drill-actor '+p.owner,c,r);
+    const token=document.createElement('i');token.textContent=MatchAlbum.glyph(p);
+    el.append(token);tokens.set(r*9+c,el);
+  }
+  const travel=(list,ms,lift,delay=0)=>{
+    const p=list[0],actor=tokens.get(id(p)),keys=[];
+    for(let i=1;i<list.length;i++){
+      const a=list[i-1],b=list[i];
+      for(let j=i===1?0:1;j<=12;j++){
+        const t=j/12,u=t<.5?2*t*t:1-2*(1-t)**2,h=4*t*(1-t)*lift;
+        const x=(a.col-p.col+(b.col-a.col)*u)*100;
+        const y=(a.row-p.row+(b.row-a.row)*u)*100-h;
+        keys.push({transform:`translate(${x}%,${y}%) scale(${1+h*.005})`});
+      }
+    }
+    actor.style.zIndex=3;
+    frames.push(actor.animate(keys,{duration:ms,fill:'both',delay}));
+  };
+  const pulse=(p,delay,size=1,color='#08705b')=>{
+    const el=put('drill-pulse',p.col,p.row);
+    el.style.color=color;
+    frames.push(el.animate([{transform:'scale(.44)',opacity:0},
+      {opacity:.96,offset:.26},{transform:'scale('+size+')',opacity:0}],
+      {duration:450,delay,fill:'both',easing:'ease-out'}));
+  };
+  let arrive=450;
+  if(f.kind==='explode'){
+    for(const s of f.sources)pulse(s,130+(s.round-1)*520,2*s.radius+1,'#cc4c1a');
+  }else if(f.kind==='charge'){
+    travel(f.path,275,0);pulse(f.target,260,1.2,'#ab4c1e');
+    if(f.push.length)travel([f.target,f.push.at(-1)],423,12,367);
+    arrive=790;
+  }else{
+    if(f.origin==='H'){
+      arrive=335*(f.path.length-1);
+      f.path.slice(1,-1).forEach((p,i)=>pulse(p,335*(i+1)-65,1.35));
+    }
+    travel(f.path,arrive,f.origin==='H'?42:f.screens.length?44:f.origin==='B'?30:0);
+    f.screens.forEach((p,i)=>pulse(p,55+120*i,1.22,'#a5301c'));
+    if(f.wave.length)for(const p of f.wave){
+      const ring=put('drill-wave',p.col,p.row);
+      ring.style.color=f.origin==='B'?'#215e88':'#863666';
+      const x=(f.to.col-p.col)*100,y=(f.to.row-p.row)*100;
+      frames.push(ring.animate([{transform:`translate(${x}%,${y}%) scale(.22)`,opacity:0},
+       {opacity:.95,offset:.34},{opacity:0,transform:'translate(0,0) scale(.93)'}],
+       {duration:411,delay:arrive-20,fill:'both'}));
+    }
+    pulse(f.to,arrive-75,1.18,f.growth?'#ae6311':'#006050');
+  }
+  for(const h of f.impact){
+    const token=tokens.get(id(h));if(!token)continue;
+    const delay=h.round?140+(h.round-1)*520:arrive+((h.row!==f.to.row||h.col!==f.to.col)&&f.wave.length?154:-55);
+    frames.push(token.animate([{scale:'1',opacity:1},{scale:'1.09',opacity:.92,offset:.35},{scale:'.6',opacity:0}],
+      {duration:250,delay,fill:'forwards'}));
+  }
+  const restore=()=>{
+    if(!flight.isConnected)return;
+    grid.classList.remove('demonstrating');flight.remove();
+  };
+  Promise.all(frames.map(a=>a.finished)).then(restore,restore);
+}
 document.addEventListener('click',event=>{
+  const again=event.target.closest('.drill-replay');
+  if(again){
+    const root=again.closest('.trial');
+    runDrillMotion(root,root.dataset.stepAt);playStone();
+    return;
+  }
   const button=event.target.closest('.trial button[data-at]');
   if (!button || button.disabled) return;
   const old=button.closest('.trial'), key=old.dataset.drill;
@@ -91,6 +198,7 @@ document.addEventListener('click',event=>{
   node.innerHTML=trialBoard(key,button.dataset.at);
   const next=node.content.firstElementChild;
   old.replaceWith(next);
+  if(button.dataset.at)runDrillMotion(next,button.dataset.at);
   if (next.classList.contains('solved')) {
     const done = readDrills();
     done.add(key);

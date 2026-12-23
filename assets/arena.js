@@ -3,7 +3,7 @@ let exhibitionAssets;
 function loadExhibitionAssets() {
   return exhibitionAssets ??= Promise.all(['search-data','search-core'].map(name=>new Promise((resolve,reject)=>{
     const script=document.createElement('script');
-    script.src='./assets/'+name+'.js';
+    script.src='./assets/'+name+'.js?v=board51';
     script.onload=resolve;
     script.onerror=()=>{script.remove();reject(Error('棋手载入失败'))};
     document.head.append(script);
@@ -18,7 +18,7 @@ function showArena() {
       <strong>AI 棋圣争霸赛</strong>${toolsBar(true)}</header>
     <div class="arena-grid">
       <div class="theater">
-        <iframe title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw"></iframe>
+        <iframe title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=light2"></iframe>
         <div class="transport">
           <button id="prev" aria-label="上一手">${icon('back')}上一手</button>
           <button id="playback" aria-label="自动复盘">播放</button>
@@ -49,7 +49,7 @@ function showArena() {
   </main>`;
   const root=app.querySelector('.arena'), $=s=>root.querySelector(s);
   let engine, matches, players, running=false, view=0, cursor=0, timer, version=0, replay=false;
-  let playing=false;
+  let playing=false,replayInfo=null;
   const frame=$('iframe');
   const workers=new Map();
   function closeWorkers(){
@@ -71,23 +71,33 @@ function showArena() {
     matches=[createMatch(engine)];
     players=['A','B'].map(id=>names[$('#'+id).value].split(' ')[0]);
     if(players[0]===players[1]) players=players.map((name,i)=>name+' '+(i?'B':'A'));
-    replay=false;
+    replay=false;replayInfo=null;
     view=cursor=0;
     draw();
   }
   function record(){
-    return {format:'kw-duel-1',rules:engine.rulesVersion,mode:engine._MODE,players, games:matches.map((m,i)=>m.record(i,1-i))};
+    const games=matches.map((m,i)=>m.record(i,1-i));
+    return {format:'kw-duel-1',rules:engine.rulesVersion,mode:engine._MODE,players,games,scores:matchScores(games),...replayInfo};
   }
-  function boardAtCursor(){
+  function recordedTime(ply){
+    if (!ply || !replayInfo) return '';
+    const skip=replayInfo.openingPlies||0;
+    if(ply<=skip)return '预置着法';
+    const ms=replayInfo.clocks?.[view]?.[ply-skip-1];
+    return ms==null?'':(ms<1000?Math.round(ms)+' 毫秒':(ms/1000).toFixed(2)+' 秒');
+  }
+  function boardAtCursor(duration=0){
     const m=matches[view], move=m.moves[cursor-1];
     const board=m.history[cursor]?.board || m.board;
     const lastMove=move?{fromCol:move.srcCol,fromRow:move.srcRow,toCol:move.kind==='charge'?move.col-move.dc:move.col,
       toRow:move.kind==='charge'?move.row-move.dr:move.row}:null;
-    frame.contentWindow.postMessage({type:'game-command',command:'position',board,lastMove},'*');
+    const trace=move&&BoardAssist.annotate(engine,m.history[cursor-1].board,move,board);
+    BoardAssist.position(frame,board,lastMove,trace,m.history[cursor-1]?.board,
+      !!(trace?.action||trace?.impact.length),duration);
   }
-  frame.onload=boardAtCursor;
-  function draw(){
-    boardAtCursor();
+  frame.onload=()=>boardAtCursor();
+  function draw(duration){
+    boardAtCursor(duration);
     const m=matches[view], end=m.result;
     const {games}=record(), score=matchScores(games);
     const done=matches.length===2 && live().result;
@@ -97,6 +107,7 @@ function showArena() {
       const red=i===view;
       name.textContent=players[i];
       name.title=players[i];
+      name.classList.toggle('long-name',players[i].length>5);
       side.textContent=red?'红':'黑';
       side.parentNode.classList.toggle('red-seat',red);
       side.parentNode.classList.toggle('on-turn',(!end||cursor<m.moves.length) && red===(cursor%2===0));
@@ -119,8 +130,14 @@ function showArena() {
     $('.vs').hidden=replay;
     const turn=cursor%2===0?'红':'黑';
     const outcome=end ? ((end.winner ? (end.winner==='red'?'红':'黑')+'方胜':'和棋')+' · '+(end.explosionRound?`第 ${end.explosionRound} 轮`:'')+end.reason) : '';
-    const verdict=done ? (score[0]===score[1]?'总分战平':players[Number(score[1]>score[0])]+' 赢得比赛') : '';
-    $('#verdict').textContent=cursor<m.moves.length?'复盘 · 轮到'+turn+'方':end ? [outcome,verdict].filter(Boolean).join(' ｜ ') : turn+'方'+(cursor?'行棋':'先行');
+    const leader=Number(score[1]>score[0]);
+    const winner=players[leader].length>12||players[0]===players[1]?
+      (leader===view?'本局执红的棋手':'本局执黑的棋手'):players[leader];
+    const verdict=done ? (score[0]===score[1]?'总分战平':winner+'赢得比赛') : '';
+    const currentTime=recordedTime(cursor);
+    $('#verdict').textContent=cursor<m.moves.length?
+      ['复盘 · 轮到'+turn+'方',currentTime].filter(Boolean).join('　'):
+      end ? [outcome,verdict].filter(Boolean).join(' ｜ ') : turn+'方'+(cursor?'行棋':'先行');
     buttonLabel($('#run'),running?'pause':done||replay?'end':'play',
       running?'暂停比赛':done||replay?'跳到末手':started?'继续比赛':'开始比赛');
     $('#run').disabled=!!(done||replay) && cursor===m.moves.length;
@@ -138,6 +155,7 @@ function showArena() {
       const type=(i%2 ? {H:'马',B:'象',R:'车',P:'卒',C:'炮',K:'将',A:'士'} : {H:'马',B:'相',R:'车',P:'兵',C:'炮',K:'帅',A:'仕'})[piece.type];
       const label={move:'走',eat:'吃',charge:'冲撞',stack:'叠层',explode:'自爆',merge:'合体'}[move.kind];
       row.className=i%2?'black-log':'red-log';
+      if(recordedTime(i+1))row.title='第 '+(i+1)+' 手 · '+recordedTime(i+1);
       const dest=move.kind==='charge'?'推 '+pos(move.col,move.row):
         ['explode','merge'].includes(move.kind)?'原位':pos(move.col,move.row);
       const parts=[i+1,(i%2?'黑':'红')+type,pos(move.srcCol,move.srcRow)+' → '+dest,label+(move.layers>1?' ×'+move.layers:'')];
@@ -165,7 +183,7 @@ function showArena() {
       cursor=m.moves.length;
       playStone(m.moves.at(-1)?.kind==='eat');
       if(m.result && view===1) stop();
-      draw();
+      draw(m.result?740:290);
       if(running) timer=setTimeout(step,m.result?1350:320);
     }
     const failed=()=>{if(token===version){stop();draw();$('#verdict').textContent='棋手载入失败，请重新打开比赛。'}};
@@ -217,7 +235,7 @@ function showArena() {
       if(!playing) return;
       playStone(moves[cursor++].kind==='eat');
       playing=cursor<moves.length;
-      draw();
+      draw(620/rate());
       if(playing) timer=setTimeout(advance,760/rate());
     }
     timer=setTimeout(advance,500/rate());
@@ -260,7 +278,33 @@ function showArena() {
         return match;
       });
       if(loaded.length===2&&!loaded[0].result) throw Error();
-      stop(); engine=rules; players=data.players; matches=loaded;
+      const points=matchScores(loaded.map((m,i)=>m.record(i,1-i)));
+      if(data.scores!==undefined&&(!Array.isArray(data.scores)||data.scores.length!==2||
+        !data.scores.every((s,i)=>s===points[i])))throw Error();
+      const extra={};
+      if(data.timeout!==undefined){
+        if(!Number.isSafeInteger(data.timeout)||data.timeout<1)throw Error();
+        extra.timeout=data.timeout;
+      }
+      if(data.training===true)extra.training=true;
+      if(data.openingPlies!==undefined){
+        const n=data.openingPlies;
+        if(!Number.isSafeInteger(n)||n<0||n%2||loaded.some(m=>m.moves.length<n||
+          JSON.stringify(m.moves.slice(0,n))!==JSON.stringify(loaded[0].moves.slice(0,n))))throw Error();
+        extra.openingPlies=n;
+      }
+      if(data.clocks!==undefined){
+        const clocks=data.clocks;
+        if(!Array.isArray(clocks)||clocks.length!==loaded.length||!extra.timeout)throw Error();
+        for(const [i,a]of clocks.entries()){
+          const m=loaded[i],reason=m.result?.reason;
+          const fault=['超时','程序错误','非法着法'].includes(reason);
+          if(!Array.isArray(a)||a.length!==m.moves.length-(extra.openingPlies||0)+Number(fault)||
+            a.some((t,j)=>!Number.isFinite(t)||t<0||(t>extra.timeout&&!(reason==='超时'&&j===a.length-1))))throw Error();
+        }
+        extra.clocks=clocks;
+      }
+      stop(); replayInfo=extra;engine=rules; players=data.players; matches=loaded;
       view=cursor=0; replay=true; $('#mode').textContent=data.mode==='kw'?'七魂全开':'传统象棋'; draw();
     } catch { $('#verdict').textContent='无法读取，请选择有效的科王比赛棋谱。'; }
     file.value='';

@@ -138,3 +138,20 @@ test('残局表候选须逐步验证，再按当前棋谱和剩余手数决定�
   ai.bestMove(b, 'red', 200, [], { matchLimit: 2 });
   assert.notEqual(ai.searchStats().reason, 'palace');
 });
+
+test('混合局中高层王仍能在己方宫内斜吃进入九宫的另一枚王', () => {
+  const e = make('?mode=mixed');
+  // An ordinary pawn elsewhere keeps the hybrid attack detector in use.
+  for (const [side, positionText] of [
+    ['red', '49K5 38k3 06Pu'],
+    ['black', '40k5 51K3 83pu'],
+  ]) {
+    const b = position(e, positionText),
+      ai = e.createAI();
+    compare(e, ai, b, side);
+    compare(e, ai, b, e.enemy(side));
+    assert.equal(e.assessKingDanger(b, e.enemy(side), true), 'fatal');
+    const z = ai.bestMove(b, side, 2000, [], { nodes: 4096 });
+    assert.equal(e.applyMove(b, z.srcCol, z.srcRow, z).kingCaptured, e.enemy(side));
+  }
+});

@@ -10,4 +10,6 @@ https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae
 单音授权 CC0 1.0
 https://creativecommons.org/publicdomain/zero/1.0/
 
+演出中的雨声、落子、快门、瓷器轻碰等音效由浏览器实时合成，跟随音效音量。
+
 人物对白为原创剧本的本地合成录音，采用预设声线。所有对白均带文字，可以单独关闭。浏览器播放预先生成的音频，无需麦克风或语音服务。

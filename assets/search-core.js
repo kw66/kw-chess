@@ -2,15 +2,17 @@
 // Files opened locally use the exact same function inside a dedicated Worker.
 function createBoardSearch(engine, training, options) {
   'use strict';
-  options ||=
+  const defaults =
     engine._MODE === 'mixed'
       ? {
           plain: [0, 0, 930, 430, 470, 233, 204, 117],
           awake: [0, 0, 1070, 1155, 843, 610, 455, 265],
+          mix: 1.05,
           tempo: 65,
           placement: 1.23,
         }
-      : {};
+      : { mix: engine._CLASSIC ? 0.9 : 1.32 };
+  options = options ? { ...defaults, ...options } : defaults;
   const K = 1,
     R = 2,
     H = 3,
@@ -73,66 +75,108 @@ function createBoardSearch(engine, training, options) {
   const net = new Int16Array(524288);
   let cage = 0;
   const mixedModel = engine._MODE === 'mixed' && training.mixed;
-  const model = mixedModel || training.model;
-  const useNet = !engine._CLASSIC && (engine._MODE !== 'mixed' || !!mixedModel);
+  const model = engine._CLASSIC ? training.classic : mixedModel || training.model;
+  const useNet = !!model;
+  const hidden = model?.[2].length || 0;
+  const count = hidden * 2;
+
   const netRow = new Uint32Array(2048);
   let rowCount = 0;
   // Clipped ReLU with tied perspectives. Each table row is a piece state on a square.
   // Skip invalid codes and avoid allocating a large sparse table for each worker.
-  const shape = new Int16Array(useNet ? 256 * 256 * 16 : 0),
+  const shape = new Int16Array(useNet ? 256 * 256 * count : 0),
     linear = new Int16Array(useNet ? 256 * 256 : 0),
-    acc = new Int32Array(17);
-  const firstBias = model[2].map((x) => Math.round(x * 4096));
-  const width = model[0].length;
-  function encode(p, s, k, x, y) {
+    acc = new Int32Array((count + 1) * 8192);
+  const firstBias = model?.[2].map((x) => Math.round(x * 4096));
+  const width = model?.[0].length;
+  const span = mixedModel ? width / 2 : width;
+  if (useNet && span !== 484 && span !== 396) throw Error('Incompatible evaluation layout');
+  // Horizontally mirrored files share a weight. Ten ranks times five
+  // files take 50 features per type. Material starts after all 350 squares.
+  function encode(p, k, x, y) {
     const t = p & 7,
       n = L(p);
-    const f = [(t - 1) * 45 + y * 5 + x, 315 + t - 1];
-    if (n > 1) f.push(322 + (t - 1) * 3 + (p & 512 ? 0 : n === 2 ? 1 : 2));
-    if (t !== 1 && x >= 3) f.push(343 + t - 2);
-    if (t !== 1 && y >= 6) f.push(349 + t - 2);
-    if (t !== 1 && y < 3) f.push(355 + t - 2);
-    if (mixedModel && p & DORMANT) for (let i = 0; i < f.length; i++) f[i] += 368;
+    const f = [(t - 1) * 50 + y * 5 + x, 350 + t - 1];
+    if (n > 1) f.push(357 + (t - 1) * 3 + (p & 512 ? 0 : n === 2 ? 1 : 2));
+    if (t !== 1 && x >= 3) f.push(378 + t - 2);
+    if (t !== 1 && y >= 6) f.push(384 + t - 2);
+    if (t !== 1 && y < 3) f.push(390 + t - 2);
+    if (span === 484) {
+      if (n > 1) {
+        f.push(396 + (t - 1) * 10 + y);
+        if (!(p & 512)) f.push(466 + t - 1);
+      }
+      if (y >= 7 && x >= 3) f.push(473 + t - 1);
+      if (t === 1 && n >= 3) f.push(480);
+      if (t === 1 && n >= 4) f.push(481);
+      if (t === R || t === H || t === C) f.push(482);
+      if (t !== K) f.push(483);
+    }
+    if (mixedModel && p & DORMANT) for (let i = 0; i < f.length; i++) f[i] += span;
     let v = 0;
     for (const col of f) {
       v += model[0][col];
       const own = p & 8 ? width : 0;
-      for (let h = 0; h < 8; h++) {
-        shape[k * 16 + h] += Math.round(4096 * model[1][col + own][h]);
-        shape[k * 16 + 8 + h] += Math.round(4096 * model[1][col + width - own][h]);
+      for (let h = 0; h < hidden; h++) {
+        shape[k * count + h] += Math.round(4096 * model[1][col + own][h]);
+        shape[k * count + hidden + h] += Math.round(4096 * model[1][col + width - own][h]);
       }
     }
     linear[k] = Math.round((p & 8 ? -1 : 1) * v * 1200);
   }
-  function delta(i, j) {
-    acc[16] += linear[j] - linear[i];
-    const a = i * 16,
-      b = j * 16;
-    acc[0] += shape[b + 0] - shape[a + 0];
-    acc[1] += shape[b + 1] - shape[a + 1];
-    acc[2] += shape[b + 2] - shape[a + 2];
-    acc[3] += shape[b + 3] - shape[a + 3];
-    acc[4] += shape[b + 4] - shape[a + 4];
-    acc[5] += shape[b + 5] - shape[a + 5];
-    acc[6] += shape[b + 6] - shape[a + 6];
-    acc[7] += shape[b + 7] - shape[a + 7];
-    acc[8] += shape[b + 8] - shape[a + 8];
-    acc[9] += shape[b + 9] - shape[a + 9];
-    acc[10] += shape[b + 10] - shape[a + 10];
-    acc[11] += shape[b + 11] - shape[a + 11];
-    acc[12] += shape[b + 12] - shape[a + 12];
-    acc[13] += shape[b + 13] - shape[a + 13];
-    acc[14] += shape[b + 14] - shape[a + 14];
-    acc[15] += shape[b + 15] - shape[a + 15];
+  function addAtRoot(index) {
+    acc[count] += linear[index];
+    const start = index * count;
+    for (let h = 0; h < count; h++) acc[h] += shape[start + h];
+  }
+  // Save accumulators only for positions that are actually evaluated.
+  // Each cache entry points back to its last evaluated ancestor. Undo
+  // discards the child and all of its changes without recomputing the net.
+  let evaluatedAt = 0;
+  const parentIndex = new Uint16Array(8192),
+    newPieces = new Uint16Array(8192);
+  function syncAccumulator() {
+    const w = sp * (count + 1);
+    if (evaluatedAt === sp) return w;
+    const i = evaluatedAt,
+      u = i * (count + 1);
+    parentIndex[sp] = i;
+    evaluatedAt = sp;
+    if (i + 2 === sp && !newPieces[i] && !oldPieces[i + 1]) {
+      const a = netRow[oldPieces[i]] + changedSquare[i],
+        b = netRow[newPieces[i + 1]] + changedSquare[i + 1];
+      acc[w + count] = acc[u + count] + linear[b] - linear[a];
+      const x = a * count,
+        y = b * count;
+      // Most moves just relocate one piece to an empty square.
+      for (let h = 0; h < count; h++) acc[w + h] = acc[u + h] + shape[y + h] - shape[x + h];
+      return w;
+    }
+    let from = u;
+    for (let j = i; j < sp; j++) {
+      const a = netRow[oldPieces[j]] + changedSquare[j],
+        b = netRow[newPieces[j]] + changedSquare[j];
+      acc[w + count] = acc[from + count] + linear[b] - linear[a];
+      const x = a * count,
+        y = b * count;
+      for (let h = 0; h < count; h++) acc[w + h] = acc[from + h] + shape[y + h] - shape[x + h];
+      from = w;
+    }
+    return w;
+  }
+  function accumulator() {
+    const index = syncAccumulator();
+    return acc.subarray(index, index + count + 1);
   }
   function residual() {
+    const offset = syncAccumulator();
     let n = 0;
-    for (let h = 0; h < 8; h++) {
-      const r = Math.max(0, Math.min(4096, acc[h] + firstBias[h]));
-      const b = Math.max(0, Math.min(4096, acc[h + 8] + firstBias[h]));
+    for (let h = 0; h < hidden; h++) {
+      const r = Math.max(0, Math.min(4096, acc[offset + h] + firstBias[h]));
+      const b = Math.max(0, Math.min(4096, acc[offset + h + hidden] + firstBias[h]));
       n += (r - b) * model[3][h];
     }
-    return n * (1200 / 4096) + acc[16];
+    return n * (1200 / 4096) + acc[offset + count];
   }
 
   const mat = new Int32Array(2048),
@@ -174,7 +218,7 @@ function createBoardSearch(engine, training, options) {
                         : 0.31)),
       );
     mat[p] = v;
-    if (useNet && (!(p & DORMANT) || mixedModel)) {
+    if (useNet && (!(p & DORMANT) || mixedModel || engine._CLASSIC)) {
       netRow[p] = ++rowCount << 8;
       if (rowCount >= 256) throw Error('Invalid search dimensions');
     }
@@ -214,7 +258,7 @@ function createBoardSearch(engine, training, options) {
         else
           for (let d of dirs) if (pal[s + d] === (p & 8 ? 1 : 2)) attack += t === P ? 24 : t === H ? 14 : 17;
       }
-      if (netRow[p]) encode(p, s, netRow[p] + s, x, y);
+      if (netRow[p]) encode(p, netRow[p] + s, x, y);
       if (p & DORMANT) attack = 0;
       net[k] = (p & 8 ? -1 : 1) * attack;
       pst[k] = (p & 8 ? -1 : 1) * (v + bonus);
@@ -231,10 +275,12 @@ function createBoardSearch(engine, training, options) {
     h2 = 0,
     base = 0,
     sp = 0;
-  const usq = new Uint8Array(8192),
-    upc = new Uint16Array(8192);
+  const changedSquare = new Uint8Array(8192),
+    oldPieces = new Uint16Array(8192);
   for (let p = 16; p < 2048; p++) weight[p] = [0, 0, 5, 5, 3, 0, 0, 0][p & 7] * L(p);
   const occupancy = new Int32Array(16);
+  const wavePieces = new Int32Array(16),
+    waveSquares = new Int32Array(2048);
   const blastCover = new Int8Array(256);
   function coverBlast(s, p, dir) {
     const cells = blast[(L(p) << 8) + s];
@@ -246,6 +292,10 @@ function createBoardSearch(engine, training, options) {
     if ((bd[s] & 7) === K && king[bd[s] & 8] === s) king[bd[s] & 8] = 0;
     const word = s >> 5,
       bit = 1 << (s & 31);
+    const oldType = bd[s] & (DORMANT | 7),
+      newType = p & (DORMANT | 7);
+    if (oldType === A || oldType === B) wavePieces[(bd[s] & 8) + word] &= ~bit;
+    if (newType === A || newType === B) wavePieces[(p & 8) + word] |= bit;
     if (bd[s]) occupancy[(bd[s] & 8) + word] &= ~bit;
     if (p) occupancy[(p & 8) + word] |= bit;
     let o = bd[s],
@@ -255,7 +305,7 @@ function createBoardSearch(engine, training, options) {
     h2 ^= z2[i] ^ z2[j];
     base += pst[j] - pst[i];
     cage += net[j] - net[i];
-    if (useNet) delta((netRow[o] || 0) + s, (netRow[p] || 0) + s);
+
     major[o & 8] -= weight[o];
     major[p & 8] += weight[p];
     strength[o & 8] -= power[o];
@@ -266,21 +316,25 @@ function createBoardSearch(engine, training, options) {
     bd[s] = p;
   }
   function change(s, p) {
-    usq[sp] = s;
-    upc[sp++] = bd[s];
+    newPieces[sp] = p;
+    changedSquare[sp] = s;
+    oldPieces[sp++] = bd[s];
     put(s, p);
   }
   function undo(n) {
+    while (evaluatedAt > n) evaluatedAt = parentIndex[evaluatedAt];
     while (sp > n) {
       sp--;
-      put(usq[sp], upc[sp]);
+      put(changedSquare[sp], oldPieces[sp]);
     }
   }
   let hybrid = false;
   function setup(board) {
     blastCover.fill(0);
+    wavePieces.fill(0);
     occupancy.fill(0);
-    acc.fill(0);
+    acc.fill(0, 0, count + 1);
+    evaluatedAt = 0;
     h1 = h2 = base = cage = sp = 0;
     king.fill(0);
     nh.fill(0);
@@ -289,7 +343,7 @@ function createBoardSearch(engine, training, options) {
     for (let s of squares) {
       bd[s] = 0;
       let p = board[row(s)][col(s)];
-      if (p)
+      if (p) {
         put(
           s,
           types.indexOf(p.type) +
@@ -298,6 +352,8 @@ function createBoardSearch(engine, training, options) {
             (p.groups?.length > 1 ? 512 : 0) +
             (p.upgraded === false ? DORMANT : 0),
         );
+        if (useNet) addAtRoot(netRow[bd[s]] + s);
+      }
     }
   }
   const X = 1 << 21,
@@ -378,6 +434,50 @@ function createBoardSearch(engine, training, options) {
     for (let j = 0; j < n; j++) queued[queue[j] & 255] = 0;
     return dead;
   }
+  // Read-only prediction. Count each affected non-pawn once even when
+  // effects overlap. The board is changed only when we play the candidate.
+  function blastGain(s, kingsOnly) {
+    const p = bd[s],
+      owner = p & 8,
+      opponent = owner ^ 8;
+    let n = 1,
+      first = 0,
+      count = 0,
+      dead = 0,
+      gain = -mat[p];
+    queue[0] = s + (L(p) << 8);
+    queued[s] = 1;
+    while (first < n && !dead) {
+      const end = n;
+      for (let j = first; j < end; j++) {
+        const cells = blast[queue[j]];
+        for (let i = 0; i < cells.length; i++) {
+          const t = cells[i],
+            q = bd[t];
+          if (!q) continue;
+          if ((q & (DORMANT | 7)) === P) {
+            if (queued[t]) continue;
+            queued[t] = 1;
+            queue[n++] = t + (L(q) << 8);
+            gain += (p ^ q) & 8 ? mat[q] : -mat[q];
+          } else if (!kingsOnly || (q & 7) === K) {
+            if (!hits[t]++) targets[count++] = t;
+          }
+        }
+      }
+      if (king[owner] && hits[king[owner]] >= L(bd[king[owner]])) dead |= 1;
+      if (king[opponent] && hits[king[opponent]] >= L(bd[king[opponent]])) dead |= 2;
+      first = end;
+    }
+    for (let j = 0; j < n; j++) queued[queue[j] & 255] = 0;
+    for (let j = 0; j < count; j++) {
+      const t = targets[j],
+        v = bd[t];
+      if (!dead && !kingsOnly) gain += ((p ^ v) & 8 ? 1 : -1) * damage(v, hits[t]);
+      hits[t] = 0;
+    }
+    return dead === 3 ? DRAW_GAIN : dead === 1 ? -50000 : dead === 2 ? 50000 : gain;
+  }
   function chargeEnd(b, d) {
     let c = b + d;
     while (!bd[c]) c += d;
@@ -434,7 +534,11 @@ function createBoardSearch(engine, training, options) {
         const sites = waves[(t << 12) + (l << 8) + k];
         for (const dst of sites) {
           if (l === 2 && waves[(t << 12) + (1 << 8) + k].includes(dst)) continue;
-          for (const src of step[(t << 8) + dst]) if (src !== k) table.push(src, dst, t, l);
+          for (const src of step[(t << 8) + dst])
+            if (src !== k) {
+              table.push(src, dst, t, l);
+              waveSquares[(k << 3) + (src >> 5)] |= 1 << (src & 31);
+            }
         }
       }
   }
@@ -460,6 +564,9 @@ function createBoardSearch(engine, training, options) {
       }
       // A traditional cannon requires exactly one screen. An awakened cannon
       // can also clear a contiguous run of screens adjacent to the victim.
+      // Charge and cannon use the same second blocker. A charge needs a
+      // friendly non-rook first blocker, and a gap before the attacking rook.
+      const push = (p & 8) === atk && (p & 7) !== R && top(p) >= need && !bd[a + d];
       a += d;
       let count = 1;
       while (bd[a] && bd[a] !== W) {
@@ -470,9 +577,9 @@ function createBoardSearch(engine, training, options) {
       }
       while (!bd[a]) a += d;
       p = bd[a];
+      if (push && (p & (DORMANT | 15)) === atk + R) return true;
       if ((p & 15) === atk + C && top(p) >= need && (count === 1 || !(p & DORMANT))) return true;
     }
-    if (need > 2) return false;
     for (let i = 0; i < 4; i++) {
       const d = diag[i],
         p = bd[s + d],
@@ -487,10 +594,10 @@ function createBoardSearch(engine, training, options) {
       )
         return true;
     }
-    if (!nh[atk]) return false;
+    if (!nh[atk] || need > 2) return false;
     // Only a horse at the origin can be blocked by its leg. A relay can
     // use any friendly piece, independent of its own awakening status.
-    stamp++;
+    beginRelay();
     fifo[0] = s;
     let n = 1;
     for (let i = 0; i < n; i++) {
@@ -521,7 +628,17 @@ function createBoardSearch(engine, training, options) {
     if (engine._CLASSIC) return classicDanger(k, atk);
     const need = L(bd[k]);
     if (hybrid ? mixedDirect(k, atk, need) : directCheck(side)) return true;
-    if (need <= 2) {
+    // A two-layer wave may arrive through an empty square. Only skip
+    // the exact landing test if no awakened emitter can reach the king.
+    const z = k << 3;
+    if (
+      need <= 2 &&
+      (waveSquares[z + 1] & wavePieces[atk + 1]) |
+        (waveSquares[z + 2] & wavePieces[atk + 2]) |
+        (waveSquares[z + 3] & wavePieces[atk + 3]) |
+        (waveSquares[z + 4] & wavePieces[atk + 4]) |
+        (waveSquares[z + 5] & wavePieces[atk + 5])
+    ) {
       const tab = reverseWave[k];
       for (let i = 0; i < tab.length; i += 4) {
         const p = bd[tab[i]];
@@ -531,28 +648,13 @@ function createBoardSearch(engine, training, options) {
         if (l >= need && l >= tab[i + 3] && (!v || ((v ^ p) & 8 && L(v) <= l))) return true;
       }
     }
-    // A valid charge has exactly one friendly non-rook between the rook
-    // and the king, with a gap between that piece and its rook.
-    for (let i = 0; i < 4; i++) {
-      const d = ort[i];
-      let b = k + d;
-      while (!bd[b]) b += d;
-      const v = bd[b];
-      if (v === W || (v & 8) !== atk || (v & 7) === R || top(v) < need || bd[b + d]) continue;
-      b += d;
-      while (!bd[b]) b += d;
-      if ((bd[b] & (DORMANT | 15)) === atk + R) return true;
-    }
     // Even defending pawns can relay a blast. If no combination can hit the
     // last layer there is no reason to simulate all enemy sources.
     if (blastCover[k] >= need) {
       for (let i = 0; i < squares.length; i++) {
         const a = squares[i];
         if ((bd[a] & (DORMANT | 15)) !== atk + P) continue;
-        const back = sp,
-          dead = explode(a);
-        undo(back);
-        if (dead === 1 << (side >> 3)) return true;
+        if (blastGain(a, true) === 50000) return true;
       }
     }
     return false;
@@ -560,6 +662,15 @@ function createBoardSearch(engine, training, options) {
   const seen = new Int32Array(256),
     fifo = new Int32Array(128);
   let stamp = 0;
+  // All horse searches share marks in a signed 32-bit array. Keep the
+  // generation representable even in a worker reused across many games.
+  function beginRelay() {
+    if (stamp === 0x7fffffff) {
+      seen.fill(0);
+      stamp = 0;
+    }
+    stamp++;
+  }
   function directCheck(side) {
     let s = king[side],
       need = L(bd[s]),
@@ -578,6 +689,7 @@ function createBoardSearch(engine, training, options) {
         )
           return true;
       }
+      const push = (v & 8) === atk && (v & 7) !== R && top(v) >= need && !bd[b + d];
       b += d;
       while (bd[b] && bd[b] !== W) {
         v = bd[b];
@@ -586,6 +698,7 @@ function createBoardSearch(engine, training, options) {
       }
       while (!bd[b]) b += d;
       v = bd[b];
+      if (push && (v & 15) === atk + R) return true;
       if ((v & 15) === atk + C && top(v) >= need) return true;
     }
     for (let i = 0; i < 4; i++) {
@@ -603,7 +716,7 @@ function createBoardSearch(engine, training, options) {
     if (!nh[atk] || need > 2) return false;
     let n = 1;
     fifo[0] = s;
-    stamp++;
+    beginRelay();
     for (let i = 0; i < n; i++) {
       let js = jumps[fifo[i]];
       for (let j = 0; j < js.length; j++) {
@@ -805,7 +918,7 @@ function createBoardSearch(engine, training, options) {
             }
           }
         } else if (t === H) {
-          stamp++;
+          beginRelay();
           let n = 1;
           fifo[0] = a;
           seen[a] = stamp;
@@ -842,20 +955,8 @@ function createBoardSearch(engine, training, options) {
               }
             }
             if (potential) {
-              const n = sp,
-                dead = explode(a);
-              let g = 0;
-              if (dead) g = dead === 3 ? DRAW_GAIN : dead === 1 << (side >> 3) ? -50000 : 50000;
-              else {
-                // Account for each damage delta once, even across multiple waves.
-                for (let j = sp - 1; j >= n; j--) {
-                  const v = upc[j];
-                  g += ((p ^ v) & 8 ? 1 : -1) * (mat[v] - mat[bd[usq[j]]]);
-                  undo(j);
-                }
-              }
-              undo(n);
-              if (!only || g >= -80) add(a, a, p, X, dead ? g : Math.max(g, 1));
+              const g = blastGain(a, false);
+              if (!only || g >= -80) add(a, a, p, X, g === -50000 ? g : Math.max(g, 1));
             } else if (!only) add(a, a, p, X, 0);
           }
         }
@@ -899,8 +1000,11 @@ function createBoardSearch(engine, training, options) {
     done = 0;
   const sign = (s) => (s ? -1 : 1);
   function evaluate(side) {
-    if (engine._CLASSIC) return sign(side) * base + (options.tempo ?? 24);
-    const mix = useNet ? (options.mix ?? (mixedModel ? 0.35 : 0.55)) : 0;
+    if (engine._CLASSIC) {
+      const bonus = useNet ? Math.round(options.mix * residual()) : 0;
+      return sign(side) * (base + bonus) + (options.tempo ?? 24);
+    }
+    const mix = useNet ? options.mix : 0;
     let sum = base;
     if (mix) sum += Math.round(mix * residual() * Math.min(1, (strength[0] + strength[8] + 12) / 50));
     let r = strength[0],
@@ -934,6 +1038,25 @@ function createBoardSearch(engine, training, options) {
       ttv[i] = v > TB ? v + ply : v < -TB ? v - ply : v;
     }
   }
+  // Quiet-move ordering from training games. The score is relative to how
+  // often this piece could choose this destination, not the raw play count.
+  // Five action classes each have 32 slots for type, awakening and layers.
+  const pref = new Int8Array(160 * 256 * 2),
+    role = new Uint16Array(2048);
+  const freq = training.order?.[engine._MODE] || new Int8Array(160 * 50);
+  for (let p = 0; p < 2048; p++)
+    role[p] = ((p & 7) + (p & DORMANT ? 8 : 0) + (L(p) > 1 ? 16 : 0) + (p & 8 ? 160 : 0)) << 8;
+  for (let c = 0; c < 160; c++)
+    for (let side of [0, 8])
+      for (const b of squares) {
+        const y = side ? row(b) : 9 - row(b),
+          x = Math.min(col(b), 8 - col(b));
+        pref[((c + (side ? 160 : 0)) << 8) + b] = freq[c * 50 + y * 5 + x];
+      }
+  function prefScore(p, m, b, v) {
+    const base = m >> 21 === 3 ? 2 : m >> 21 === 2 ? 3 : m >> 21 === 1 ? 4 : v ? 1 : 0;
+    return pref[role[p] + (base << 13) + b];
+  }
   function order(start, end, side, ply, hash) {
     const kk = ply << 1,
       offset = side << 13;
@@ -946,13 +1069,22 @@ function createBoardSearch(engine, training, options) {
         key = ((p & 15) << 8) + b;
       let sc = hist[offset + (m & 65535)] + (toHist[key] >> 1);
       if (m === hash) sc = 2000000;
-      else if (g > 0)
-        sc = 200000 + g * 18 - (L(p) === 1 ? mat[p] * 2 : mat[p] >> 1) + chist[(key << 4) + (v & 15)];
-      else if (g < 0) sc = -1000000;
+      else if (g > 0) {
+        const victim = m >> 21 === 3 ? v : p,
+          expense = (victim & 7) === K ? 0 : mat[victim];
+        const recapture = b === (previous[ply] & 255);
+        sc =
+          200000 +
+          g * 16 -
+          (m >> 21 === 1 ? 0 : expense * 6) +
+          (recapture ? 3900 : 0) +
+          chist[(key << 4) + (v & 15)];
+      } else if (g < 0) sc = -1000000;
       else if (m === killers[kk]) sc = 100000;
       else if (m === killers[kk + 1]) sc = 90000;
       else if (m === reply[previous[ply]]) sc = 80000;
       else {
+        sc += prefScore(p, m, b, v) * 14;
         sc += sign(side) * (pst[(p << 8) + ((m >> 8) & 255)] - pst[(p << 8) + (m & 255)]) * 5;
         let dx = Math.abs((b & 15) - (king[side ^ 8] & 15)),
           dy = Math.abs((b >> 4) - (king[side ^ 8] >> 4));
@@ -989,7 +1121,31 @@ function createBoardSearch(engine, training, options) {
   function reward(arr, i, b) {
     arr[i] += b - ((arr[i] * Math.abs(b)) >> 13);
   }
+  const past = new Uint8Array(8192);
+  function loadHistory(entry, i) {
+    let a = entry.turn === 'red' ? 0 : 0x35bc87df,
+      b = 0;
+    for (let j = 0; j < 90; j++) {
+      const p = entry.board[(j / 9) | 0][j % 9];
+      if (!p) continue;
+      const piece =
+        types.indexOf(p.type) +
+        (p.owner === 'red' ? 0 : 8) +
+        (p.layer << 4) +
+        (p.groups?.length > 1 ? 512 : 0) +
+        (p.upgraded === false ? DORMANT : 0);
+      const k = (piece << 8) + squares[j];
+      a ^= z1[k];
+      b ^= z2[k];
+    }
+    path1[i] = a;
+    path2[i] = b;
+    past[a & 8191] = 1;
+  }
   function thirdOccurrence(side, ply) {
+    // Only timed matches adjudicate repetitions. A repeated live position
+    // does not shield either king from a capture on the next turn.
+    if (cap === Infinity) return false;
     let hits = 0,
       key = h1 ^ (side ? 0x35bc87df : 0);
     for (let j = gamePly + ply - 2; j >= 0; j -= 2)
@@ -998,7 +1154,10 @@ function createBoardSearch(engine, training, options) {
   }
   function repeat(key, ply) {
     let n = 0;
-    for (let i = gamePly + ply - 2; i >= 0; i -= 2) {
+    // A cycle of safe positions makes no progress. The caller has already
+    // discarded exposed moves, except for draws under actual match rules.
+    const stop = past[key & 8191] ? 0 : gamePly;
+    for (let i = gamePly + ply - 2; i >= stop; i -= 2) {
       if (path1[i] === key && path2[i] === h2 && ++n >= 2) return true;
     }
     return false;
@@ -1006,6 +1165,20 @@ function createBoardSearch(engine, training, options) {
   const rd = new Int8Array(32 * SZ);
   for (let i = 1; i < 32; i++)
     for (let j = 1; j < SZ; j++) rd[i * SZ + j] = Math.max(0, (Math.log(i) * Math.log(j) * 0.58 + 0.43) | 0);
+  // A displaced ordinary king may have no palace step at all.
+  // A single available king step proves that a candidate exists, even
+  // when it is unsafe. Otherwise query the full set in a scratch slot.
+  function noReplies(side) {
+    const k = king[side],
+      p = bd[k],
+      ix = ((p & 15) << 8) + k;
+    const dst = p & DORMANT ? stepsTraditional[ix] : step[ix];
+    for (let i = 0; i < dst.length; i++) {
+      const q = bd[dst[i]];
+      if (!q || (q ^ side) & 8) return false;
+    }
+    return gen(side, MAX - 1, false) === (MAX - 1) * SZ;
+  }
   function search(side, d, alpha, beta, ply, checked, canNull) {
     if (++nodes >= limit || ((nodes & 127) === 0 && Date.now() >= stopTime)) {
       halt = true;
@@ -1035,6 +1208,7 @@ function createBoardSearch(engine, training, options) {
         if (ttf[index] & (v >= beta ? 1 : 2)) return v;
       }
     }
+    if (ply && (d <= 0 || !pv || ply >= MAX - 2) && noReplies(side)) return 0;
     let ev = evaluate(side),
       best = -INF,
       bm = 0,
@@ -1062,7 +1236,8 @@ function createBoardSearch(engine, training, options) {
     if (start === end) return best === -INF ? 0 : best;
     order(start, end, side, ply, hash);
     let tried = 0,
-      quiets = 0;
+      quiets = 0,
+      escape = false;
     for (let i = start; i < end; i++) {
       let m = pick(i, end),
         g = gains[i];
@@ -1101,6 +1276,7 @@ function createBoardSearch(engine, training, options) {
         hi = (side << 13) + (m & 65535);
       if (quiet && !pv && !checked && best > -TB && d > 0 && d <= 3 && quiets > 5 + d * d * 2) break;
       make(m);
+      escape = true;
       if (at + 1 < cap && check(side) && !thirdOccurrence(side ^ 8, ply + 1)) {
         undo(n);
         continue;
@@ -1137,7 +1313,12 @@ function createBoardSearch(engine, training, options) {
           )
             r--;
           if (hist[hi] < -3000) r++;
+          const f = prefScore(p, m, b, captureKey & 15);
+          if (f < -29 && tried >= 6 && !pv) r++;
+          else if (f > 42 && d >= 4) r--;
           r = Math.max(0, Math.min(d - 2, r));
+        } else if (!quiet && !gives && !checked && d >= 4 && tried >= 6 && t !== K && g < mat[p] / 3 && !pv) {
+          r = 1;
         }
         val = -search(side ^ 8, nd - r, -alpha - 1, -alpha, ply + 1, gives, true);
         if (!halt && r && val > alpha) val = -search(side ^ 8, nd, -alpha - 1, -alpha, ply + 1, gives, true);
@@ -1180,12 +1361,14 @@ function createBoardSearch(engine, training, options) {
         }
       }
     }
-    if (best === -INF) best = at === cap - 1 ? 0 : ply + 2 - MATE;
+    // All immediate self-captures lose on this ply, even at the move limit.
+    // A king left exposed can only be captured on the opponent閳ユ獨 next ply.
+    if (best === -INF) best = ply + (escape ? 2 : 1) - MATE;
     storett(index, Math.max(d, 0), best, best >= beta ? 1 : best > orig ? 3 : 2, bm, ply);
     return best;
   }
-  // Bounded AND/OR search for a checking sequence. The attacker may only
-  // check; the defender can play every move, including growth, pushes and blasts.
+  // Bounded AND/OR proof. The attacker may set up a threat. The defender
+  // can play every move, including growth, pushes and blasts.
   // A cutoff is never evidence of a forced win.
   let probeEnd = 0,
     probeLimit = 0,
@@ -1206,7 +1389,8 @@ function createBoardSearch(engine, training, options) {
     path1[at] = key;
     path2[at] = h2;
     let hits = 0;
-    for (let j = at - 2; j >= 0; j -= 2) if (path1[j] === key && path2[j] === h2 && ++hits === 2) return true;
+    for (let j = at - 2; j >= (cap === Infinity ? gamePly : 0); j -= 2)
+      if (path1[j] === key && path2[j] === h2 && ++hits === 2) return true;
     return false;
   }
   function forced(s, ply, left) {
@@ -1240,7 +1424,7 @@ function createBoardSearch(engine, training, options) {
         if (gains[j] < 0) continue;
         const back = sp;
         make(moves[j]);
-        if (drawnAfter(s, ply + 2) || (!check(other) && (left === 3 || !forced(s, ply + 2, left - 2, true))))
+        if (drawnAfter(s, ply + 2) || (!check(other) && (left === 3 || !forced(s, ply + 2, left - 2))))
           won = false;
         undo(back);
         if (!won || probeAborted) break;
@@ -1264,7 +1448,7 @@ function createBoardSearch(engine, training, options) {
     // Prefer mate in three to any five-ply sequence. Allow a quiet setup at
     // either attacking turn. A longer forced line is left to the regular search.
     for (let d = 1; d <= Math.min(5, cap - gamePly); d += 2) {
-      const m = forced(s, 0, d, true);
+      const m = forced(s, 0, d);
       if (m && !probeAborted) {
         proofLength = d;
         return m;
@@ -1359,10 +1543,11 @@ function createBoardSearch(engine, training, options) {
       const k = key(b, s);
       counts.set(k, (counts.get(k) || 0) + 1);
     };
-    for (const { board, turn } of input.history) {
-      if (Date.now() >= deadline) return;
-      add(board, turn);
-    }
+    if (cap !== Infinity)
+      for (const { board, turn } of input.history) {
+        if (Date.now() >= deadline) return;
+        add(board, turn);
+      }
     add(input.board, us);
     let visits = 0;
     for (const { a, b, table, d } of pairs.sort((a, b) => a.d - b.d)) {
@@ -1498,12 +1683,8 @@ function createBoardSearch(engine, training, options) {
       choices = engine.genAll(board, turn);
     history = history.slice(-360);
     gamePly = history.length;
-    for (let i = 0; i < gamePly; i++) {
-      const entry = history[i];
-      setup(entry.board);
-      path1[i] = h1 ^ (idx(entry.turn) ? 0x35bc87df : 0);
-      path2[i] = h2;
-    }
+    past.fill(0);
+    for (let i = 0; i < gamePly; i++) loadHistory(history[i], i);
     setPosition(board);
     cap = opt.matchLimit || Infinity;
     const byCode = new Map(choices.map((m) => [pack(m), m]));
@@ -1515,6 +1696,7 @@ function createBoardSearch(engine, training, options) {
     const checked = check(side),
       end = gen(side, 0, false);
     let safe = 0,
+      survive = 0,
       fallback = 0,
       first = -Infinity;
     for (let i = 0; i < end; i++) {
@@ -1531,11 +1713,15 @@ function createBoardSearch(engine, training, options) {
         }
         continue;
       }
+      // The referee resolves the actual move before the opponent gets to play.
+      // An exposed king is still on the board when the draw takes effect.
+      survive ||= code;
       const n = sp;
       make(code);
-      if (!check(side)) {
+      const draw = gamePly + 1 >= cap || (gamePly >= 3 && thirdOccurrence(side ^ 8, 1));
+      if (draw || !check(side)) {
         safe++;
-        const q = -evaluate(side ^ 8);
+        const q = draw || noReplies(side ^ 8) ? 0 : -evaluate(side ^ 8);
         if (q > first) {
           first = q;
           fallback = code;
@@ -1543,9 +1729,10 @@ function createBoardSearch(engine, training, options) {
       }
       undo(n);
     }
-    if (safe === 1 && gamePly + 1 < cap) return finish(fallback, first, 'only');
-    if (!safe) return finish(0, -MATE + 2, 'forced-loss');
-    // No opening shortcut for hybrid boards, repeated positions or deep analysis.
+    if (!safe) return finish(survive, -MATE + (survive ? 2 : 1), 'forced-loss');
+    if (gamePly + 1 >= cap) return finish(fallback, 0, 'limit');
+    if (safe === 1) return finish(fallback, first, 'only');
+    // No opening shortcut for hybrid boards or deep analysis.
     if (opt.book && !checked && history.length < 6 && !hybrid && training.book?.[engine._MODE]) {
       const signature =
         turn[0] +
@@ -1594,7 +1781,19 @@ function createBoardSearch(engine, training, options) {
       stable = 0;
     for (let d = 1; d <= Math.min(MAX - 3, opt.depth || 64); d++) {
       if (Date.now() >= stopTime || nodes >= limit) break;
-      const v = search(side, d, -INF, INF, 0, checked, true);
+      // Center a narrow initial window on the completed line. A bound
+      // cannot replace the last completed iteration without a re-search.
+      let delta = d >= 5 ? (engine._CLASSIC ? 38 : 92) : INF * 2;
+      let alpha = Math.max(-INF, score - delta),
+        beta = Math.min(INF, score + delta),
+        v;
+      for (;;) {
+        v = search(side, d, alpha, beta, 0, checked, true);
+        if (halt || (v > alpha && v < beta)) break;
+        delta *= 2;
+        if (v <= alpha) alpha = Math.max(-INF, v - delta);
+        else beta = Math.min(INF, v + delta);
+      }
       if (halt) break;
       if (byCode.has(rootBest)) {
         stable = best === rootBest && Math.abs(v - score) < 95 ? stable + 1 : 0;
@@ -1614,7 +1813,7 @@ function createBoardSearch(engine, training, options) {
       )
         break;
     }
-    if (halt && rootBest && byCode.has(rootBest) && rootScore > score + 160) best = rootBest;
+
     return finish(best, score, 'search');
   }
   async function chooseAsync(board, turn, ms, history, active = () => true, options = {}) {
@@ -1661,7 +1860,21 @@ function createBoardSearch(engine, training, options) {
       check,
       format,
       decode,
-      stat: () => [h1, h2, base, sp, king[0], king[8], nh[0], nh[8], cage, ...acc, ...strength, ...major],
+      evalParts: () => [base, useNet ? residual() : 0, strength[0] + strength[8]],
+      stat: () => [
+        h1,
+        h2,
+        base,
+        sp,
+        king[0],
+        king[8],
+        nh[0],
+        nh[8],
+        cage,
+        ...accumulator(),
+        ...strength,
+        ...major,
+      ],
     },
   };
 }

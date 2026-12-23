@@ -1173,7 +1173,11 @@ function reviewedContestants() {
   return [];
 }
 function startSearchWorker(query) {
-  if (location.protocol !== 'file:') return new Worker('./assets/search-worker.js'+query);
+  if (location.protocol !== 'file:') {
+    const params = new URLSearchParams(query);
+    params.set('v','board51');
+    return new Worker('./assets/search-worker.js?'+params);
+  }
   const body = [createXiangqi,createBoardSearch,gameSearchData,reviewedContestants,installSearchHandler]
     .map(f=>f.toString()).concat('installSearchHandler(' + JSON.stringify(query) + ');').join('\n');
   const url = URL.createObjectURL(new Blob([body],{type:'text/javascript'}));
@@ -1189,19 +1193,29 @@ function installSearchHandler(query) {
   self.onmessage=async ({data})=>{
     const {board,turn,time,history=[],kind,id}=data;
     if(kind==='predict'){
+      predicted=null;
       // Do not assume the player's move. Search one likely continuation during idle time.
       const move=await ai.bestMoveAsync(board,turn,180,history);
       if(!move)return postMessage({id,kind:'idle'});
       const sim=rules.applyMove(board,move.srcCol,move.srcRow,move);
       if(sim.kingCaptured)return postMessage({id,kind:'idle'});
       const next=rules.enemy(turn);
-      const response=await ai.bestMoveAsync(sim.board,next,1280,[...history,{board,turn}],undefined,{adaptive:true});
+      // Tell the board as soon as reply analysis has actually started. A
+      // matching quick move can keep this worker while the piece is in flight.
+      let sent=false;
+      const report=()=>{
+        if(sent)return;
+        sent=true;
+        postMessage({kind:'expect',id,move});
+      };
+      const response=await ai.bestMoveAsync(sim.board,next,1280,[...history,{board,turn}],undefined,{adaptive:true,book:true,report});
       if(!response)return postMessage({id,kind:'idle'});
-      predicted={key:key(sim.board,next),ply:history.length+1};
+      predicted={key:key(sim.board,next),ply:(data.ply??history.length)+1,response,stats:ai.searchStats()};
       postMessage({kind:'forecast',id,move,response,stats:ai.searchStats()});
       return;
     }
-    const hit=predicted?.ply===history.length&&predicted.key===key(board,turn);
+    const hit=predicted?.ply===(data.ply??history.length)&&predicted.key===key(board,turn);
+    const warm=hit?predicted:null;
     predicted=null;
     // Leave the host a completed iteration if a slow device hits the absolute deadline.
     const playing=kind==='play';
@@ -1214,9 +1228,19 @@ function installSearchHandler(query) {
       if(!move)throw Error('棋手没有返回有效着法');
       return postMessage({kind,id,move,stats:{reason:'guest',elapsed:Date.now()-start}});
     }
+    // Only the exact simulated position can inherit a completed reply.
+    // Keep that iteration available if the page's time limit fires.
+    if(playing&&warm){
+      if(['book','only','capture','proof','palace'].includes(warm.stats.reason)){
+        return postMessage({kind,id,move:warm.response,hit,stats:{...warm.stats,ponderDepth:warm.stats.depth,elapsed:0}});
+      }
+      report(warm.response,warm.stats);
+    }
     const move=await ai.bestMoveAsync(board,turn,remaining,history,undefined,{
       warm:hit,adaptive:playing,book:playing,report,matchLimit:data.matchLimit
     });
-    postMessage(kind==='play'?{kind,id,move,hit,stats:ai.searchStats()}:move);
+    const stats=ai.searchStats();
+    if(playing&&warm)stats.ponderDepth=warm.stats.depth;
+    postMessage(playing?{kind,id,move,hit,stats}:move);
   };
 }

@@ -392,10 +392,13 @@ body.in-iframe #board-canvas{display:block;width:100%;height:auto;border:0;borde
 </style>
 </head>
 <body>
-<script src="./assets/search-data.js"></script>
-<script src="./assets/search-core.js"></script>
-<script src="./assets/engine.js"></script>
-<script src="./assets/board-fx.js"></script>
+<script src="./assets/search-data.js?v=board51"></script>
+<script src="./assets/search-core.js?v=board51"></script>
+<script src="./assets/engine.js?v=board51"></script>
+<script src="./assets/album.js?v=reel1"></script>
+<script src="./assets/move-trace.js?v=light2"></script>
+<script src="./assets/board-trace.js?v=light2"></script>
+<script src="./assets/board-fx.js?v=light2"></script>
 <div id="game-layout">
   <!-- 左侧：双方损失 -->
   <div id="cap-col">
@@ -560,83 +563,12 @@ function restoreHistorySnapshot(snapshot) {
 //  预览区域 & 路径计算
 // ─────────────────────────────────────────────
 
-// 士X光波影响格子
-function computeAdvisorWaveZone(col, row, layer) {
-  const cells = [];
-  for (const [dc, dr] of [[1,1],[1,-1],[-1,1],[-1,-1]])
-    for (let s = 1; s <= layer; s++) {
-      const c = col+dc*s, r = row+dr*s;
-      if (inBoard(c,r)) cells.push({col:c,row:r}); else break;
-    }
-  return cells;
-}
-
-// 相十字地震波影响格子
-function computeBishopWaveZone(col, row, layer) {
-  const cells = [];
-  for (const [dc, dr] of [[1,0],[-1,0],[0,1],[0,-1]])
-    for (let s = 1; s <= layer; s++) {
-      const c = col+dc*s, r = row+dr*s;
-      if (inBoard(c,r)) cells.push({col:c,row:r}); else break;
-    }
-  return cells;
-}
-
-// 车冲撞后被推棋子经过的路径
-function computeChargePushPath(board, tCol, tRow, dc, dr) {
-  const tp = board[tRow][tCol]; if (!tp) return [];
-  const cells = [];
-  let c = tCol+dc, r = tRow+dr;
-  while (inBoard(c,r)) {
-    const t = board[r][c];
-    if (!t) {
-      cells.push({col:c,row:r});
-      c+=dc; r+=dr;
-    } else if (t.owner === tp.owner) {
-      if (t.type === tp.type && tp.type !== TYPE.KING) cells.push({col:c,row:r});
-      break;
-    } else {
-      cells.push({col:c,row:r}); // 撞敌方
-      break;
-    }
-  }
-  return cells;
-}
-
-// 棋盘红框、损失预告和逐轮动画全部取自同一次规则结算。
+// Geometry shared with move previews and saved-game playback.
 function previewBlast(col,row) {
-  const sim = applyMove(game.board,col,row,{col,row,kind:'explode'},true);
-  const zone = new Map();
-  for (const round of sim.explosionRounds)
-    for (const cell of round.cells) zone.set(cell.row*COLS+cell.col,cell);
-  return {sim, zone:[...zone.values()]};
-}
-
-// 寻找马从起点到终点的一条路径（BFS回溯）
-function findHorsePath(board, sc, sr, dc, dr) {
-  const jumps=[[1,2],[1,-2],[-1,2],[-1,-2],[2,1],[2,-1],[-2,1],[-2,-1],[2,0],[-2,0],[0,2],[0,-2]];
-  const owner=board[sr][sc]?.owner;
-  if (!owner) return [{col:sc,row:sr},{col:dc,row:dr}];
-  const vis=new Map(); vis.set(`${sc},${sr}`,null);
-  const q=[{c:sc,r:sr}];
-  while (q.length) {
-    const {c,r}=q.shift();
-    for (const [jc,jr] of jumps) {
-      const nc=c+jc,nr=r+jr;
-      if (!inBoard(nc,nr)) continue;
-      const nk=`${nc},${nr}`;
-      if (vis.has(nk)) continue;
-      vis.set(nk,`${c},${r}`);
-      if (nc===dc&&nr===dr) {
-        const path=[];let k=nk;
-        while(k){const[a,b]=k.split(',').map(Number);path.unshift({col:a,row:b});k=vis.get(k);}
-        return path;
-      }
-      const t=board[nr][nc];
-      if (t&&t.owner===owner) q.push({c:nc,r:nr});
-    }
-  }
-  return [{col:sc,row:sr},{col:dc,row:dr}];
+  const m={srcCol:col,srcRow:row,col,row,kind:'explode',layers:game.board[row][col].layer};
+  const sim=applyMove(game.board,col,row,m,true);
+  const trace=MoveTrace.inspect(game.board,m,sim);
+  return {sim,zone:trace.area,trace};
 }
 
 // ─────────────────────────────────────────────
@@ -687,22 +619,30 @@ function welcomeSoul(){
   awaitingEntry=false;
   let i=0;
   game.board.forEach((row,r)=>row.forEach((p,c)=>{
-    if(p?.owner===getPlayerSide() && p.type===spotlight && p.upgraded) fx.ring(c,r,p.type,true,70*i++);
+    if(p?.owner===getPlayerSide() && p.type===spotlight && p.upgraded) {
+      fx.ring(c,r,p.type,true,70*i);
+      fx.seal(c,r,p.type,70*i++);
+    }
   }));
   scheduleAIIfNeeded(130);
 }
 
-function animSlide(piece, fc, fr, tc, tr, dur = 250, lift = 0) {
+function animSlide(piece, fc, fr, tc, tr, dur = 250, lift = 0, pushed = false) {
   if (quietMotion()) return Promise.resolve();
-  const jump=piece.type===TYPE.HORSE;
-  const flight=piece.type===TYPE.CANNON && Math.abs(tc-fc)+Math.abs(tr-fr)>1;
-  if(piece.upgraded && (flight||jump)) fx.trail({col:fc,row:fr},{col:tc,row:tr},piece.type,dur+135);
+  const jump=piece.type===TYPE.HORSE&&!pushed;
+  const flight=piece.type===TYPE.CANNON&&!pushed&&Math.abs(tc-fc)+Math.abs(tr-fr)>1;
+  const apex=lift||(jump?21:flight?14:0);
+  if(pushed||piece.upgraded&&(flight||jump||piece.type==='R')){
+    const safety=[];
+    for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(game.board[r][c])safety.push({row:r,col:c});
+    fx.wake({col:fc,row:fr},{col:tc,row:tr},pushed?'R':piece.type,dur,apex,safety);
+  }
   return new Promise(resolve => {
     const sx=cx(fc),sy=cy(fr),ex=cx(tc),ey=cy(tr),t0=performance.now();
     anim.slide={piece,x:sx,y:sy};
     (function step(now){
       const t=Math.min((now-t0)/dur,1),e=t<.5?2*t*t:-1+(4-2*t)*t;
-      const height=4*t*(1-t)*(lift|| (jump?17:flight?11:0));
+      const height=4*t*(1-t)*apex;
       anim.slide.height=height;
       anim.slide.x=sx+(ex-sx)*e; anim.slide.y=sy+(ey-sy)*e-height;
       render();fx.reveal(anim.slide);
@@ -754,7 +694,7 @@ async function animHorsePath(path) {
     anim.pathLines.push({fromCol:path[i].col,fromRow:path[i].row,
       toCol:path[i+1].col,toRow:path[i+1].row});
     render();
-    await _wait(72);
+    if(!quietMotion())await _wait(Math.min(64,180/(path.length-1)));
   }
 }
 
@@ -841,30 +781,14 @@ function updateCapturedDisplay() {
 // 计算某棋子按指定层数走时的所有走点，每个走点标记危险等级
 // 返回 Move[] 每个 move 附加 danger: 'safe'|'hurt'|'fatal'
 function calcLegalMoves(col, row, layers) {
-  const piece = game.board[row][col];
-  return generateMoves(game.board, col, row).filter(m => m.kind !== 'explode').map(m => {
-    const mWithLayers = { ...m, layers };
-    const { board: nb, kingCaptured } = applyMove(game.board, col, row, mWithLayers);
-
-    // 计算预览区域（红框提示）
-    let preview = [];
-    const upgradedMove = piece.upgraded !== false && !_CLASSIC && nb[m.row][m.col]?.owner === piece.owner;
-    if (upgradedMove && piece.type === TYPE.ADVISOR && m.kind !== 'stack') {
-      preview = computeAdvisorWaveZone(m.col, m.row, layers);
-    } else if (upgradedMove && piece.type === TYPE.BISHOP && m.kind !== 'stack') {
-      preview = computeBishopWaveZone(m.col, m.row, layers);
-    } else if (piece.type === TYPE.ROOK && m.kind === 'charge') {
-      preview = computeChargePushPath(game.board, m.col, m.row, m.dc, m.dr);
-      const last=preview.at(-1);
-      const passenger=game.board[m.row][m.col],target=last&&game.board[last.row][last.col];
-      if(target?.owner===piece.owner&&target.type===passenger.type)m.joinType=target.type;
-    }
-
-    // 红点只预警，不禁走。只有这一步确实导致失将，才会在落子后结算。
-    if (kingCaptured) return { ...m, danger: kingCaptured === game.turn ? 'fatal' : 'safe', preview };
-    if (_CLASSIC && wouldLeaveOwnerUnsafe(nb, game.turn)) return { ...m, danger:'fatal', preview };
-    const danger = assessKingDanger(nb, game.turn);
-    return { ...m, danger, preview };
+  return generateMoves(game.board,col,row).filter(m=>m.kind!=='explode').map(m=>{
+    const z={srcCol:col,srcRow:row,...m,layers};
+    const sim=applyMove(game.board,col,row,z);
+    // These are warnings only. No candidate is removed for exposing a king.
+    const danger=sim.kingCaptured ? (sim.kingCaptured===game.turn?'fatal':'safe') :
+      _CLASSIC && wouldLeaveOwnerUnsafe(sim.board,game.turn)?'fatal':assessKingDanger(sim.board,game.turn);
+    const trace=MoveTrace.inspect(game.board,z,sim,danger);
+    return {...m,danger,trace,...(trace.kind==='charge'&&trace.join?{joinType:trace.join}:{})};
   });
 }
 
@@ -894,16 +818,30 @@ function postPieceHint(pieceType, hint, upgraded = false) {
     const options = getPieceSectors(p);
     const menu = game.phase==='pickLayer' ? options : [];
     const specials = game.phase==='pickTarget' ? options.map(s=>s.label) : [];
-    let blast = '';
+    let blast = '', rounds=[], risk=null;
+    const inPlace=menu.find(option=>option.value==='explode'||option.value==='merge');
+    if(inPlace){
+      const {col,row}=game.selected;
+      const sim=game.selected.blast?.sim||applyMove(game.board,col,row,{col,row,kind:'merge',layers:p.layer});
+      risk=MoveTrace.specialRisk({genAll,applyMove,enemy,findKing,assessKingDanger},sim,p.owner);
+    }
     if (menu.some(option=>option.value==='explode')) {
       const {board:after,kingCaptured,explosionRound} = game.selected.blast.sim;
       const lost = diffCaptures(game.board,after);
-      const names = side=>lost.filter(c=>c.owner===side).map(c=>CHARS[c.owner][c.type]).join('、') || '无';
+      const names = side=>{
+        const group=lost.filter(c=>c.owner===side).map(c=>CHARS[c.owner][c.type]);
+        return [...new Set(group)].map(k=>{const n=group.filter(x=>x===k).length;return n>1?k+' ×'+n:k}).join('、')||'无';
+      };
+      const {trace}=game.selected.blast;
+      rounds=game.selected.blast.sim.explosionRounds.map((r,i)=>{
+        const loss=trace.hits.filter(h=>h.round===i+1).map(h=>h.name+' −'+h.lost);
+        return (i?'连爆':'自爆')+' '+r.sources.length+' 枚　'+loss.join('、');
+      });
       const outcome = kingCaptured === 'draw' ? '双王同归，和棋' : kingCaptured === p.owner ? '我方失将，负' : '对方失将，胜';
       const verdict = kingCaptured ? `第 ${explosionRound} 轮${outcome}\n` : '';
       blast = verdict + `我方损失 ${names(p.owner)}　对方损失 ${names(enemy(p.owner))}`;
     }
-    window.parent.postMessage({type:'piece-selected',pieceType,hint,upgraded,specials,menu,blast,
+    window.parent.postMessage({type:'piece-selected',pieceType,hint,upgraded,specials,menu,blast,rounds,risk,
       glyph:p?CHARS[p.owner][p.type]:'',layer:p?.layer}, '*');
   }
 }
@@ -951,7 +889,7 @@ function describeLayerMenu(piece) {
   if (!sectors.length) return '';
   const names = sectors.map(sector => {
     if (sector.value === 'merge') return '合：合成一个整体';
-    if (sector.value === 'explode') return '爆：自爆并显示红框范围';
+    if (sector.value === 'explode') return '爆：引爆，圈内数字为轮次';
     return `${sector.label}：带${sector.value}层行动`;
   });
   return `特殊操作：${names.join('；')}。`;
@@ -989,7 +927,7 @@ function clearPieceHint() {
 
 function getRoundText() {
   if (game.gameOver) return '对局结束';
-  return `第${Math.floor(game.history.length / 2) + 1}回合`;
+  return `第${Math.floor((game.history.length - Number(anim.playing)) / 2) + 1}回合`;
 }
 
 function postGameStatus() {
@@ -1000,10 +938,12 @@ function postGameStatus() {
     window.parent.postMessage({
       type: 'game-status',
       plies: moveLogSimple.length,
+      moving: !!anim.playing,
       recent: moveLogSimple.slice(-2),
       turn: game.gameOver ? (game.isDraw ? 'draw' : game.winner) : game.turn,
       danger: game.kingDanger,
-      threat: threatView && {label:threatView.lines[threatView.index].label, number:threatView.index+1,total:threatView.lines.length},
+      threat: visibleThreat() && {label:visibleThreat().label, detail:visibleThreat().detail,
+        number:threatView.index+1,total:threatView.lines.length},
       turnText: ti?.textContent || '',
       roundText: getRoundText(),
       message: mg?.textContent || '',
@@ -1042,6 +982,9 @@ function selectPiece(col, row) {
 // 选层完成（点击拆分扇区），进入选目标阶段
 function confirmLayer(layers) {
   game.chosenLayers = layers;
+  // A split is an ordinary move. Cancel the explosion preview and its ghost position.
+  game.selected = {col:game.selected.col,row:game.selected.row};
+  game.hoveredMoveIdx=null;
   game.hoverIdx = null;
   game.phase = 'pickTarget';
   game.specialMode = false;
@@ -1055,23 +998,11 @@ function confirmLayer(layers) {
 // Record a human-readable move alongside its engine log. Distances and files
 // are counted from the moving player's side, independent of the camera.
 function moveCaption(piece, last, kind, layers) {
-  const red = piece.owner === RED;
-  const numeral = n => red ? '零一二三四五六七八九'[n] : String(n);
-  const file = c => numeral(red ? 9-c : c+1);
-  const {fromCol:x, fromRow:y, toCol:u, toRow:v} = last;
-  const name = CHARS[piece.owner][piece.type] + file(x);
-  if (kind === 'explode') return name + '自爆';
-  if (kind === 'merge') return name + '合体';
-  const dir = v === y ? '平' : (v < y) === red ? '进' : '退';
-  const dest = u === x ? numeral(Math.abs(v-y)) : file(u);
-  const effect = {charge:'冲撞',stack:'叠层'}[kind];
-  const extra = [layers < piece.layer && '拆' + layers + '层',effect].filter(Boolean);
-  return name + dir + dest + (extra.length ? ' · ' + extra.join(' · ') : '');
+  return MatchAlbum.caption(piece,last,kind,layers);
 }
 
 async function executeMove(move) {
   threatView=null;
-  clearPrediction();
   const srcCol = game.selected.col, srcRow = game.selected.row;
   const piece = { ...game.board[srcRow][srcCol] };
   const oldBoard = cloneBoard(game.board); // 动画前快照，用于 diffCaptures
@@ -1085,36 +1016,36 @@ async function executeMove(move) {
     return;
   }
 
+  finishPrediction({srcCol,srcRow,col:move.col,row:move.row,kind:move.kind,layers:moveLayers});
   game.history.push({...createHistorySnapshot(),played:{
     srcCol,srcRow,col:move.col,row:move.row,kind:move.kind,layers:moveLayers,
     ...(move.kind==='charge'?{dc:move.dc,dr:move.dr}:{})
   }});
   anim.playing = true;
+  postGameStatus();
   // 计算最终棋盘（先算好，动画只负责过渡展示）
   const { board: newBoard, log, kingCaptured, kingEffect, explosionRounds, explosionRound } =
     move.kind === 'explode' && game.selected.blast ? game.selected.blast.sim
       : applyMove(game.board, srcCol, srcRow, move, move.kind === 'explode');
 
+  const trace=MoveTrace.inspect(oldBoard,{...move,srcCol,srcRow,layers:moveLayers},
+    {board:newBoard,kingCaptured,explosionRounds,explosionRound});
   const newCaps = diffCaptures(oldBoard, newBoard);
   const impact={
     ended:!!kingCaptured,
-    taken:newCaps.filter(c=>c.owner!==piece.owner).length,
+    taken:trace.impact.filter(h=>h.owner!==piece.owner&&h.gone).length,
     left:newBoard.reduce((n,row)=>n+row.filter(Boolean).length,0),
-    friendlyFire:newCaps.some(c=>c.owner===piece.owner&&c.type!=='P'),
-    ride:move.kind==='charge'&&newBoard.some((row,r)=>row.some((p,c)=>p?.owner===piece.owner&&p.type===oldBoard[move.row][move.col]?.type&&p.type!=='K'&&p.layer>(oldBoard[r][c]?.layer||0)&&p.layer>=2&&oldBoard[r][c]?.owner===piece.owner))
+    friendlyFire:trace.impact.some(h=>h.owner===piece.owner&&(h.col!==srcCol||h.row!==srcRow)),
+    ride:move.kind==='charge'&&trace.passenger.type!=='K'&&trace.passenger.layers===2&&trace.push.length>0,
+    owner:piece.owner,piece:piece.type,awake:piece.upgraded,ply:game.history.length,
+    capture:trace.impact.some(h=>h.owner!==piece.owner),
+    signature:!!MatchAlbum.skill(oldBoard,{...move,srcCol,srcRow,layers:moveLayers},newBoard,explosionRound),
+    title:trace.title,text:trace.text,changes:trace.changes,result:trace.result,
+    depth:trace.path.length-1,rounds:trace.rounds,
+    check:!kingCaptured && assessKingDanger(newBoard,enemy(piece.owner),true)==='fatal'
   };
   if(window!==parent && move.kind!=='explode'){
-    let skill='';
-    if(piece.upgraded && !_CLASSIC){
-      if(['merge','stack','explode','charge'].includes(move.kind))skill=move.kind;
-      else if(piece.type==='K' && newBoard[move.row][move.col]?.layer>piece.layer)skill='grow';
-      else if(piece.type==='H' && findHorsePath(oldBoard,srcCol,srcRow,move.col,move.row).length>2)skill='jump';
-      else if(piece.type==='C' && move.kind==='eat')skill='shoot';
-      else if(['A','B'].includes(piece.type) && newBoard[move.row][move.col]?.owner===piece.owner && newCaps.length)skill='wave';
-    }
-    parent.postMessage({type:'soul-play',...impact,owner:piece.owner,piece:piece.type,awake:piece.upgraded,
-      round:explosionRound,skill,ply:game.history.length,capture:!!newCaps.length,
-      check:!kingCaptured && assessKingDanger(newBoard,enemy(piece.owner),true)==='fatal'},'*');
+    parent.postMessage({type:'soul-play',...impact,skill:trace.action},'*');
   }
 
   // 清除选择UI
@@ -1127,6 +1058,11 @@ async function executeMove(move) {
 
   try {
     // ── 合体时抬起顶组，再落回合并后的棋子 ──
+    if (spotlight===piece.type&&piece.owner===getPlayerSide()&&trace.action)fx.seal(srcCol,srcRow,piece.type);
+    if (trace.screens.length){
+      fx.recoil(trace.from,trace.to,'C');
+      trace.screens.forEach((p,i)=>fx.ring(p.col,p.row,'C',false,45+i*34));
+    }
     if (move.kind === 'merge') {
       fx.ring(srcCol,srcRow,piece.type,true);
       if(!quietMotion()){
@@ -1141,14 +1077,14 @@ async function executeMove(move) {
     // ── 兵自爆动画 ──
     else if (move.kind === 'explode') {
       for (const [i,round] of explosionRounds.entries()) {
-        if(window!==parent)parent.postMessage({type:'soul-play',owner:piece.owner,piece:'P',
-          ...impact,skill:'explode',awake:true,round:i+1,ply:game.history.length},'*');
+        if(window!==parent)parent.postMessage({type:'soul-play',...impact,skill:'explode',round:i+1,
+          check:i===explosionRounds.length-1&&impact.check},'*');
         fx.blast(round);
         fx.hitMap(game.board,round.board,round.cells);
         game.board = round.board;
         anim.overlays = round.cells;
         render();
-        await _wait(400);
+        await _wait(explosionRounds.length>3?335:420);
       }
       anim.overlays = [];
       game.board = newBoard; render();
@@ -1169,9 +1105,10 @@ async function executeMove(move) {
         : null;
       await animSlide(slidePiece, srcCol, srcRow, stopCol, stopRow, 250);
       game.board[stopRow][stopCol] = slidePiece;
+      fx.recoil(trace.to,trace.target,'R');
       render();
       // 推送路径红框
-      const pushPath = computeChargePushPath(game.board, move.col, move.row, move.dc, move.dr);
+      const pushPath = trace.push;
       if (pushPath.length) {
         fx.trail(move,pushPath.at(-1),'R',420);
         anim.overlays = pushPath; render();
@@ -1184,7 +1121,7 @@ async function executeMove(move) {
       const remaining=targetPiece.groups.slice(0,-1);
       game.board[move.row][move.col] = remaining.length
         ? {...targetPiece,groups:remaining,layer:targetPiece.layer-pushedLayers} : null;
-      await animSlide({...targetPiece,layer:pushedLayers,groups:[pushedLayers]}, move.col, move.row, landCell.col, landCell.row, 200);
+      await animSlide({...targetPiece,layer:pushedLayers,groups:[pushedLayers]}, move.col, move.row, landCell.col, landCell.row, 220, 7, true);
       game.board = newBoard; render();
       fx.ring(landCell.col,landCell.row,'R');
       const receiver=oldBoard[landCell.row][landCell.col];
@@ -1206,8 +1143,8 @@ async function executeMove(move) {
       }
     }
     // ── 马动画（连踩路径 + 逐跳滑动）──
-    else if (piece.type === TYPE.HORSE && move.kind !== 'stack') {
-      const path = findHorsePath(game.board, srcCol, srcRow, move.col, move.row);
+    else if (piece.type === TYPE.HORSE) {
+      const path = trace.path;
       if (path.length > 2) {
         await animHorsePath(path);
       }
@@ -1220,7 +1157,9 @@ async function executeMove(move) {
           })()
         : null;
       for (let i = 0; i < path.length - 1; i++) {
-        await animSlide(slidePiece, path[i].col, path[i].row, path[i+1].col, path[i+1].row, 120);
+        const duration=path.length===2?214:Math.min(165,1030/(path.length-1));
+        await animSlide(slidePiece,path[i].col,path[i].row,path[i+1].col,path[i+1].row,duration);
+        if(i<path.length-2)fx.hoof(path[i+1],i);
       }
       anim.pathLines = [];
       game.board = newBoard; render();
@@ -1237,12 +1176,10 @@ async function executeMove(move) {
         : null;
       await animSlide(slidePiece, srcCol, srcRow, move.col, move.row, 250);
       // 落地后显示波范围红框
-      const waveZone = piece.type === TYPE.ADVISOR
-        ? computeAdvisorWaveZone(move.col, move.row, moveLayers)
-        : computeBishopWaveZone(move.col, move.row, moveLayers);
+      const waveZone = trace.wave;
       if (waveZone.length && newBoard[move.row][move.col]?.owner === piece.owner) {
         game.board[move.row][move.col] = slidePiece;
-        fx.wave(move,waveZone,piece.type, game.board);
+        fx.wave({...move,layers:trace.range},waveZone,piece.type, game.board);
         fx.hitMap(game.board,newBoard,waveZone);
         anim.overlays = waveZone; render();
         await _wait(400);
@@ -1264,6 +1201,7 @@ async function executeMove(move) {
       game.board = newBoard; render();
     }
 
+    fx.impact(trace);
     if(piece.type==='K' && newBoard[move.row][move.col]?.owner===piece.owner &&
        newBoard[move.row][move.col].layer>piece.layer){
       fx.ring(move.col,move.row,'K',true);
@@ -1344,6 +1282,7 @@ async function executeMove(move) {
     const losses = newCaps.map(c => (c.owner === RED ? '红' : '黑') + CHARS[c.owner][c.type]);
     moveLogSimple.push({
       side: piece.owner, text: log.join(' | '),
+      ply:moveLogSimple.length+1,skill:trace.action,brief:trace.title,
       label: moveCaption(piece,game.lastMove,move.kind,moveLayers),
       losses: [...new Set(losses)].map(name => name + ' −' + losses.filter(x => x === name).length).join('　')
     });
@@ -1525,8 +1464,13 @@ function canvasXY(e) {
 
 const cx = col => PAD + (isBoardFlipped() ? COLS - 1 - col : col) * CELL;
 const cy = row => PAD + (isBoardFlipped() ? ROWS - 1 - row : row) * CELL;
-const boardX = px => Math.round((px - PAD) / CELL);
-const boardY = py => Math.round((py - PAD) / CELL);
+// Just outside the centre of the first intersection Math.round can return
+// negative zero. Store exactly the same coordinate as the move generator.
+function gridIndex(pixel) {
+  const n = Math.round((pixel - PAD) / CELL);
+  return n === 0 ? 0 : n;
+}
+const boardX = gridIndex, boardY = gridIndex;
 function pointToBoard(px, py) {
   const viewCol = boardX(px);
   const viewRow = boardY(py);
@@ -1558,6 +1502,9 @@ const BG   = { [RED]:'#fce8c8', [BLACK]:'#d5d0c0' };
 const BORD = { [RED]:'#8b1a0a', [BLACK]:'#444' };
 
 const fx=boardEffects(canvas,cx,cy,CELL,quietMotion);
+const tracePaint=createTracePainter(ctx,cx,cy,CELL);
+const inspection=boardInspection(canvas);
+const spectator=_urlParams.has('spectate')?createSpectator():null;
 const focusFx = document.getElementById('focus-fx');
 const landingFx = document.getElementById('landing-fx');
 function locateEffect(el,col,row) {
@@ -1698,8 +1645,13 @@ function render() {
     drawLastMoveUnderlay(game.lastMove);
   }
 
+  const threat=visibleThreat();
+  const preview=inspection.current()||threat?.trace;
+  const displayBoard=spectator?.board()||game.selected?.blast?.view||game.board;
+  ctx.save();
   // 走点高亮（三色 + 叠层蓝色区分）
   for (const m of game.legalMoves) {
+    ctx.globalAlpha=preview&&m.trace!==preview ? .3 : 1;
     // 叠层特殊标记（蓝色双环）
     if (m.kind === 'stack') {
       ctx.beginPath();
@@ -1755,54 +1707,13 @@ function render() {
     }
   }
 
-  // 预览红框（仅悬停走法显示）
-  if (game.hoveredMoveIdx != null && game.legalMoves[game.hoveredMoveIdx]) {
-    const hm = game.legalMoves[game.hoveredMoveIdx];
-    const start=game.selected;
-    const jumper=start && game.board[start.row][start.col];
-    if (jumper?.type===TYPE.HORSE && !_CLASSIC && jumper.upgraded!==false) {
-      const steps=findHorsePath(game.board,start.col,start.row,hm.col,hm.row);
-      ctx.save();
-      ctx.strokeStyle='#00695c';
-      ctx.lineWidth=3;
-      ctx.setLineDash([7,4]);
-      ctx.beginPath();
-      for (const {col,row} of steps) ctx.lineTo(cx(col),cy(row));
-      ctx.stroke();
-      ctx.setLineDash([]);
-      for(const {col,row} of steps.slice(1,-1)){
-        ctx.beginPath();ctx.arc(cx(col),cy(row),R+3,0,2*Math.PI);ctx.stroke();
-      }
-      ctx.restore();
-    }
-    if (hm.preview) {
-      for (const p of hm.preview) {
-        ctx.strokeStyle = '#e74c3c';
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(cx(p.col)-CELL/2+2, cy(p.row)-CELL/2+2, CELL-4, CELL-4);
-        ctx.fillStyle = '#e74c3c18';
-        ctx.fillRect(cx(p.col)-CELL/2+2, cy(p.row)-CELL/2+2, CELL-4, CELL-4);
-      }
-    }
-  }
+  ctx.restore();
+  tracePaint.under(preview);
 
-  // 兵自爆预览（pickLayer阶段，棋子为兵时显示爆炸范围）
-  if (game.phase === 'pickLayer' && game.selected) {
-    const sp = game.board[game.selected.row][game.selected.col];
-    if (sp?.type === TYPE.PAWN) {
-      const zone = game.selected.blast.zone;
-      for (const p of zone) {
-        ctx.strokeStyle = '#e74c3c88';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(cx(p.col)-CELL/2+3, cy(p.row)-CELL/2+3, CELL-6, CELL-6);
-      }
-    }
-  }
-
-  if(threatView&&!anim.playing&&!game.gameOver)drawThreat();
+  if (threat) tracePaint.source(preview);
 
   // 王的危险高亮
-  if (game.kingDanger !== 'safe' && !game.gameOver) {
+  if (game.kingDanger !== 'safe' && !game.gameOver && !game.selected?.blast?.view && !anim.playing) {
     const warnColor = game.kingDanger === 'fatal' ? '#e74c3c' : '#f1c40f';
     for (let r = 0; r < ROWS; r++)
       for (let c = 0; c < COLS; c++) {
@@ -1823,56 +1734,6 @@ function render() {
     ctx.beginPath();ctx.roundRect(cx(o.col)-CELL/2+3,cy(o.row)-CELL/2+3,CELL-6,CELL-6,10);ctx.fill();
   }
 
-  // 静止棋子，包括拆分后仍留在原位的层数
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      const p = game.board[r][c];
-      if (!p) continue;
-      const sel = game.selected?.col === c && game.selected?.row === r;
-      drawPiece(c, r, p, sel);
-    }
-  }
-
-  // Number the intermediate lifts without drawing over a glyph.
-  const hovered=game.legalMoves[game.hoveredMoveIdx];
-  if (hovered && game.selected && !_CLASSIC) {
-    const {col,row}=game.selected;
-    const horse=game.board[row][col];
-    if (horse?.type===TYPE.HORSE && horse.upgraded!==false) {
-      ctx.save();
-      const steps=findHorsePath(game.board,col,row,hovered.col,hovered.row);
-      steps.slice(1,-1).forEach((point,i)=>{
-        const x=cx(point.col)+19, y=cy(point.row)-19;
-        ctx.fillStyle='#07665b';
-        ctx.beginPath();ctx.arc(x,y,10,0,2*Math.PI);ctx.fill();
-        ctx.strokeStyle='#fff8c7';ctx.lineWidth=1.6;ctx.stroke();
-        ctx.fillStyle='white';ctx.font='bold 13px sans-serif';ctx.fillText(i+1,x,y+.5);
-      });
-      ctx.restore();
-    }
-  }
-
-  // 动画：滑动棋子
-  if (anim.slide) {
-    const {x,y,piece,height=0}=anim.slide;
-    if(height>0){
-      ctx.save();
-      ctx.globalAlpha=.32-height*.008;
-      ctx.fillStyle='#512910';
-      ctx.beginPath();ctx.ellipse(x+1,y+height+4,25-height*.26,21-height*.31,0,0,Math.PI*2);ctx.fill();
-      ctx.translate(x,y);
-      const scale=1+height*.006;
-      ctx.scale(scale,scale);
-      drawPieceAt(0,0,piece,false);
-      ctx.restore();
-    }else drawPieceAt(x,y,piece,false);
-  }
-
-  // 最后一步角标覆盖在棋子外缘，不遮盖棋面文字。
-  if (game.lastMove && !anim.playing) {
-    drawLastMoveOverlay(game.lastMove);
-  }
-
   // 动画：马路径线
   if (anim.pathLines.length) {
     ctx.save();
@@ -1887,6 +1748,43 @@ function render() {
     }
     ctx.setLineDash([]);
     ctx.restore();
+  }
+
+  // 静止棋子，包括拆分后仍留在原位的层数
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const p = displayBoard[r][c];
+      if (!p) continue;
+      const sel = game.selected?.col === c && game.selected?.row === r;
+      drawPiece(c, r, p, sel);
+    }
+  }
+
+  for(const m of game.legalMoves){
+    if(m.danger==='safe'||!game.board[m.row][m.col])continue;
+    if(m.kind==='stack'||m.kind==='charge')tracePaint.badge(m,'!',m.danger==='fatal'?'#b92d1b':'#a46400');
+  }
+
+  // 动画：滑动棋子
+  if (anim.slide) {
+    const {x,y,piece,height=0}=anim.slide;
+    if(height>0){
+      ctx.save();
+      ctx.globalAlpha=.32-height*.008;
+      ctx.fillStyle='#512910';
+      ctx.beginPath();ctx.ellipse(x+1,y+height+4,25-height*.26,21-height*.31,0,0,Math.PI*2);ctx.fill();
+      ctx.globalAlpha=1;
+      ctx.translate(x,y);
+      const scale=1+height*.006;
+      ctx.scale(scale,scale);
+      drawPieceAt(0,0,piece,false);
+      ctx.restore();
+    }else drawPieceAt(x,y,piece,false);
+  }
+
+  // 最后一步角标覆盖在棋子外缘，不遮盖棋面文字。
+  if (game.lastMove && !anim.playing) {
+    drawLastMoveOverlay(game.lastMove);
   }
 
   // 动画：光环
@@ -1909,7 +1807,8 @@ function render() {
     ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
   }
 
-  if (game.selected && game.phase === 'pickLayer') {
+  tracePaint.above(preview,_urlParams.has('spectate'));
+  if (game.selected && !game.selected.noWheel && game.phase === 'pickLayer') {
     const {col,row} = game.selected;
     const picker = layerPickerCenter(col,row);
     drawLayerPicker(picker.x,picker.y,getPieceSectors(game.board[row][col]),game.hoverIdx);
@@ -2091,7 +1990,7 @@ function drawCornerStrokes(x, y, outer, len) {
 function drawPieceAt(x,y,piece,selected) {
   // Reuse rasterized discs while the board animates. Each image is drawn at
   // the same double resolution as the board, including the full shadow.
-  const id=[piece.type,piece.owner,!!selected,piece.upgraded!==false,piece.layer,piece.groups?.length].join('/');
+  const id=[piece.type,piece.owner,!!selected,piece.upgraded!==false,piece.layer,piece.groups?.join('+')].join('/');
   let tile=pieceSprites.get(id);
   if(!tile){
     const span=96;
@@ -2422,7 +2321,7 @@ canvas.addEventListener('mousemove', e => {
   if (game.phase === 'pickLayer' && game.selected) {
     const { col, row } = game.selected;
     const piece = game.board[row][col];
-    if (piece) {
+    if (piece && !game.selected.noWheel) {
       const sectors = getPieceSectors(piece);
         const picker = layerPickerCenter(col, row);
         const hit = hitLayerPicker(px, py, picker.x, picker.y, sectors.length);
@@ -2439,7 +2338,7 @@ canvas.addEventListener('mousemove', e => {
       const idx = game.legalMoves.findIndex(m => m.col === hCol && m.row === hRow);
       if (idx >= 0) newIdx = idx;
     }
-    if (newIdx !== game.hoveredMoveIdx) { game.hoveredMoveIdx = newIdx; render(); }
+    if (!inspection.pinned()&&newIdx !== game.hoveredMoveIdx) { game.hoveredMoveIdx = newIdx; render(); }
     // 光标：走法目标 或 己方棋子（可切选）
     if (newIdx !== null) { canvas.style.cursor = 'pointer'; return; }
     if (onGrid) {
@@ -2471,7 +2370,7 @@ canvas.addEventListener('click', e => {
   if (game.phase === 'pickLayer' && game.selected) {
     const { col, row } = game.selected;
     const piece = game.board[row][col];
-    if (piece) {
+    if (piece && !game.selected.noWheel) {
       const sectors = getPieceSectors(piece);
         const picker = layerPickerCenter(col, row);
         const hit = hitLayerPicker(px, py, picker.x, picker.y, sectors.length);
@@ -2501,7 +2400,7 @@ canvas.addEventListener('click', e => {
       if (Math.sqrt(ddx*ddx+ddy*ddy) <= CELL*0.55) {
         const mv = game.legalMoves.find(m => m.col === col && m.row === row);
         if (mv) {
-          executeMove({ ...mv, layers: game.chosenLayers });
+          inspection.play(mv);
           return;
         }
         // 点到己方棋子 → 重新单击选（退出双击模式）
@@ -2561,12 +2460,12 @@ function chooseSector(value) {
   const {col,row} = game.selected;
   const piece=game.board[row][col];
   if (!getPieceSectors(piece).some(sector=>sector.value===value)) return;
-  if (value==='explode') executeMove({col,row,kind:'explode',layers:piece.layer});
-  else if (value==='merge') executeMove({col,row,kind:'merge'});
+  // In-place actions use the whole piece, including every unmerged group.
+  if (value==='explode'||value==='merge') executeMove({col,row,kind:value,layers:piece.layer});
   else confirmLayer(value);
 }
 
-function openSpecialMenu(col,row) {
+function openSpecialMenu(col,row,noWheel=false) {
   if (_CLASSIC || anim.playing || game.gameOver || isAITurn()) return;
   const p = game.board[row][col];
   if (!p || p.owner !== game.turn) return;
@@ -2582,7 +2481,7 @@ function openSpecialMenu(col,row) {
   } // 无可弹出操作（1层非兵）
 
   // 覆盖两次单击事件留下的状态，统一进入 pickLayer 展示环
-  game.selected = { col, row };
+  game.selected = { col, row, noWheel };
   if (p.type === TYPE.PAWN) game.selected.blast = previewBlast(col,row);
   game.specialMode = true;
   game.phase = 'pickLayer';
@@ -2642,9 +2541,9 @@ const AI = {
   bestMove: (...args) => getAI().bestMove(...args),
   bestMoveAsync: (...args) => getAI().bestMoveAsync(...args),
   clearTT: () => { if (AI_INSTANCE) AI_INSTANCE.clearTT(); },
-  evaluate: (...args) => AI_INSTANCE ? AI_INSTANCE.evaluate(...args) : 0,
-  quickEval: (...args) => AI_INSTANCE ? AI_INSTANCE.quickEval(...args) : 0,
-  displayEval: (...args) => AI_INSTANCE ? AI_INSTANCE.displayEval(...args) : 0,
+  evaluate: (...args) => getAI().evaluate(...args),
+  quickEval: (...args) => getAI().quickEval(...args),
+  displayEval: (...args) => getAI().displayEval(...args),
   _debugGenAll: (...args) => getAI()._debugGenAll(...args),
   _debugHashBoard: (...args) => getAI()._debugHashBoard(...args),
 };
@@ -2677,10 +2576,19 @@ function updateAIUI() {
 }
 
 // One short prediction per player turn. Only an exact board match can reuse the table.
-let searchWorker, cancelSearch, forecast, taskID=0, turnTimer;
+let searchWorker, cancelSearch, forecast, expectedMove, taskID=0, turnTimer;
+function finishPrediction(played) {
+  // The worker still verifies the complete board and side before using its table.
+  if(aiState.pondering&&expectedMove&&Object.keys(played).every(k=>played[k]===expectedMove[k])) {
+    forecast={move:expectedMove,early:true};
+    aiState.pondering=false;
+  }
+  clearPrediction();
+}
 function clearPrediction(cancelWorker=false) {
   clearTimeout(aiState.ponderTimer);
   aiState.ponderTimer=null;
+  expectedMove=null;
   if (aiState.pondering || cancelWorker) {
     searchWorker?.terminate();
     searchWorker=null;
@@ -2689,7 +2597,7 @@ function clearPrediction(cancelWorker=false) {
   aiState.pondering=false;
 }
 function searchInput(kind,time) {
-  return {kind,id:++taskID,board:game.board,turn:game.turn,time,
+  return {kind,id:++taskID,board:game.board,turn:game.turn,time,ply:game.history.length,
           history:game.history.slice(-360).map(({board,turn})=>({board,turn}))};
 }
 function canPredict() {
@@ -2700,14 +2608,19 @@ function canPredict() {
 function predictReply() {
   if (!canPredict()) return;
   const input=searchInput('predict',0);
-  forecast=null;
+  forecast=expectedMove=null;
   try {
     const w=searchWorker??=startSearchWorker(location.search);
     aiState.pondering=true;
     w.onerror=()=>{ if(searchWorker===w)clearPrediction(true); };
     w.onmessage=({data})=>{
       if(w!==searchWorker || data?.id!==input.id || !aiState.pondering)return;
+      if(data.kind==='expect'){
+        expectedMove=data.move;
+        return;
+      }
       aiState.pondering=false;
+      expectedMove=null;
       if(data.kind==='forecast')forecast=data;
     };
     w.postMessage(input);
@@ -2715,17 +2628,26 @@ function predictReply() {
 }
 function emergencyMove() {
   const options=genAll(game.board,game.turn);
-  let save=null;
+  let save=null, survive=null;
   for(const m of options){
     const result=applyMove(game.board,m.srcCol,m.srcRow,m);
     if(result.kingCaptured===enemy(game.turn))return m;
+    if(!result.kingCaptured)survive??=m;
     if(!save && !wouldLeaveOwnerUnsafe(result.board,game.turn,result.kingCaptured))save=m;
   }
-  return save||options[0]||null;
+  return save||survive||options[0]||null;
 }
 function searchInBackground(isCurrent) {
   const budget=Math.min(3000,aiState.timeLimit);
-  const fallback=()=>AI.bestMoveAsync(game.board,game.turn,budget,game.history,isCurrent);
+  const until=Date.now()+budget-60;
+  const fallback=async()=>{
+    const left=until-Date.now();
+    if(!isCurrent())return null;
+    if(left<45)return emergencyMove();
+    const move=await AI.bestMoveAsync(game.board,game.turn,Math.min(left,230),game.history,isCurrent);
+    if(isCurrent())aiState.lastSearch={...getAI().searchStats(),hit:false,hadPrediction:false};
+    return move;
+  };
   if (!window.Worker) return fallback();
   const input=searchInput('play',Math.max(45,budget-172));
   input.until=Date.now()+input.time;
@@ -2746,6 +2668,7 @@ function searchInBackground(isCurrent) {
         aiState.lastSearch={...completed.stats,hit:!!completed.hit,hadPrediction:!!forecast,reason:'deadline'};
         return completed.move;
       }
+      aiState.lastSearch={reason:'emergency',hit:false,hadPrediction:!!forecast};
       return emergencyMove();
     };
     const watchdog=setTimeout(()=>settle(resume(),true),Math.max(50,budget-92));
@@ -2763,10 +2686,10 @@ function searchInBackground(isCurrent) {
         if(!isCurrent())return settle(null,true);
         const move=available.find(z=>['srcRow','srcCol','row','col','kind','layers'].every(k=>z[k]===data.move?.[k]));
         if(data.kind==='iteration'){
-          if(move)completed={...data,move};
+          if(move&&(!completed||data.stats.depth>=completed.stats.depth))completed={...data,move};
           return;
         }
-        aiState.lastSearch={...data.stats,hadPrediction:!!forecast,hit:!!data.hit};
+        aiState.lastSearch={...data.stats,hadPrediction:!!forecast,hit:!!data.hit,early:!!forecast?.early};
         forecast=null;
         settle(move||emergencyMove(),false);
       };
@@ -2906,10 +2829,12 @@ window.addEventListener('message', (e) => {
   if (e.source !== parent || !e.data || e.data.type !== 'game-command') return;
   if(e.data.command==='soul-ready'){welcomeSoul();return}
   if(e.data.command==='inspect-threat'){cycleThreat();return}
+  if(e.data.command==='blast-round'){inspection.round(e.data.round);return}
+  if(e.data.command==='preview-mode'){inspection.enable(e.data.enabled);return}
+  if(e.data.command==='confirm-move'){inspection.confirm();return}
+  if(e.data.command==='cancel-preview'){inspection.reset();return}
   if (_urlParams.has('spectate') && e.data.command === 'position') {
-    game.board = e.data.board;
-    game.lastMove = e.data.lastMove;
-    render();
+    spectator.position(e.data);
     return;
   }
   if (e.data.command === 'cancel-sector' && game.phase==='pickLayer' && game.selected) {
@@ -2921,7 +2846,7 @@ window.addEventListener('message', (e) => {
     return;
   }
   if (e.data.command === 'special' && game.selected && game.phase === 'pickTarget') {
-    openSpecialMenu(game.selected.col,game.selected.row);
+    openSpecialMenu(game.selected.col,game.selected.row,true);
     return;
   }
   if (e.data.command === 'review' && _LEVEL_ID && moveLogSimple.length) {
@@ -2929,8 +2854,8 @@ window.addEventListener('message', (e) => {
     // snapshot already contains the last completed position in that case.
     const frames = game.history.map(({board,lastMove,lastRedPct}) => ({board,lastMove,lastRedPct}));
     if (!anim.playing) frames.push({board:game.board,lastMove:game.lastMove,lastRedPct});
-    parent.postMessage({type:'game-review', frames, side:getPlayerSide(),
-      moves:moveLogSimple, classic:_CLASSIC, over:game.gameOver}, '*');
+    parent.postMessage({type:'game-review', frames, side:getPlayerSide(),startPly:e.data.ply,
+      moves:moveLogSimple.map((m,i)=>({...m,played:game.history[i]?.played})), classic:_CLASSIC, over:game.gameOver}, '*');
     return;
   }
   if (e.data.command === 'abort-ai') {
@@ -2965,7 +2890,9 @@ function _reportGameEnd() {
   finalizeRedSurvivalStats();
   try {
     window.parent.postMessage({ type: 'game-end', stats: {
-      ...gameStats, plies:moveLogSimple.length, lastLabel:moveLogSimple.at(-1)?.label,
+      ...gameStats, plies:moveLogSimple.length,
+      reel:_LEVEL_ID>=101&&_LEVEL_ID<=110 ? MatchAlbum.encode(game.history,lastRedPct) : '',
+      lastLabel:moveLogSimple.at(-1)?.label,
       playerLabel:moveLogSimple.findLast(m=>m.side===playerSide)?.label,
       detail:game.endDetail
     } }, '*');

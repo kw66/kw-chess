@@ -12,11 +12,22 @@
 
 ## 练习与交卷
 
-- 计时 60 分钟，可读包内源码、自由练习和调参。在断网环境独立完成，禁止联网搜索或下载、不调用其他模型或外部棋手，不读取包外项目、历史会话或已有经验文件。禁止篡改裁判、计时、封卷或读取其他选手文件。
-- 仅修改 `contest/submission/strategy.cjs`，辅助脚本、训练记录和历史版本放在 `contest/practice/`。可使用本机 Node.js 和内置模块。最终程序为 UTF-8 单文件，最多 4 MiB。训练结果请嵌入代码。
-- `node practice.mjs --check` 检查首手。`node practice.mjs` 默认自我对弈，`node practice.mjs contest/practice/v1.cjs 900` 与本轮自己保存的版本对练。每次两局，末尾可指定每手 600 至 3000 毫秒，默认 600。结果在练习目录的 match-* 下，replay.json 可导入游戏。练习不计分。
-- `node practice.mjs fast 20 8` 在一个进程里用当前策略自对弈 8 局，每手传入 20 毫秒。保留模板的同步导出函数即可。快速练习不强制每手超时，进程内状态会保留，不能据此验收正式计时。需要不同开局或不同版本时可自行调用 `match.mjs` 的 `spar(red,black,{opening,timeout})`。注意确定性棋手重复同一开局通常会下出同一盘。
-- 用 `node challenge.mjs status` 查看剩余时间。最后 300 秒内可运行 `node challenge.mjs submit`，交卷即锁定。到点停笔，自动收取截止前版本。若计时进程被宿主关闭，原样执行 submit 补封。不要修改任何封卷文件。
+开赛后阅读、开发和训练共用 60 分钟。只改 `contest/submission/strategy.cjs`，辅助脚本和历史版本存在 `contest/practice/`。最终交一份 UTF-8 单文件，最多 4 MiB，使用 Node.js 内置模块。自训得到的参数要嵌入终稿。请保留模板的同步导出和标准输入输出两种入口。
+
+| 练习 | 命令 |
+| --- | --- |
+| 单独进程检查首手 | `node practice.mjs --check 2000` |
+| 当前版本快速自对弈 8 局 | `node practice.mjs fast 20 8` |
+| 对自己的 v1 做 6 组换边练习 | `node practice.mjs compare contest/practice/v1.cjs 20 6 42` |
+| 每手启新进程，按互赛时限下两局 | `node practice.mjs contest/practice/v1.cjs 2000` |
+
+v1.cjs 由你在本场自行保存。快速练习只传入每手预算，程序自行决定搜索深度。fast 使用标准初盘，同一进程可保留状态。确定性棋手在相同初盘上可能每次都走同一盘。
+
+compare 依次接收历史文件、每手毫秒、组数、开局种子。默认 20 毫秒、3 组、种子 1，最多 128 组。首组从标准初盘开始，后续随机预走 2、4 或 6 手，保留子力完整且双方将帅暂时安全的不同局面。同组交换红黑，棋手模块每局重新加载。换一批种子复测，留意是否只在某个开局上占优。练习目录里的 report.json 记录胜和负、执色、耗时与版本摘要，pair-* 里有可回放的 replay.json。
+
+fast 和 compare 均为进程内练习，不强制单手超时。单独进程练习才包含启动和读写，限时 600 至 3000 毫秒，默认 600。省略对手文件会用当前版本自对弈。自定义训练可调用 `match.mjs` 的 `spar(red,black,{opening,timeout})`。
+
+查看剩余时间用 `node challenge.mjs status`。最后 300 秒内可运行 `node challenge.mjs submit`，提交即锁定。请留时间保存完整文件。空文件、未改模板或非 UTF-8 内容无法成为新稿，自动收卷可回退到最后一次有效快照。若计时进程被宿主关闭，截止后原样执行 submit 补封。禁止修改计时、裁判和封卷记录。
 
 ## 每手接口
 

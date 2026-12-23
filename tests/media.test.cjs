@@ -15,9 +15,9 @@ test('对白、字幕、三段配乐和插图一一对应', () => {
       .map((k) => k + '.mp3')
       .sort(),
   );
-  const pages = script('scene-sound.js') + script('story.js');
+  const pages = script('scene-sound.js') + script('story.js') + script('chronicle.js');
   for (const [key, [actor, text, mood, length]] of Object.entries(clips)) {
-    assert.match(actor, /^[机心我教车马炮兵仕相帅]$/);
+    assert.match(actor, /^[机心我教童车马炮兵仕相帅]$/);
     assert.ok(text.length > 1 && mood && length > 0.34 && length < 15);
     assert.ok(fs.statSync(path.join(dir, key + '.mp3')).size > 4096);
     assert.ok(
@@ -89,4 +89,40 @@ test('场景切换与悔棋时停止语音，离开旧页面后不再接话', ()
   call("SceneSound.replay({dataset:{cue:'myCheck'},classList:{add(){},remove(){}}})");
   call('SceneSound.reset()');
   assert.ok(active.filter((x) => x.src?.includes('voice')).every((x) => x.paused));
+});
+
+test('剧情十个场景的插画可用，按角色或按天生成的文件名也纳入美术清单', () => {
+  const art = vm.runInNewContext(script('chronicle.js') + '\nChronicle.art');
+  const scenes = Array.from({ length: 10 }, (_, i) => art(i + 1));
+  const srcs = scenes.map((s) => path.basename(s.src));
+  assert.equal(new Set(srcs).size, 10);
+  const folder = path.join(assets, 'story-art');
+  const available = fs.readdirSync(folder);
+  for (const [i, scene] of scenes.entries()) {
+    assert.ok(scene.place && scene.name && scene.alt);
+    assert.ok(available.includes(srcs[i]), scene.src);
+  }
+  const sources = fs
+    .readdirSync(assets)
+    .filter((name) => /\.(js|css)$/.test(name))
+    .map(script)
+    .join('\n');
+  const host = { addEventListener() {} };
+  const button = vm.runInNewContext(script('scene-sound.js') + '\nSceneSound.button', {
+    window: host,
+    document: host,
+    VoiceBook: clips,
+    localStorage: { getItem: () => null },
+  });
+  const faces = new Set();
+  for (const key of Object.keys(clips)) {
+    const html = button(key);
+    assert.doesNotMatch(html, /undefined|NaN/);
+    const src = html.match(/<img src="\.\/assets\/story-art\/([^"]+)"/)?.[1];
+    assert.ok(available.includes(src), key);
+    faces.add(src);
+  }
+  for (const name of available) {
+    assert.ok(sources.includes(name) || srcs.includes(name) || faces.has(name), name);
+  }
 });
