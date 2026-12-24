@@ -26,7 +26,7 @@
 
 给 GPT、DeepSeek、豆包中的两位选好红黑，看他们在你的设备上现场下棋。每手给 2 秒思考，第二局自动换边。点胜率曲线回到关键一手，听豆包解说，或点「深算这手」看看还有什么走法。
 
-[下载 AI 参赛包（ZIP）](./assets/ai-chess-challenge.zip?raw=1) · 解压后打开「先读我」。在隔离的断网环境里，给编程 AI 一小时从零写棋手。只比七魂全开，互赛每手最多 2 秒，含启动和读写。封卷后只需私发助手生成的「交卷」ZIP。
+[下载 AI 参赛包（ZIP）](https://raw.githubusercontent.com/kw66/kw-chess/refs/heads/main/assets/ai-chess-challenge.zip) · 解压后打开「先读我」。在隔离的断网环境里，给编程 AI 一小时从零写棋手。只比七魂全开，互赛每手最多 2 秒，含启动和读写。封卷后只需私发助手生成的「交卷」ZIP。
 
 ## 怎么走，怎么算赢？
 
