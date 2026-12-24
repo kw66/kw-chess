@@ -36,7 +36,7 @@ const ArenaDesk = (() => {
     }
     return read;
   }
-  function studyText(match, n, row) {
+  function studyText(match, n, row, replyShown = false) {
     const before = at(match, n - 1),
       after = at(match, n);
     const a = row.reports[n - 1],
@@ -60,23 +60,9 @@ const ArenaDesk = (() => {
             : response >= 29000
               ? '，有连续杀棋机会'
               : '';
-    return (
-      '深算 · ' +
-      side +
-      ' ' +
-      pct(a) +
-      '% → ' +
-      pct(b) +
-      '%　' +
-      hint +
-      '。实战落子后，' +
-      opp +
-      '可走「' +
-      reply +
-      '」' +
-      note +
-      '。'
-    );
+    const summary = '深算 · ' + side + ' ' + pct(a) + '% → ' + pct(b) + '%　' + hint;
+    if (replyShown && !note) return summary + '。';
+    return summary + '。实战落子后，' + opp + '可走「' + reply + '」' + note + '。';
   }
   function swing(values, ended, reports = []) {
     let index = 0,
@@ -112,6 +98,48 @@ const ArenaDesk = (() => {
     }
   }
   const seat = (side) => (side === 'red' ? '红方' : '黑方');
+  // Explain a tactical swing with the neutral engine's candidate. The
+  // recapture is a legal example, not a prediction of the player's move.
+  function counterplay(engine, match, n, report) {
+    const z = report?.best;
+    if (!z || z.kind !== 'eat' || n + 1 >= engine.matchLimit || Math.abs(report.score) >= 29000) return '';
+    const board = at(match, n);
+    const side = n % 2 ? 'black' : 'red',
+      other = engine.enemy(side);
+    const victim = board[z.row][z.col];
+    if (victim?.owner !== other || board[z.srcRow][z.srcCol]?.owner !== side) return '';
+    const hit = engine.applyMove(board, z.srcCol, z.srcRow, z);
+    if (
+      hit.kingCaptured ||
+      hit.board[z.row][z.col]?.owner !== side ||
+      engine.wouldLeaveOwnerUnsafe(hit.board, side)
+    )
+      return '';
+    // A full capture changes the material count, so this position cannot
+    // be the third occurrence of an earlier position.
+    const check = engine.assessKingDanger(hit.board, other, true) === 'fatal';
+    const back = engine.genAll(hit.board, other).find((m) => {
+      if (m.kind !== 'eat' || m.col !== z.col || m.row !== z.row) return false;
+      const next = engine.applyMove(hit.board, m.srcCol, m.srcRow, m);
+      return (
+        !next.kingCaptured &&
+        next.board[z.row][z.col]?.owner === other &&
+        !engine.wouldLeaveOwnerUnsafe(next.board, other)
+      );
+    });
+    const move = label(board, z);
+    const threat =
+      (side === 'black' ? '黑' : '红') +
+      '可「' +
+      move +
+      '」吃' +
+      MatchAlbum.glyph(victim) +
+      (check ? '将军' : '');
+    return (
+      threat +
+      (back ? '，' + (other === 'red' ? '红' : '黑') + '可「' + label(hit.board, back) + '」吃回' : '')
+    );
+  }
   function outlook(a, b) {
     if (a <= 40 && b >= 60) return 'liveRedPass';
     if (a >= 60 && b <= 40) return 'liveBlackPass';
@@ -256,7 +284,9 @@ const ArenaDesk = (() => {
       const win = immediate(engine, board, turn);
       const danger = win || n + 1 >= engine.matchLimit ? null : immediate(engine, board, f.owner);
       const prior = engine.assessKingDanger(before, f.owner, true) === 'fatal';
-      const change = now == null ? null : outlook(previous, now);
+      // On the first move Black hasn't played yet. Call the move or the
+      // immediate threat, not a comeback from a hypothetical opening line.
+      const change = n === 1 || now == null || previous == null ? null : outlook(previous, now);
       if (win) {
         line = prior ? (red ? 'liveBlackMate' : 'liveRedMate') : red ? 'liveRedRisk' : 'liveBlackRisk';
         detail = [detail, seat(turn) + '可走「' + win + '」直接取胜'].filter(Boolean).join('。');
@@ -276,5 +306,5 @@ const ArenaDesk = (() => {
     const quote = line ? VoiceBook[line][1] : title.replace(' · ', '，') + '。';
     return { line, title, detail, delta, quote, now, turn, label: f?.label };
   }
-  return { at, label, scores, traceAt, inspect, swing, outlook, studyText };
+  return { at, label, scores, traceAt, inspect, swing, outlook, studyText, counterplay };
 })();

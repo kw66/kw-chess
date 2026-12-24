@@ -43,7 +43,7 @@ function showArena() {
         <div class="games"><button id="g0">第一局</button><button id="g1">第二局</button><span id="ply"></span></div>
         <div id="verdict" role="status"></div>
         <section class="booth-meter" aria-label="红黑双方局势估计">
-          <div class="meter-keys"><b class="red-odds">红方 <span></span></b><small title="中立引擎对当前棋局的评分，未计入棋手实力。和棋计半。">局势估计</small><b class="black-odds"><span></span> 黑方</b></div>
+          <div class="meter-keys"><b class="red-odds">红方 <span></span></b><small title="百分比表示中立引擎评出的棋面优势。和棋计半，双方棋力和历史胜率不参与计算。">局势估计</small><b class="black-odds"><span></span> 黑方</b></div>
           <div class="booth-bar"><i></i></div>
           <div class="chart-line">
             <svg viewBox="0 0 280 54" preserveAspectRatio="none" aria-label="红方局势曲线，点选可回看">
@@ -240,8 +240,11 @@ function showArena() {
             ? (studied?.has(cursor) || studied?.has(cursor + 1) ? '深算' : '快算') +
               ' ' +
               here.depth +
-              ' 手 · 不计棋手实力'
-            : '局面估分 · 不计棋手实力';
+              ' 手 · ' +
+              (!cursor && here.best
+                ? '引擎首选「' + ArenaDesk.label(ArenaDesk.at(match, 0), here.best) + '」'
+                : '仅评棋面')
+            : '局面估分 · 仅评棋面';
     $('.meter-note').textContent =
       red != null
         ? reports[cursor]?.distance === 0
@@ -317,10 +320,14 @@ function showArena() {
     $('#study').hidden = !result || !cursor || !!final || !window.Worker;
     $('#study').disabled = workers.has('study');
     $('#study').textContent = workers.has('study') ? '分析中…' : studied ? '重新深算' : '深算这手';
-    $('#study-note').textContent = studyStatus || (studied ? ArenaDesk.studyText(m, cursor, result) : '');
     const parts = [current.detail || (current.line ? current.title : '')];
     const report = result?.reports[cursor],
       previous = result?.reports[cursor - 1];
+    const drop = cursor % 2 ? -delta : delta;
+    const counter =
+      !final && cursor && (drop >= 12 || studied) && ArenaDesk.counterplay(engine, m, cursor, report);
+    $('#study-note').textContent =
+      studyStatus || (studied ? ArenaDesk.studyText(m, cursor, result, !!counter) : '');
     if (
       !studied &&
       !final &&
@@ -335,17 +342,16 @@ function showArena() {
           ? lead + '方可试「' + reply + '」连续追杀'
           : lead + '方有连续杀棋的机会',
       );
-    } else if (
-      !studied &&
-      !final &&
-      previous?.best &&
-      Math.abs(delta) >= 12 &&
-      (cursor % 2 ? delta < 0 : delta > 0)
-    ) {
+    } else if (!counter && !studied && !final && previous?.best && drop >= 12) {
       const alternative = ArenaDesk.label(ArenaDesk.at(m, cursor - 1), previous.best);
       if (alternative !== current.label) parts.push('可比较「' + alternative + '」');
     }
-    $('#reason').textContent = parts.filter(Boolean).join('　');
+    const reason = $('#reason');
+    reason.textContent = parts.filter(Boolean).join('　');
+    if (counter) {
+      if (reason.textContent) reason.append(document.createElement('br'));
+      reason.append(counter);
+    }
     $('#repeat-booth').disabled = !root.classList.contains('started') || !SceneSound.levels.voice || !soundOn;
     const rows = $('#moves');
     rows.replaceChildren();
