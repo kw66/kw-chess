@@ -95,7 +95,7 @@ function showConvoy(options = {}) {
   study.className = 'convoy study-' + art;
   study.innerHTML = `
     <div class="convoy-board">
-      <iframe tabindex="-1" data-sound-board title="${title.textContent}棋盘" src="./index-legacy.html?spectate&mode=kw&ui=jade1"></iframe>
+      <iframe tabindex="-1" data-sound-board title="${title.textContent}棋盘" src="./index-legacy.html?spectate&mode=kw&ui=match2"></iframe>
       <div class="convoy-targets" role="group" aria-label="选择红子或落点"></div>
     </div>
     <div class="convoy-coach">

@@ -1,2 +1,4 @@
-importScripts('./search-data.js?v=game7', './search-core.js?v=game7', './engine.js?v=players1');
+importScripts('./engine.js?v=match2');
+const mode = new URLSearchParams(location.search).get('mode') || 'kw';
+importScripts(...searchParts(mode).map(name => './' + name + '.js?v=match2'));
 installSearchHandler(location.search);

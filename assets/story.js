@@ -1560,7 +1560,7 @@ function gameRuleParams(config) {
 function buildGameSrc(scene) {
   const config = getMatchConfig(scene);
   const params = gameRuleParams(config);
-  params.set('ui','players1');
+  params.set('ui','match2');
   params.set('levelId', String(config.levelId));
   params.set('ai', '1');
   params.set('aiSide', config.aiSide);
@@ -1849,6 +1849,23 @@ function handleGameMessage(event) {
     showReview({...event.data, practiceGame:state.activeMatch===PRACTICE_MATCH_SCENE.id});
     return;
   }
+  if (event.data.type === 'board-failed') {
+    const message = app.querySelector('.story-game-loading');
+    if (message) {
+      message.closest('[data-game-frame-wrap]').classList.remove('is-ready');
+      message.removeAttribute('aria-hidden');
+      message.style.pointerEvents = 'auto';
+      message.innerHTML = '<button class="nav-btn secondary">载入失败，点击重试</button>';
+      message.querySelector('button').onclick = () => {
+        message.textContent = '棋盘载入中';
+        message.style.pointerEvents = '';
+        message.setAttribute('aria-hidden','true');
+        const frame=app.querySelector('#story-game-frame');
+        frame.src=frame.src;
+      };
+    }
+    return;
+  }
   if (event.data.type === 'game-ready') {
     markEmbeddedFrameReady(event);
     SoulStage.ready();
@@ -1917,7 +1934,7 @@ function bindEmbeddedFrameLoad() {
     try {
       const href = frame.contentWindow?.location?.href || '';
       const src = frame.getAttribute('src') || '';
-      return !!(href && href !== 'about:blank' && src && href.includes('index-legacy.html') && frame.contentDocument?.readyState === 'complete');
+      return !!(href && href !== 'about:blank' && src && href.includes('index-legacy.html') && frame.contentDocument?.documentElement.dataset.boardReady==='yes');
     } catch (error) {
       return false;
     }
@@ -2012,6 +2029,8 @@ function updateMatchProgressPanel(data) {
     : redPct;
   SceneSound.swing(playerPct,data.plies||0,data.moves?.at(-1),data.ended);
   setText('#story-player-pct', `${playerPct}%`);
+  const meter=app.querySelector('.opponents .estimate');
+  if(meter)meter.title = (data.depth ? '快算 '+data.depth+' 手。' : '')+'根据当前局面估计优势，未计入棋手实力。和棋计半。';
   const fill = document.querySelector('#story-player-fill');
   if (fill) fill.style.width = `${playerPct}%`;
 }

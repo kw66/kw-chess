@@ -8,6 +8,14 @@ const ChessRoster = (() => {
       { id: 'doubao', name: '豆包', edition: 'Seed Evolving', choose: chooseDoubao },
     ].map((p) => Object.freeze({ ...p, avatar: `./assets/players/${p.id}.webp` })),
   );
+  const story = Object.freeze({
+    id: 'story',
+    name: '大肥鱼',
+    edition: '剧情 · 七魂全开',
+    avatar: './assets/story-art/q-ai.webp',
+  });
+  const arena = Object.freeze([...list, story]);
+  const seats = (a, b) => (a.name === b.name ? [a.name + ' 甲', b.name + ' 乙'] : [a.name, b.name]);
   const get = (id) => list.find((p) => p.id === id);
   function face(player) {
     return `<picture class="cast-face chess-avatar" data-player-id="${player.id}"><img src="${player.avatar}" alt=""></picture>`;
@@ -46,5 +54,5 @@ const ChessRoster = (() => {
       ].join('\n'),
     );
   }
-  return Object.freeze({ list, house, get, worker, face });
+  return Object.freeze({ list, arena, house, seats, get, worker, face });
 })();

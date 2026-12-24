@@ -1166,6 +1166,37 @@ if (typeof module !== "undefined") module.exports = createXiangqi;
 
 // Local file previews cannot import a separate worker script in many browsers.
 // Package exactly the same engine, searcher, data and handler there.
+// The spectator iframe only renders. Load search data in the host that
+// actually needs it, with one pending request per script (including file:).
+function searchParts(mode, analysisOnly = false) {
+  const names = ['search-core', 'search-data'];
+  if (mode === 'classic') names.push('search-classic');
+  else {
+    names.push(mode === 'mixed' ? 'search-mixed' : 'search-awake');
+    if (!analysisOnly) names.push('search-palace');
+  }
+  return names;
+}
+const searchLoads = new Map();
+function loadSearchAssets(mode, analysisOnly = false) {
+  return Promise.all(searchParts(mode, analysisOnly).map(name => {
+    if (!searchLoads.has(name)) {
+      const pending = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = './assets/' + name + '.js?v=match2';
+        script.onload = resolve;
+        script.onerror = () => {
+          searchLoads.delete(name);
+          script.remove();
+          reject(Error('棋手载入失败'));
+        };
+        document.head.append(script);
+      });
+      searchLoads.set(name, pending);
+    }
+    return searchLoads.get(name);
+  }));
+}
 function reviewedContestants() {
   return typeof ChessRoster === 'undefined' ? [] : ChessRoster.list;
 }
@@ -1178,10 +1209,14 @@ function startSearchWorker(query) {
   }
   if (location.protocol !== 'file:') {
     const params = new URLSearchParams(query);
-    params.set('v','players1');
+    params.set('v','match2');
     return new Worker('./assets/search-worker.js?'+params);
   }
-  const body = [createXiangqi,createBoardSearch,gameSearchData,installSearchHandler]
+  const extras = [typeof gameClassicData==='function'&&gameClassicData,
+    typeof gameMixedData==='function'&&gameMixedData,
+    typeof gameAwakeData==='function'&&gameAwakeData,
+    typeof gamePalaceData==='function'&&gamePalaceData].filter(Boolean);
+  const body = [createXiangqi,createBoardSearch,...extras,gameSearchData,installSearchHandler]
     .map(f=>f.toString()).concat('installSearchHandler(' + JSON.stringify(query) + ');').join('\n');
   return createBlobWorker(body);
 }

@@ -48,7 +48,7 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
   const x=i=>i*300/end, y=i=>104-values[i];
   const points=values.map((_,i)=>x(i)+','+y(i)).join(' ');
   const sheet=openSheet(keepsake?'成就 · '+keepsake:archived&&day?'第 '+day+' 局 · 棋谱':'本局复盘',`<div class="replay">
-    <iframe data-sound-board title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=players1"></iframe>
+    <iframe data-sound-board title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=match2"></iframe>
     <div class="replay-tools">
       <div class="replay-turn">
         <img src="./assets/story-art/q-champion.webp" alt="">

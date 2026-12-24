@@ -66,7 +66,9 @@ test('复盘先估当前手，补齐曲线后仍用红方视角，能识别弃�
   assert.equal(row.values[0], undefined);
   assert.ok(row.reports[27].score > 29000);
   while (!row.complete) score(m, row.next);
-  assert.equal(row.values[0], 50);
+  assert.ok(row.reports[0].depth >= 2);
+  assert.equal(row.values[0], Math.round(100 * meter.fraction(row.reports[0].score, m.history[0].board, false)));
+  assert.ok(row.values[0] > 50);
   assert.equal(row.values.length, 30);
   assert.ok(row.values.slice(23, 29).every((p) => p === 99));
   assert.equal(row.values[29], 100);
@@ -78,6 +80,25 @@ test('复盘先估当前手，补齐曲线后仍用红方视角，能识别弃�
   other.play(moves[0]);
   assert.equal(score(other, 1).values[1], row.values[1]);
   assert.equal(desk.inspect(e, m, 2, row.values, 1).delta, row.values[2] - row.values[1]);
+});
+test('初盘和第一手使用相同的搜索预算，吃马后不会凭空跳高三十点', () => {
+  const m = createMatch(e), ai = e.createAI();
+  const read = desk.scores(e, {
+    ...ai,
+    bestMove: (board,turn,ms,history,options) => ai.bestMove(board,turn,2000,history,options),
+  });
+  const first = read(m, 0).reports[0];
+  m.play(m.choices().findIndex(z=>z.srcCol===1 && z.srcRow===7 && z.col===1 && z.row===0));
+  const reply=read(m,1).reports[1];
+  assert.ok(first.best && reply.best && first.depth>=2 && reply.depth>=2);
+  assert.ok(Math.abs(first.redPct-reply.redPct)<10);
+  const start=e.initBoard();
+  assert.equal(meter.fraction(900,start,false),1/(1+Math.exp(-1)));
+  assert.equal(meter.fraction(600,start,true),1/(1+Math.exp(-1)));
+  start[0][0].upgraded=false;
+  assert.equal(meter.fraction(750,start,false),1/(1+Math.exp(-1)));
+  const forced=meter.fromSearch(e.initBoard(),'black',false,reply.best,{score:29995,depth:0});
+  assert.equal(forced.redPct,1);
 });
 test('深算统一红黑视角，精确判和不被静态子力覆盖', () => {
   const m = recorded(),

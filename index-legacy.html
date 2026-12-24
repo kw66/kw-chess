@@ -392,14 +392,24 @@ body.in-iframe #board-canvas{display:block;width:100%;height:auto;border:0;borde
 </style>
 </head>
 <body>
-<script src="./assets/search-data.js?v=game7"></script>
-<script src="./assets/search-core.js?v=game7"></script>
-<script src="./assets/engine.js?v=players1"></script>
-<script src="./assets/players/astra.js?v=players1"></script>
-<script src="./assets/players/deepseek.js?v=players1"></script>
-<script src="./assets/players/doubao.js?v=players1"></script>
-<script src="./assets/players/roster.js?v=players1"></script>
-<script src="./assets/position-meter.js?v=game7"></script>
+<script src="./assets/engine.js?v=match2"></script>
+<script>
+// Spectating, reviewing and studying a position never need a second AI.
+const boardParams = new URLSearchParams(location.search);
+const boardAssets = boardParams.has('spectate') ? null
+  : loadSearchAssets(boardParams.get('mode') || (boardParams.get('classic')==='1' ? 'classic' : 'kw'))
+    .then(() => true, () => false);
+const guestAssets = !boardParams.has('guest') || boardParams.has('spectate') ? true :
+  Promise.all(['astra', 'deepseek', 'doubao', 'roster'].map(name => new Promise((resolve,reject) => {
+    const script = document.createElement('script');
+    script.async = false;
+    script.src = './assets/players/' + name + '.js?v=match2';
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.append(script);
+  }))).then(() => true, () => false);
+</script>
+<script src="./assets/position-meter.js?v=match2"></script>
 <script src="./assets/album.js?v=voices2"></script>
 <script src="./assets/move-trace.js?v=voices2"></script>
 <script src="./assets/move-audio.js?v=voices2"></script>
@@ -2253,9 +2263,9 @@ function advantageText(score) {
 }
 
 function updateScoreDisplay(push, nextMover, kingCaptured = null) {
-  // 开局按实际觉醒配置估计子力。此后只用当前棋盘和轮走方，悔棋也得到同一个数。
+  // 开局也从轮走方开始搜索。用当前局面和棋谱判断重复，不混入上一手的百分比。
   const result = kingCaptured ? {winner:kingCaptured === 'draw' ? null : enemy(kingCaptured)} : null;
-  const {score:rawScore,redPct} = PositionMeter.measure(getAI(),game.board,nextMover || game.turn,
+  const {score:rawScore,redPct,depth} = PositionMeter.measure(getAI(),game.board,nextMover || game.turn,
     _CLASSIC,!game.history.length,result,{history:game.history});
   if (push !== false || !game.history.length) wrHistory[game.history.length] = redPct / 100;
 
@@ -2281,7 +2291,7 @@ function updateScoreDisplay(push, nextMover, kingCaptured = null) {
         stats: { ...gameStats },
         line: !kingCaptured && !game.gameOver ? MatchAlbum.encode(game.history,redPct) : '',
         opening:game.history[0]?.lastRedPct,
-        redPct,
+        redPct, depth,
         advantage: lastAdvantage,
         capturedRed: game.captured.filter(c => c.owner === RED).map(c => CHARS[RED][c.type]),
         capturedBlack: game.captured.filter(c => c.owner === BLACK).map(c => CHARS[BLACK][c.type]),
@@ -2970,18 +2980,30 @@ if (window.self !== window.top) {
   document.body.classList.add('in-iframe');
 }
 
-// 初始化
-const continuedGame = continueLine();
-updateUI();
-render();
-if (!_urlParams.has('spectate')) updateScoreDisplay(false);
-try { window.parent.postMessage({ type: 'game-ready', continued:continuedGame, plies:game.history.length }, '*'); } catch(e) {}
-
-// URL 参数：自动开启 AI
-if (_AI_ON) {
-  setAITime(_AI_TIME, _AI_STRENGTH);
-  setAIEnabled(true);
-  if(awaitingEntry)setTimeout(welcomeSoul,3100);
+// The spectator can announce a real first frame immediately. A playable
+// board stays inert until the evaluator and the selected player are ready.
+function openBoard() {
+  const continuedGame = continueLine();
+  updateUI();
+  render();
+  if (!_urlParams.has('spectate')) updateScoreDisplay(false);
+  document.body.inert=false;
+  document.documentElement.dataset.boardReady="yes";
+  try { window.parent.postMessage({ type: 'game-ready', mode:_MODE, continued:continuedGame, plies:game.history.length }, '*'); } catch(e) {}
+  if (_AI_ON) {
+    setAITime(_AI_TIME, _AI_STRENGTH);
+    setAIEnabled(true);
+    if(awaitingEntry)setTimeout(welcomeSoul,3100);
+  }
+}
+if (!boardAssets) openBoard();
+else {
+  document.body.inert=true;
+  render();
+  Promise.all([boardAssets,guestAssets]).then(([ready, guestReady])=>{
+    if (ready && guestReady) openBoard();
+    else parent.postMessage({type:'board-failed'},'*');
+  });
 }
 // 传统模式：更新标题
 if (_CLASSIC) {

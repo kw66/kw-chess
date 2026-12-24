@@ -13,6 +13,9 @@ const PositionMeter = (() => {
           }
       scale += 1.5 * Math.min(24, Math.max(0, 32 - remaining)) ** 2;
       if (mixed) scale *= 1.25;
+      // In full awakening the first exchanges can swing hundreds of points.
+      // Taper uncertainty with the surviving material. Do not average past moves.
+      else scale += 300 * Math.min(1, Math.max(0, (remaining - 16) / 16));
     }
     return 1 / (1 + Math.exp(-score / scale));
   }
@@ -25,6 +28,7 @@ const PositionMeter = (() => {
     const score = stats.score * (turn === 'red' ? 1 : -1);
     if (stats.depth >= 2 || Math.abs(score) >= 29000 || stats.reason === 'limit' || stats.reason === 'hold') {
       const info = report(board, classic, score, move, stats.depth);
+      info.reason = stats.reason;
       if (stats.reason === 'endgame') info.distance = 30000 - Math.abs(score);
       if (stats.reason === 'hold') info.distance = 0;
       return info;
@@ -33,7 +37,7 @@ const PositionMeter = (() => {
   function measure(ai, board, turn, classic, opening, result, context) {
     let score;
     if (result) score = result.winner ? (result.winner === 'red' ? 100000 : -100000) : 0;
-    else if (opening) score = ai.evaluate(board, 'red');
+    else if (opening && !context) score = ai.evaluate(board, 'red');
     else {
       // Even the sole safe move can be the start of a forced combination. Inspect
       // its continuation, without book shortcuts or any warm spectator state.

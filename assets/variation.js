@@ -48,7 +48,7 @@ const Variation = (() => {
     old.hidden = true;
     caption.textContent = '试走 · 第 ' + ply + ' 手前';
     sheet.classList.add('studying');
-    box.innerHTML = `<div class="var-board"><iframe title="复盘试走棋盘" tabindex="-1" data-sound-board src="./index-legacy.html?spectate&mode=${mode}&view=${side}&ui=jade1"></iframe><div class="convoy-targets"></div></div>
+    box.innerHTML = `<div class="var-board"><iframe title="复盘试走棋盘" tabindex="-1" data-sound-board src="./index-legacy.html?spectate&mode=${mode}&view=${side}&ui=match2"></iframe><div class="convoy-targets"></div></div>
     <section class="var-panel">
       <div class="var-hat"><span>实战</span><b></b></div>
       <p class="var-original"></p>
@@ -78,7 +78,7 @@ const Variation = (() => {
     const orient = (n, last) => (side === 'red' ? n : last - n);
     const active = () => sheet.open && box.isConnected;
     const say = (s) => (get('.var-reply').textContent = s);
-    const engine = loadExhibitionAssets()
+    const engine = loadExhibitionAssets(e._MODE)
       .then(() => e.createAI())
       .catch(() => null);
     get('.var-hat b').textContent = title(initial.board, played);

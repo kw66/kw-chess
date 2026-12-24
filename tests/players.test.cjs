@@ -126,3 +126,42 @@ test('棋手只收到当前对局的实际着法，红黑换边后清空历史',
   assert.equal(probes[0].history[1].dr, 1);
   assert.equal(probes[1].history.length, 0);
 });
+
+test('浏览器按棋局加载对应模型，传统残局与科王残局互不阻塞', () => {
+  const full = require('../assets/search-data.js')();
+  const read = (name) => fs.readFileSync(require.resolve('../assets/' + name), 'utf8');
+  for (const [mode, keys] of [
+    ['kw', ['book', 'model', 'order', 'lastUnits', 'tables']],
+    ['classic', ['book', 'model', 'order', 'classic', 'endings']],
+    ['mixed', ['book', 'model', 'order', 'mixed', 'tables']],
+  ]) {
+    const ctx = vm.createContext({ URLSearchParams, self: {}, location: { search: '?mode=' + mode } });
+    ctx.importScripts = (...names) => {
+      for (const name of names) vm.runInContext(read(name.split('?')[0]), ctx);
+    };
+    vm.runInContext(read('search-worker.js'), ctx);
+    const data = vm.runInContext('gameSearchData()', ctx);
+    assert.deepEqual(Object.keys(data).sort(), keys.sort());
+    for (const k of keys) assert.equal(JSON.stringify(data[k]) === JSON.stringify(full[k]), true, k);
+    assert.equal(typeof ctx.self.onmessage, 'function');
+  }
+});
+test('剧情对手只加入表演赛，四名棋手都可重复选座', () => {
+  const ctx = browser();
+  const seats = vm.runInContext('ChessRoster.arena', ctx);
+  assert.deepEqual(
+    Array.from(seats, (p) => p.id),
+    [...roster, 'story'],
+  );
+  assert.equal(seats.at(-1).name, '大肥鱼');
+  assert.equal(ctx.reviewedContestants().length, 3);
+  assert.equal(fs.existsSync(require.resolve('../' + seats.at(-1).avatar)), true);
+  for (const a of seats)
+    for (const b of seats) {
+      const pair = vm.runInContext('ChessRoster.seats', ctx)(a, b);
+      assert.equal(pair.length, 2);
+      assert.notEqual(pair[0], pair[1]);
+      if (a === b) assert.deepEqual(Array.from(pair), [a.name + ' 甲', a.name + ' 乙']);
+      else assert.deepEqual(Array.from(pair), [a.name, b.name]);
+    }
+});
