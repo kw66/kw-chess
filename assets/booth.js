@@ -23,7 +23,7 @@ const ArenaDesk = (() => {
           engine._CLASSIC,
           !n,
           terminal,
-          { history: match.history.slice(0, n), limit: engine.matchLimit },
+          { history: match.history.slice(0, n), limit: engine.matchLimit, mode: engine._MODE },
         );
         entry.values[n] = estimate.redPct;
         entry.reports[n] = estimate;
@@ -60,7 +60,7 @@ const ArenaDesk = (() => {
             : response >= 29000
               ? '，有连续杀棋机会'
               : '';
-    const summary = '深算 · ' + side + ' ' + pct(a) + '% → ' + pct(b) + '%　' + hint;
+    const summary = '深算 · ' + side + '得分率 ' + pct(a) + '% → ' + pct(b) + '%　' + hint;
     if (replyShown && !note) return summary + '。';
     return summary + '。实战落子后，' + opp + '可走「' + reply + '」' + note + '。';
   }

@@ -409,7 +409,7 @@ const guestAssets = !boardParams.has('guest') || boardParams.has('spectate') ? t
     document.head.append(script);
   }))).then(() => true, () => false);
 </script>
-<script src="./assets/position-meter.js?v=match2"></script>
+<script src="./assets/position-meter.js?v=wdl1"></script>
 <script src="./assets/album.js?v=voices2"></script>
 <script src="./assets/move-trace.js?v=voices2"></script>
 <script src="./assets/move-audio.js?v=voices2"></script>
@@ -2265,8 +2265,8 @@ function advantageText(score) {
 function updateScoreDisplay(push, nextMover, kingCaptured = null) {
   // 开局也从轮走方开始搜索。用当前局面和棋谱判断重复，不混入上一手的百分比。
   const result = kingCaptured ? {winner:kingCaptured === 'draw' ? null : enemy(kingCaptured)} : null;
-  const {score:rawScore,redPct,depth} = PositionMeter.measure(getAI(),game.board,nextMover || game.turn,
-    _CLASSIC,!game.history.length,result,{history:game.history});
+  const {score:rawScore,redPct,depth,wdl} = PositionMeter.measure(getAI(),game.board,nextMover || game.turn,
+    _CLASSIC,!game.history.length,result,{history:game.history,mode:typeof _MODE==='undefined'?undefined:_MODE});
   if (push !== false || !game.history.length) wrHistory[game.history.length] = redPct / 100;
 
   const blkPct = 100 - redPct;
@@ -2291,7 +2291,7 @@ function updateScoreDisplay(push, nextMover, kingCaptured = null) {
         stats: { ...gameStats },
         line: !kingCaptured && !game.gameOver ? MatchAlbum.encode(game.history,redPct) : '',
         opening:game.history[0]?.lastRedPct,
-        redPct, depth,
+        redPct, depth, wdl,
         advantage: lastAdvantage,
         capturedRed: game.captured.filter(c => c.owner === RED).map(c => CHARS[RED][c.type]),
         capturedBlack: game.captured.filter(c => c.owner === BLACK).map(c => CHARS[BLACK][c.type]),

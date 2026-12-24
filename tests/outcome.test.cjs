@@ -1,0 +1,116 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const make = require('../assets/engine.js');
+const { createMatch } = require('../assets/referee.js');
+const P = vm.runInNewContext(
+  fs.readFileSync(require.resolve('../assets/position-meter.js'), 'utf8') + '\nPositionMeter',
+);
+const kw = make('?mode=kw');
+const flipSide = (side) => (side === 'red' ? 'black' : 'red');
+const rotate = (b) =>
+  b
+    .slice()
+    .reverse()
+    .map((row) =>
+      row
+        .slice()
+        .reverse()
+        .map((p) => p && { ...p, owner: flipSide(p.owner) }),
+    );
+const reverse = (m) => ({ ...m, srcCol: 8 - m.srcCol, col: 8 - m.col, srcRow: 9 - m.srcRow, row: 9 - m.row });
+function charge() {
+  const m = createMatch(kw);
+  m.play(m.choices().findIndex((z) => z.kind === 'charge' && z.srcCol === 0));
+  const take = m.choices().find((z) => z.srcCol === 7 && z.srcRow === 2 && z.row === 9);
+  return [m, take];
+}
+function check(r) {
+  const { red, draw, black } = r.wdl;
+  assert.equal(red + draw + black, 100);
+  for (const value of [red, draw, black]) assert.ok(Number.isInteger(value) && value >= 0 && value <= 100);
+  assert.ok(Math.abs(red + draw / 2 - r.redPct) <= 1);
+}
+test('车九进二冲撞：冻结模型红胜、和棋和得分率分别计算，快算深算同一口径', () => {
+  const [m, take] = charge();
+  const ctx = { history: m.history, limit: kw.matchLimit, mode: 'kw' };
+  const stats = { score: 376, depth: 4, reason: 'search' };
+  const a = P.fromSearch(m.board, 'black', false, take, stats, ctx);
+  check(a);
+  assert.deepEqual({ ...a.wdl }, { red: 27, draw: 30, black: 43 });
+  assert.equal(a.redPct, 42);
+  const quick = P.measure(
+    { bestMove: () => take, searchStats: () => stats },
+    m.board,
+    'black',
+    false,
+    false,
+    null,
+    ctx,
+  );
+  assert.deepEqual(quick, a);
+  const deep = P.fromSearch(m.board, 'black', false, take, { ...stats, depth: 16 }, ctx);
+  assert.deepEqual(deep.wdl, a.wdl);
+  const p = P.predict(m.board, 'black', false, -376, take, ctx);
+  assert.ok(Math.abs(p.red - 0.2686060217319592) < 1e-8);
+  assert.ok(Math.abs(p.draw - 0.3048705813784384) < 1e-8);
+  assert.equal(a.redPct, Math.round((p.red + p.draw / 2) * 100));
+});
+test('同一棋面红黑翻转只交换胜负，历史数组、棋子层数和预测输入保持原样', () => {
+  const [m, take] = charge();
+  const snap = JSON.stringify([m.board, m.history, take]);
+  const flipped = m.history.map(({ board, turn }) => ({ board: rotate(board), turn: flipSide(turn) }));
+  const a = P.predict(m.board, 'black', false, -376, take, { history: m.history });
+  const b = P.predict(rotate(m.board), 'red', false, 376, reverse(take), { history: flipped });
+  assert.ok(Math.abs(a.red - b.black) < 1e-10 && Math.abs(a.black - b.red) < 1e-10);
+  assert.ok(Math.abs(a.draw - b.draw) < 1e-10);
+  assert.equal(JSON.stringify([m.board, m.history, take]), snap);
+});
+test('三种模式的同一局面，搜索分提高时预期得分不会降低', () => {
+  for (const q of ['?mode=classic', '?mode=kw', '?mode=mixed&pu=rook,pawn&au=horse']) {
+    const e = make(q),
+      m = createMatch(e),
+      z = m.choices()[0],
+      ctx = { history: m.history, mode: e._MODE };
+    let last = -1;
+    for (let s = -16000; s <= 16000; s += 125) {
+      const r = P.fromSearch(m.board, 'red', e._CLASSIC, z, { score: s, depth: 6 }, ctx);
+      check(r);
+      assert.ok(r.redPct >= last && r.redPct > 0 && r.redPct < 100);
+      assert.ok(Object.values(r.wdl).every((x) => x !== 100));
+      last = r.redPct;
+    }
+  }
+});
+test('分轮终局、和棋及杀棋提示优先于预测，缺少搜索或首轮未完成时仍有三项估计', () => {
+  const [m, take] = charge();
+  for (const [winner, wdl, score] of [
+    ['red', [100, 0, 0], 100],
+    ['black', [0, 0, 100], 0],
+    [null, [0, 100, 0], 50],
+  ]) {
+    const r = P.measure(null, m.board, 'black', false, false, { winner });
+    assert.deepEqual(Object.values(r.wdl), wdl);
+    assert.equal(r.redPct, score);
+  }
+  for (const reason of ['limit', 'hold']) {
+    const r = P.fromSearch(m.board, 'black', false, take, { score: 0, depth: 0, reason });
+    assert.deepEqual(Object.values(r.wdl), [0, 100, 0]);
+    assert.equal(r.redPct, 50);
+  }
+  const mate = P.fromSearch(m.board, 'black', false, take, { score: 29998, depth: 1 });
+  assert.deepEqual(Object.values(mate.wdl), [1, 0, 99]);
+  const fallback = P.measure(
+    { bestMove: () => take, searchStats: () => ({ depth: 1, score: 300 }), displayEval: () => -65 },
+    m.board,
+    'black',
+    false,
+    false,
+    null,
+    { history: m.history },
+  );
+  check(fallback);
+  assert.equal(fallback.depth, 0);
+});

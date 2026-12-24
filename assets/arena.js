@@ -42,11 +42,14 @@ function showArena() {
         </div>
         <div class="games"><button id="g0">第一局</button><button id="g1">第二局</button><span id="ply"></span></div>
         <div id="verdict" role="status"></div>
-        <section class="booth-meter" aria-label="红黑双方局势估计">
-          <div class="meter-keys"><b class="red-odds">红方 <span></span></b><small title="百分比表示中立引擎评出的棋面优势。和棋计半，双方棋力和历史胜率不参与计算。">局势估计</small><b class="black-odds"><span></span> 黑方</b></div>
-          <div class="booth-bar"><i></i></div>
+        <section class="booth-meter" aria-label="胜和负预测与红方得分率">
+          <div class="meter-keys" title="根据自对弈学习的胜和负预测，未计入两位棋手的个人实力。">
+            <b class="red-odds">红胜 <span></span></b><b class="draw-odds">和棋 <span></span></b><b class="black-odds"><span></span> 黑胜</b>
+          </div>
+          <div class="booth-bar" aria-hidden="true"><i></i><em></em></div>
+          <small class="meter-quick" hidden></small>
           <div class="chart-line">
-            <svg viewBox="0 0 280 54" preserveAspectRatio="none" aria-label="红方局势曲线，点选可回看">
+            <svg viewBox="0 0 280 54" preserveAspectRatio="none" aria-label="红方得分率曲线，和棋计半，点选可回看">
               <defs><linearGradient id="odds-tint" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#be4d23" stop-opacity=".35"/><stop offset="1" stop-color="#f4b451" stop-opacity=".04"/></linearGradient></defs>
               <path d="M0 27 H280" fill="none" stroke="#b9a984" stroke-dasharray="4 4"/>
               <polygon fill="url(#odds-tint)"/>
@@ -55,7 +58,7 @@ function showArena() {
             </svg>
             <button id="turning">最大转折</button>
           </div>
-          <small class="meter-note">中立引擎估算，和棋计半。曲线看红方。</small>
+          <small class="meter-note">曲线显示红方得分率，和棋计半。</small>
         </section>
         <section class="desk" aria-label="豆包解说">
           <div class="desk-top">
@@ -225,12 +228,22 @@ function showArena() {
   function drawMeter(values, match, complete, reports, studied) {
     const red = values[cursor],
       swing = ArenaDesk.swing(values, match.result, reports);
-    $('.red-odds span').textContent = red == null ? '—' : red + '%';
-    $('.black-odds span').textContent = red == null ? '—' : 100 - red + '%';
-    $('.booth-bar i').style.width = (red ?? 50) + '%';
-    $('.booth-bar').hidden = red == null;
+    const odds = reports[cursor]?.wdl;
+    for (const side of ['red', 'draw', 'black']) {
+      $('.' + side + '-odds span').textContent = odds ? odds[side] + '%' : '—';
+    }
+    $('.booth-bar i').style.width = (odds?.red ?? 0) + '%';
+    $('.booth-bar em').style.width = (odds?.draw ?? 0) + '%';
+    $('.booth-bar').hidden = !odds;
     $('.chart-line').hidden = !complete || values.length <= 1;
     const here = reports[cursor];
+    const quick = here?.quick;
+    const compare = $('.meter-quick');
+    compare.hidden = !quick;
+    compare.textContent = quick
+      ? (quick.depth ? `快算 ${quick.depth} 手` : '初估') +
+        `　红胜 ${quick.wdl.red}%　和棋 ${quick.wdl.draw}%　黑胜 ${quick.wdl.black}%`
+      : '';
     const estimate =
       match.result && cursor === match.moves.length
         ? '终局 · ' + match.result.reason
@@ -243,8 +256,8 @@ function showArena() {
               ' 手 · ' +
               (!cursor && here.best
                 ? '引擎首选「' + ArenaDesk.label(ArenaDesk.at(match, 0), here.best) + '」'
-                : '仅评棋面')
-            : '局面估分 · 仅评棋面';
+                : '和棋计半')
+            : '局面估分 · 和棋计半';
     $('.meter-note').textContent =
       red != null
         ? reports[cursor]?.distance === 0
@@ -257,6 +270,11 @@ function showArena() {
           : loadError
             ? '局势分析未能载入'
             : '正在估算局势…';
+    if (red != null) {
+      const note = $('.meter-note');
+      note.textContent = '红方得分率 ' + red + '%　' + note.textContent;
+      note.title = '红胜加上和棋的一半，按未取整的预测计算。曲线和棋谱中的加减分都看红方得分率。';
+    }
     if (!complete || values.length < 2) return;
     const x = (i) => 3 + (274 * i) / (values.length - 1),
       y = (i) => 50 - 0.46 * values[i];
@@ -325,7 +343,10 @@ function showArena() {
       previous = result?.reports[cursor - 1];
     const drop = cursor % 2 ? -delta : delta;
     const counter =
-      !final && cursor && (drop >= 12 || studied) && ArenaDesk.counterplay(engine, m, cursor, report);
+      !final &&
+      cursor &&
+      (drop >= 12 || studied || m.moves[cursor - 1].kind === 'charge') &&
+      ArenaDesk.counterplay(engine, m, cursor, report);
     $('#study-note').textContent =
       studyStatus || (studied ? ArenaDesk.studyText(m, cursor, result, !!counter) : '');
     if (
@@ -382,7 +403,7 @@ function showArena() {
         (i + 1) +
         ' 手 · ' +
         move +
-        (delta == null || result ? '' : ' · 红方变化 ' + mark + ' 点');
+        (delta == null || result ? '' : ' · 红方得分率变化 ' + mark + ' 点');
       btn.onclick = () => seek(i + 1, true);
       row.append(btn);
       rows.append(row);
@@ -731,7 +752,9 @@ function showArena() {
       if (!error) {
         // Apply the pair together. A paused or superseded run cannot overwrite a curve.
         for (const [at, info] of sampled) {
-          row.reports[at] = info;
+          const previous = row.reports[at];
+          // Re-running a study must still compare against the original quick search.
+          row.reports[at] = { ...info, quick: previous.quick || previous };
           row.values[at] = info.redPct;
         }
         row.studied.add(n);
@@ -767,7 +790,11 @@ function showArena() {
         const i = data.id,
           board = ArenaDesk.at(m, i),
           turn = i % 2 ? 'black' : 'red';
-        const report = PositionMeter.fromSearch(board, turn, engine._CLASSIC, data.move, data.stats);
+        const report = PositionMeter.fromSearch(board, turn, engine._CLASSIC, data.move, data.stats, {
+          history: m.history.slice(0, i),
+          limit: engine.matchLimit,
+          mode: engine._MODE,
+        });
         if (!report || findMoveIndex(engine.genAll(board, turn), report.best) < 0) return finish(true);
         sampled.push([i, report]);
         if (i < n) next(n);

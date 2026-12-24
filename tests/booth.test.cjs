@@ -67,10 +67,9 @@ test('复盘先估当前手，补齐曲线后仍用红方视角，能识别弃�
   assert.ok(row.reports[27].score > 29000);
   while (!row.complete) score(m, row.next);
   assert.ok(row.reports[0].depth >= 2);
-  assert.equal(
-    row.values[0],
-    Math.round(100 * meter.fraction(row.reports[0].score, m.history[0].board, false)),
-  );
+  const initial = meter.predict(m.history[0].board, 'red', false, row.reports[0].score, row.reports[0].best);
+  assert.equal(row.values[0], Math.round(100 * (initial.red + initial.draw / 2)));
+  assert.ok(initial.draw > 0 && initial.red * 100 < row.values[0]);
   assert.ok(row.values[0] > 50);
   assert.equal(row.values.length, 30);
   assert.ok(row.values.slice(23, 29).every((p) => p === 99));
@@ -120,7 +119,7 @@ test('深算统一红黑视角，精确判和不被静态子力覆盖', () => {
   reports[21] = { best: m.moves[21], redPct: 63 };
   reports[22] = { best: m.moves[22], score: 29995, redPct: 99 };
   const text = desk.studyText(m, 22, { reports });
-  assert.match(text, /黑方 37% → 1%/);
+  assert.match(text, /黑方得分率 37% → 1%/);
   assert.match(text, /首选一致/);
   assert.match(text, /相七进五.*连续杀棋/);
   reports[22].distance = 5;
@@ -174,9 +173,14 @@ test('车推兵后的反击示例会复核打马、将军和借马吃回，不�
     board = JSON.stringify(m.board);
   const take = m.choices().find((z) => z.srcCol === 1 && z.srcRow === 2 && z.row === 9);
   const report = { best: take, score: -920 };
-  const row = { reports: [{ best: m.moves[0], redPct: 70 }, { ...report, redPct: 25 }] };
+  const row = {
+    reports: [
+      { best: m.moves[0], redPct: 70 },
+      { ...report, redPct: 25 },
+    ],
+  };
   assert.match(desk.studyText(m, 1, row), /砲2进7/);
-  assert.equal(desk.studyText(m, 1, row, true), '深算 · 红方 70% → 25%　实战与首选一致。');
+  assert.equal(desk.studyText(m, 1, row, true), '深算 · 红方得分率 70% → 25%　实战与首选一致。');
   assert.equal(desk.counterplay(e, m, 1, report), '黑可「砲2进7」吃马将军，红可「马二平八」吃回');
   assert.equal(desk.counterplay(e, m, 1, { ...report, score: -29999 }), '');
   assert.equal(desk.counterplay({ ...e, matchLimit: 2 }, m, 1, report), '');
