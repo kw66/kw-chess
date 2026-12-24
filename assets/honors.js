@@ -109,7 +109,7 @@ const Honors = (() => {
       earned = [];
     for (const [id, ply] of Object.entries(detect(replay, day)))
       if (!data[id]) {
-        data[id] = { query, day, side, line: stats.reel, ply };
+        data[id] = { query, day, side, line: stats.reel, ply, guest: scene.practice ? practice.guest : undefined };
         earned.push(names[id]);
       }
     if (earned.length) {
@@ -144,7 +144,7 @@ const Honors = (() => {
     if (!replay) return;
     const scroll = sheet.scrollTop;
     sheet.close();
-    const review = showReview({ ...replay, day: data.day, startPly: data.ply, keepsake: names[id] });
+    const review = showReview({ ...replay, day: data.day, practiceGame: data.day === 0, guest: data.guest, startPly: data.ply, keepsake: names[id] });
     review?.addEventListener('close', () => open(id, scroll), { once: true });
   }
   let migrated = false;

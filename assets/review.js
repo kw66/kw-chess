@@ -36,7 +36,8 @@ document.addEventListener('keydown', event=>{
 });
 
 // A read-only snapshot of one game. The live board stays mounted while reviewing.
-function showReview({frames,moves,side,classic,over,archived=false,highlight,day,startPly,keepsake}) {
+function showReview({frames,moves,side,classic,over,archived=false,highlight,day,startPly,keepsake,guest,practiceGame}) {
+  const player=practiceGame&&((guest&&!classic&&ChessRoster.get(guest))||ChessRoster.house);
   const end=moves.length;
   if (!end || frames.length!==end+1 || app.querySelector('dialog[open]')) return;
   const values=frames.map(f=>side==='red'?f.lastRedPct:100-f.lastRedPct);
@@ -47,7 +48,7 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
   const x=i=>i*300/end, y=i=>104-values[i];
   const points=values.map((_,i)=>x(i)+','+y(i)).join(' ');
   const sheet=openSheet(keepsake?'成就 · '+keepsake:archived&&day?'第 '+day+' 局 · 棋谱':'本局复盘',`<div class="replay">
-    <iframe data-sound-board title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=jade1"></iframe>
+    <iframe data-sound-board title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=players1"></iframe>
     <div class="replay-tools">
       <div class="replay-turn">
         <img src="./assets/story-art/q-champion.webp" alt="">
@@ -145,10 +146,11 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
     get('.replay-index').textContent=`第 ${cursor} / ${end} 手`;
     const opponent = m && m.side!==side;
     const portrait = get('.replay-turn img');
-    const src = opponent ? './assets/story-art/q-ai.webp' : './assets/story-art/q-champion.webp';
+    portrait.classList.toggle('house-photo',!!opponent&&player?.id==='house');
+    const src = opponent ? player?.avatar || './assets/story-art/q-ai.webp' : './assets/story-art/q-champion.webp';
     if (portrait.getAttribute('src')!==src) portrait.src=src;
     get('.replay-turn').classList.toggle('by-ai',!!opponent);
-    get('h3').textContent=m ? (m.side===side?'我方':'AI')+' · '+m.label : '开局 · 红方先行';
+    get('h3').textContent=m ? (m.side===side?'我方':player?.name||'AI')+' · '+m.label : '开局 · 红方先行';
     get('.replay-loss').textContent=!m ? '用下方滑块查看每一步' :
       classic ? (m.losses ? '吃掉' + m.losses.replace(/ −1/g,'') : '移子') :
       m.losses ? '损失层数　'+m.losses : '双方均未损失棋子层数';

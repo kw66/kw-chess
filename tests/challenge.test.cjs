@@ -139,7 +139,26 @@ test('独立挑战包预检、交卷、换边、断点续赛和棋谱核验', as
     fs.writeFileSync(path.join(out, 'submission/strategy.cjs'), 'changed');
     run(dir, ['challenge.mjs', 'submit']);
     assert.equal(read(path.join(out, 'sealed.json')).code, code);
-    entries.push(out);
+    // Only the official sealed copy is returned. Never include practice,
+    // paths, the development directory or edits made after the deadline.
+    fs.mkdirSync(path.join(out, 'practice'));
+    fs.writeFileSync(path.join(out, 'practice', 'do-not-send.txt'), 'private');
+    assert.match(run(dir, ['assistant.mjs']), /交卷包已就绪/);
+    const packages = () => fs.readdirSync(dir).filter((p) => /^交卷-[a-f0-9]{12}\.zip$/.test(p));
+    assert.equal(packages().length, 1);
+    const archive = path.join(dir, packages()[0]);
+    const original = fs.readFileSync(archive);
+    run(dir, ['assistant.mjs']);
+    assert.equal(packages().length, 1);
+    assert.deepEqual(fs.readFileSync(archive), original);
+    const copy = path.join(tmp, 'received-' + name);
+    execFileSync('python', ['-m', 'zipfile', '-e', archive, copy]);
+    const returned = path.join(copy, 'contest');
+    assert.deepEqual(fs.readdirSync(copy), ['contest']);
+    assert.deepEqual(fs.readdirSync(returned).sort(), ['round.json', 'sealed.json']);
+    assert.equal(read(path.join(returned, 'sealed.json')).code, code);
+    assert.deepEqual(read(path.join(returned, 'round.json')), read(meta));
+    entries.push(returned);
   }
   const first = path.join(entries[0], 'sealed.json');
   const sealed = read(first);

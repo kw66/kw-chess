@@ -20,18 +20,22 @@ def rules():
 
 files = {name: read(kit / name) for name in
          ['README.md', 'CONTESTANT.md', 'RULES.md', 'XIANGQI.md',
-          'challenge.mjs', 'match.mjs', 'practice.mjs']}
+          'challenge.mjs', 'match.mjs', 'practice.mjs', 'assistant.mjs',
+          '参赛助手.cmd', '参赛助手.command', '先读我.txt']}
 for name in ['tournament/duel.cjs', 'tournament/starter.cjs']:
     files[name] = read(name)
 files['assets/engine.js'] = rules()
 files['assets/referee.js'] = read('assets/referee.js')
 assert all(token not in source for source in files.values() for token in
-           ('original.cjs', 'createBoardSearch', 'chooseBaseline', 'gameSearchData'))
+           ('original.cjs', 'createBoardSearch', 'chooseBaseline', 'gameSearchData', 'chooseAstra',
+            'chooseDeepSeek', 'chooseDoubao', 'ChessRoster'))
 target = root / 'assets/ai-chess-challenge.zip'
 with ZipFile(target, 'w') as archive:
     for name, content in sorted(files.items()):
         info = ZipInfo(name, (2026, 1, 1, 0, 0, 0))
         info.create_system = 3
-        info.external_attr = 0o100644 << 16
+        info.external_attr = (0o100755 if name.endswith('.command') else 0o100644) << 16
+        if name.endswith('.cmd'):
+            content = content.replace('\n', '\r\n')
         archive.writestr(info, content.encode(), compress_type=ZIP_DEFLATED, compresslevel=9)
 print(target, target.stat().st_size)

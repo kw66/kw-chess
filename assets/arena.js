@@ -20,17 +20,21 @@ function loadExhibitionAssets() {
 }
 function showArena() {
   SceneSound.enter(null, true);
-  const names = { search: '弈衡 · 均衡', attack: '赤锋 · 压阵', center: '守中 · 仕相' };
-  const selector = (id, initial) =>
-    `<select aria-label="${id} 方棋手" id="${id}">${Object.entries(names)
-      .map(([key, name]) => `<option value="${key}" ${initial === key ? 'selected' : ''}>${name}</option>`)
-      .join('')}</select>`;
+  const roster = reviewedContestants();
+  const lineup = [roster[0], roster[1]];
+  const card = (player) => `<div class="player-card" data-id="${player.id}">
+    ${ChessRoster.face(player)}
+    <strong>${player.name}</strong><small>${player.edition}</small>
+    <div class="take-side">${['执红', '执黑']
+      .map((label, i) => `<button data-side="${i}" aria-label="${player.name} ${label}">${label}</button>`)
+      .join('')}</div>
+  </div>`;
   app.innerHTML = `<main class="arena shell is-playing">
     <header class="mast"><button class="back" id="leave">${icon('back')}首页</button>
       <strong>AI 棋圣争霸赛</strong>${toolsBar(true)}</header>
     <div class="arena-grid">
       <div class="theater">
-        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=jade1"></iframe>
+        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=players1"></iframe>
         <div class="transport">
           <button id="prev" aria-label="上一手">${icon('back')}上一手</button>
           <button id="playback" aria-label="自动复盘">播放</button>
@@ -40,11 +44,14 @@ function showArena() {
       </div>
       <aside>
         <div class="arena-heading">${icon('crown')}<span id="phase">双局表演赛</span><small id="mode">七魂全开</small></div>
-        <div class="vs">${selector('A', 'search')}<b>对</b>${selector('B', 'attack')}</div>
+        <div class="vs" aria-label="选择两位棋手">
+          ${roster.map(card).join('')}
+          <div id="pairing" aria-live="polite"></div>
+        </div>
         <div class="duel">
-          <div class="seat"><b id="sideA"></b><span id="nameA"></span></div>
+          <div class="seat"><div class="seat-face"></div><b id="sideA"></b><span id="nameA"></span></div>
           <strong id="score" aria-label="比赛总分"></strong>
-          <div class="seat"><b id="sideB"></b><span id="nameB"></span></div>
+          <div class="seat"><div class="seat-face"></div><b id="sideB"></b><span id="nameB"></span></div>
         </div>
         <div class="games"><button id="g0">第一局</button><button id="g1">第二局</button><span id="ply"></span></div>
         <div id="verdict" role="status"></div>
@@ -79,7 +86,6 @@ function showArena() {
         <div class="contest-controls"><button class="action" id="run">开始比赛</button><button id="fresh">${icon('restart')}重新配对</button></div>
         <div class="contest-controls"><button id="save">${icon('load')}导出棋谱</button><button id="load">${icon('upload')}导入复盘</button>
           <input type="file" accept=".json" hidden></div>
-        <a class="challenge-download" href="./assets/ai-chess-challenge.zip" download>${icon('load')}下载 AI 挑战包</a>
       </aside>
     </div>
   </main>`;
@@ -103,9 +109,11 @@ function showArena() {
   const workers = new Map(),
     analysis = new WeakMap(),
     clocks = new WeakMap();
-  const BUDGET = 3000;
+  const MOVE_MS = 2000,
+    STUDY_MS = 3000;
+  let watchdog,
+    seated = false;
   let current = null,
-    compat = false,
     loadError = false;
   const voice = $('#narrate');
   const choice = localStorage.getItem('kw_booth');
@@ -259,7 +267,7 @@ function showArena() {
       if (alternative !== current.label) parts.push('可比较「' + alternative + '」');
     }
     $('#reason').textContent = parts.filter(Boolean).join('　');
-    $('#repeat-booth').disabled = !SceneSound.levels.voice || !soundOn;
+    $('#repeat-booth').disabled = !root.classList.contains('started') || !SceneSound.levels.voice || !soundOn;
     const rows = $('#moves');
     rows.replaceChildren();
     rows.hidden = !cursor;
@@ -328,7 +336,7 @@ function showArena() {
     localStorage.setItem('kw_booth', voice.value);
     SceneSound.stop();
     drawDesk();
-    if (voice.value !== 'silent') announce();
+    if ((seated || replay) && voice.value !== 'silent') announce();
   };
   plot.onclick = (e) => {
     const rect = plot.getBoundingClientRect(),
@@ -348,26 +356,37 @@ function showArena() {
     clearTimeout(timer);
     clearTimeout(sweep);
     clearTimeout(studyTimer);
+    clearTimeout(watchdog);
     studyStatus = '';
     closeWorkers();
     SceneSound.stop();
   }
+  function updatePairing() {
+    players = lineup.map((p) => p.name);
+    for (const card of root.querySelectorAll('.player-card')) {
+      const seat = lineup.findIndex((p) => p.id === card.dataset.id);
+      card.dataset.seat = ['red', 'black'][seat] || '';
+      for (const b of card.querySelectorAll('button'))
+        b.setAttribute('aria-pressed', Number(b.dataset.side) === seat);
+    }
+    $('#pairing').innerHTML =
+      `<b>${players[0]} 先手</b><span>对</span><b>${players[1]} 后手</b><small>第二局自动换边</small>`;
+  }
   function init() {
     stop();
     engine = createXiangqi('?mode=kw');
-    compat = loadError = false;
+    seated = loadError = false;
     spokenAt.clear();
     analyze(engine);
     $('#mode').textContent = '七魂全开';
     matches = [createMatch(engine)];
-    players = ['A', 'B'].map((id) => names[$('#' + id).value].split(' ')[0]);
-    if (players[0] === players[1]) players = players.map((name, i) => name + ' ' + (i ? 'B' : 'A'));
+    updatePairing();
     replay = false;
     replayInfo = null;
     view = cursor = 0;
     draw();
   }
-  function record() {
+  function record(exportClocks = false) {
     const games = matches.map((m, i) => m.record(i, 1 - i));
     return {
       format: 'kw-duel-1',
@@ -376,7 +395,12 @@ function showArena() {
       players,
       games,
       scores: matchScores(games),
-      ...replayInfo,
+      ...(exportClocks && !replay
+        ? {
+            timeout: MOVE_MS,
+            clocks: matches.map((m) => (clocks.get(m) || []).map((s) => s.elapsed)),
+          }
+        : replayInfo),
     };
   }
   function recordedTime(ply) {
@@ -407,21 +431,29 @@ function showArena() {
   function draw(duration) {
     const mode = engine._CLASSIC ? 'classic' : 'kw';
     if (!frame.getAttribute('src').includes('mode=' + mode + '&'))
-      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=jade1';
+      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=players1';
     const trace = boardAtCursor(duration);
     const m = matches[view],
       end = m.result;
     const { games } = record(),
       score = matchScores(games);
     const done = matches.length === 2 && live().result;
-    const started = replay || running || matches[0].moves.length > 0;
+    const started = replay || seated;
     for (const [i, key] of ['A', 'B'].entries()) {
       const name = $('#name' + key),
         side = $('#side' + key);
       const red = i === view;
+      const face = side.parentNode.querySelector('.seat-face');
+      const participant = roster.find((p) => p.name === players[i]);
+      if (face.dataset.guest !== (participant?.id || '')) {
+        face.dataset.guest = participant?.id || '';
+        face.innerHTML = participant ? ChessRoster.face(participant) : '';
+        face.hidden = !participant;
+        face.parentNode.classList.toggle('with-photo', !!participant);
+      }
       name.textContent = players[i];
       name.title = players[i];
-      name.classList.toggle('long-name', players[i].length > 5);
+      name.classList.toggle('long-name', !participant && players[i].length > 5);
       side.textContent = red ? '红' : '黑';
       side.parentNode.classList.toggle('red-seat', red);
       side.parentNode.classList.toggle(
@@ -454,12 +486,14 @@ function showArena() {
     $('#next').disabled = cursor === m.moves.length;
     $('#g1').disabled = matches.length === 1;
     for (let i = 0; i < 2; i++) $('#g' + i).setAttribute('aria-pressed', view === i);
-    for (const s of ['#A', '#B']) $(s).disabled = started;
+    buttonLabel($('#fresh'), 'restart', started ? '重新配对' : '交换先手');
+    $('.games').hidden = $('.booth-meter').hidden = $('#save').hidden = !started;
+    $('.desk-text').hidden = $('.transport').hidden = !started;
+    $('#verdict').hidden = !started;
     $('.vs').hidden = started;
     $('.duel').hidden = !started;
     $('#mode').textContent =
-      (engine._CLASSIC ? '传统象棋' : '七魂全开') +
-      (replay ? '' : compat ? ' · 兼容短算' : ' · 每手最多 3 秒');
+      (engine._CLASSIC ? '传统象棋' : '七魂全开') + (replay ? '' : ' · 每手 ' + MOVE_MS / 1000 + ' 秒');
     const turn = cursor % 2 === 0 ? '红' : '黑';
     const outcome = end
       ? (end.winner ? (end.winner === 'red' ? '红' : '黑') + '方胜' : '和棋') +
@@ -481,7 +515,9 @@ function showArena() {
         ? ['复盘 · 轮到' + turn + '方', currentTime].filter(Boolean).join('　')
         : end
           ? [outcome, verdict].filter(Boolean).join(' ｜ ')
-          : turn + '方' + (running ? '思考中' : cursor ? '行棋' : '先行');
+          : running
+            ? turn + '方 · ' + players[cursor % 2 ? 1 - view : view] + ' 思考中'
+            : turn + '方' + (cursor ? '行棋' : '先行');
     buttonLabel(
       $('#run'),
       running ? 'pause' : done || replay ? 'end' : 'play',
@@ -491,7 +527,7 @@ function showArena() {
     $('#save').disabled = !started;
     drawDesk(trace);
   }
-  async function step() {
+  function step() {
     if (!running) return;
     if (live().result) {
       if (matches.length === 2) {
@@ -511,20 +547,22 @@ function showArena() {
       token = version,
       ply = m.moves.length;
     const id = m.turn === 'red' ? view : 1 - view;
-    const style = $(id ? '#B' : '#A').value;
+    const player = lineup[id];
     const valid = () =>
       running && token === version && m === live() && ply === m.moves.length && root.isConnected;
     const failed = () => {
       if (!valid()) return;
       stop();
       draw();
-      $('#verdict').textContent = '棋手未能完成计算，请暂停后重试。';
+      $('#verdict').textContent = player.name + ' 未能完成计算，点「继续比赛」重试。';
     };
     let accepted = false;
     function accept(move, stats) {
       if (accepted || !valid()) return;
       const index = findMoveIndex(list, move);
-      if (index < 0) return failed();
+      if (index < 0 || !Number.isSafeInteger(stats.elapsed) || stats.elapsed < 0 || stats.elapsed > MOVE_MS)
+        return failed();
+      clearTimeout(watchdog);
       accepted = true;
       afterSpeech(() => {
         if (!valid()) return;
@@ -541,53 +579,35 @@ function showArena() {
         }
       }, 10);
     }
-    const fallback = async () => {
-      try {
-        await loadExhibitionAssets();
-        if (!valid()) return;
-        compat = true;
-        const ai = engine.createAI(style);
-        const move = await ai.bestMoveAsync(m.board, m.turn, BUDGET, m.history, valid, {
-          matchLimit: engine.matchLimit,
-          adaptive: true,
-          book: true,
-        });
-        accept(move, ai.searchStats());
-      } catch {
-        failed();
-      }
-    };
-    if (!window.Worker) return fallback();
-    let worker = workers.get(style);
     try {
-      if (location.protocol === 'file:') await loadExhibitionAssets();
-      if (!valid()) return;
+      let worker = workers.get(player.id);
       if (!worker) {
-        worker = startSearchWorker('?mode=kw&exhibition=' + style);
-        workers.set(style, worker);
+        worker = startSearchWorker('?mode=kw&aiStrength=arena&guest=' + player.id);
+        workers.set(player.id, worker);
       }
       const ticket = token + ':' + view + ':' + ply;
       worker.onerror = () => {
-        if (!valid() || accepted) return;
-        worker.terminate();
-        workers.delete(style);
-        fallback();
+        if (!accepted) failed();
       };
       worker.onmessage = ({ data }) => {
-        // Iteration messages are provisional. Only the completed reply can move a piece.
-        if (data?.kind === 'play' && data.id === ticket) accept(data.move, data.stats);
+        if (data?.id !== ticket || accepted) return;
+        if (data.kind !== 'play' || data.stats?.player !== player.id) return failed();
+        accept(data.move, data.stats);
       };
+      // The display clock is a search budget, not a tournament forfeit.
+      // Allow message delivery on busy devices, but never swap in another AI.
+      watchdog = setTimeout(failed, MOVE_MS + 1500);
       worker.postMessage({
         kind: 'play',
         id: ticket,
         board: m.board,
         turn: m.turn,
-        time: BUDGET,
-        history: m.history,
-        matchLimit: engine.matchLimit,
+        time: MOVE_MS,
+        until: Date.now() + MOVE_MS,
+        played: m.moves,
       });
     } catch {
-      fallback();
+      failed();
     }
   }
   $('#study').onclick = () => {
@@ -628,7 +648,7 @@ function showArena() {
         board: ArenaDesk.at(m, i),
         turn: i % 2 ? 'black' : 'red',
         history: m.history.slice(0, i),
-        time: BUDGET,
+        time: STUDY_MS,
         matchLimit: engine.matchLimit,
       });
     };
@@ -647,7 +667,7 @@ function showArena() {
         if (i < n) next(n);
         else finish(false);
       };
-      studyTimer = setTimeout(() => finish(true), 2 * BUDGET + 6500);
+      studyTimer = setTimeout(() => finish(true), 2 * STUDY_MS + 6500);
       draw();
       next(n - 1);
     } catch {
@@ -668,7 +688,8 @@ function showArena() {
       draw();
       return;
     }
-    running = true;
+    if (!seated) $('.arena-grid').scrollTop = $('aside').scrollTop = 0;
+    running = seated = true;
     draw();
     if (!cursor) announce();
     step();
@@ -677,8 +698,24 @@ function showArena() {
     stop();
     renderHome();
   };
-  $('#fresh').onclick = init;
-  for (const key of ['#A', '#B']) $(key).onchange = init;
+  $('#fresh').onclick = () => {
+    if (seated || replay) {
+      init();
+      $('.arena-grid').scrollTop = $('aside').scrollTop = 0;
+      return;
+    }
+    lineup.reverse();
+    updatePairing();
+  };
+  $('.vs').onclick = (event) => {
+    const button = event.target.closest('button[data-side]');
+    if (!button || seated || replay) return;
+    const player = ChessRoster.get(button.closest('.player-card').dataset.id);
+    const side = Number(button.dataset.side);
+    if (player === lineup[1 - side]) lineup.reverse();
+    else lineup[side] = player;
+    updatePairing();
+  };
   const seek = (n, read = false) => {
     stop();
     cursor = Math.max(0, Math.min(matches[view].moves.length, Number(n) || 0));
@@ -718,7 +755,9 @@ function showArena() {
   $('#save').onclick = () => {
     const a = document.createElement('a');
     a.download = 'kw-duel-' + Date.now() + '.json';
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(record(), null, 2)], { type: 'application/json' }));
+    a.href = URL.createObjectURL(
+      new Blob([JSON.stringify(record(true), null, 2)], { type: 'application/json' }),
+    );
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
@@ -834,6 +873,7 @@ function showArena() {
       $('#mode').textContent = data.mode === 'kw' ? '七魂全开' : '传统象棋';
       draw();
     } catch {
+      $('#verdict').hidden = false;
       $('#verdict').textContent = '无法读取，请选择有效的科王比赛棋谱。';
     }
     file.value = '';

@@ -27,7 +27,9 @@ test('赛前 doctor 不启动计时，联网时拒绝开赛，发包不含网页
   if (r.status) assert.match(r.stderr, /断网/);
   assert.ok(!fs.existsSync(m.contest));
   const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
-  assert.equal(files.length, 11);
+  assert.equal(files.length, 15);
+  for(const name of ['先读我.txt','参赛助手.cmd','参赛助手.command','assistant.mjs'])
+    assert.ok(files.some(f => f.name === name));
   for (const f of files) {
     const code = fs.readFileSync(path.join(f.parentPath, f.name), 'utf8');
     assert.doesNotMatch(

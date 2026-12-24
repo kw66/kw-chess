@@ -105,7 +105,7 @@ const GameSeat=(()=>{
     try{
       const v=JSON.parse(localStorage.getItem(freeKey)||'null');
       if(valid(v)&&['classic','kw'].includes(v.mode)&&['red','black'].includes(v.side)&&
-        (!v.guest || reviewedContestants().some(g=>g.id===v.guest))) return v;
+        (!v.guest || (v.mode==='kw' && reviewedContestants().some(g=>g.id===v.guest)))) return v;
     }catch{}
   }
   const key=scene=>{
@@ -136,7 +136,8 @@ const GameSeat=(()=>{
     }
   }
   function label(v) {
-    return (v.mode==='kw'?'七魂全开':'传统象棋')+' · 执'+(v.side==='red'?'红':'黑')+' · '+v.line.length/8+' 手';
+    const player=v.guest&&reviewedContestants().find(p=>p.id===v.guest);
+    return (player?player.name+' · ':'')+(v.mode==='kw'?'七魂全开':'传统象棋')+' · 执'+(v.side==='red'?'红':'黑')+' · '+v.line.length/8+' 手';
   }
   return {get,free,set,label};
 })();
@@ -150,7 +151,7 @@ function renderHome() {
   const entries = [
     ['story',saved?'继续对局':continued?'继续剧情':'剧情模式',saved?scene.title+' · '+saved.line.length/8+' 手':continued ? scene.act+' · '+scene.title:'从八冠王到棋魂觉醒'],
     ['practice','自由对弈',free?'待续 · '+free.line.length/8+' 手':'传统象棋 · 七魂全开'],
-    ['arena','AI 棋圣争霸赛','双 AI 对决 · 观战复盘']
+    ['arena','AI 棋圣争霸赛','自选棋手 · 现场对决']
   ];
   app.innerHTML = `<main class="hall">
     <div class="hero"><img src="${soul.image}" alt="${soul.imageAlt}"></div>
@@ -194,10 +195,13 @@ function setupPractice() {
       <strong>${name}</strong>${detail?`<small>${detail}</small>`:''}</span>
     </label>`).join('')}</fieldset>`;
   const guests=window.Worker?reviewedContestants():[];
-  const picker=guests.length?`<label class="guest-choice">对弈棋手<select name="guest">
-    <option value="">弈衡</option>
-    ${guests.map(g=>`<option value="${escapeAttr(g.id)}">${escapeHtml(g.name)}</option>`).join('')}
-  </select></label>`:'';
+  const choices=[{id:'',name:'弈衡'},...guests];
+  const picker=guests.length?`<fieldset class="pick-player"><legend>对弈棋手</legend>
+    ${choices.map(g=>`<label title="${g.edition||'游戏内置棋手'}">
+      <input type="radio" name="guest" value="${g.id}" ${(practice.guest||'')===g.id?'checked':''}>
+      <span>${ChessRoster.face(g.id?g:ChessRoster.house)}<strong>${g.name}</strong></span>
+    </label>`).join('')}
+  </fieldset>`:'';
   const saved=GameSeat.free();
   const el=openSheet('自由对弈',`<form class="setup">
     ${saved?`<button type="button" class="resume-seat">${icon('review')}<span>继续上局<small>${GameSeat.label(saved)}</small></span>${icon('arrow')}</button>`:''}
@@ -213,11 +217,16 @@ function setupPractice() {
     startPracticeMatch();
   }
   if(saved)el.querySelector('.resume-seat').onclick=()=>start({mode:saved.mode,side:saved.side,guest:saved.guest});
-  const select=el.querySelector('.guest-choice select');
+  const select=el.querySelector('.pick-player');
   if(select){
     const form=el.querySelector('form');
-    const sync=()=>{select.parentNode.hidden=select.disabled=form.elements.mode.value!=='kw'};
-    select.value=practice.guest||'';
+    const sync=()=>{
+      select.hidden=select.disabled=form.elements.mode.value!=='kw';
+      const audio=form.querySelector('.match-audio');
+      const guest=!!(!select.hidden&&form.elements.guest.value);
+      if(guest!==audio.querySelector('select').hasAttribute('data-guest-voice'))
+        audio.outerHTML=SceneSound.picker(guest);
+    };
     form.onchange=sync;
     sync();
   }

@@ -1,0 +1,429 @@
+/* Player portraits are the same in the waiting room, at the board and in review. */
+.cast-face.chess-avatar::after {
+  content: none;
+}
+.arena .chess-avatar img,
+.sheet .pick-player picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.arena.shell .vs:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+.player-card {
+  --edge: #d8bc84;
+  --ink: #72512d;
+  --wash: #f8e8c9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 16px 8px 12px;
+  gap: 5px;
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  box-shadow:
+    inset 0 0 0 3px #fffff673,
+    0 2px 4px #6e411514;
+  background: linear-gradient(180deg, var(--wash), #fffdf2 86%);
+}
+.player-card[data-seat='black'] {
+  --edge: #669883;
+  --ink: #20564f;
+  --wash: #cde6d6;
+}
+.player-card[data-seat='red'] {
+  --edge: #ce7953;
+  --ink: #9e361e;
+  --wash: #f8d6b2;
+}
+.player-card .chess-avatar,
+.arena .seat-face .chess-avatar,
+.sheet .pick-player picture {
+  width: min(83%, 108px);
+  aspect-ratio: 1;
+  display: block;
+  border-radius: 50%;
+  margin-bottom: 5px;
+  box-shadow:
+    0 0 0 2px #fffbea,
+    0 0 0 3px var(--edge, #bc9651),
+    0 5px 9px #6a441b36;
+  overflow: hidden;
+}
+.player-card strong {
+  font: 700 clamp(15px, 1.45vw, 19px) var(--body);
+}
+.player-card small {
+  font: 500 12px var(--body);
+  color: #695331;
+  text-align: center;
+}
+.player-card .take-side {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  gap: 5px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+.arena.shell .vs .take-side button {
+  padding: 6px 0;
+  min-width: 0;
+  min-height: 33px;
+  font: 600 14px var(--body);
+  letter-spacing: 0;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.arena.shell .vs .take-side button[aria-pressed='true'] {
+  color: #fff8e1;
+  text-shadow: 0 1px 1px #6a331c66;
+  background: linear-gradient(#4f8b75, #236050);
+  border: 1px solid #306759;
+  box-shadow:
+    inset 0 0 0 2px #fffaeb35,
+    0 2px 0 #164c43;
+}
+.arena.shell .vs .take-side button[data-side='0'][aria-pressed='true'] {
+  background: linear-gradient(#cb633d, #a3331c);
+  border-color: #a63d20;
+  box-shadow:
+    inset 0 0 0 2px #fffaeb35,
+    0 2px 0 #852817;
+}
+.arena #pairing {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 3px;
+  font: 600 15px var(--body);
+  color: #72542b;
+}
+.arena #pairing b:first-child,
+.arena .duel .red-seat span {
+  color: #a0341b;
+}
+.arena #pairing b:last-of-type {
+  color: var(--pine);
+}
+.arena #pairing small {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 500;
+}
+.arena.shell:not(.started) .contest-controls:has(#run) button {
+  min-height: 44px;
+  font-size: 16px;
+}
+.arena.shell:not(.started) #repeat-booth {
+  pointer-events: none;
+  opacity: 1;
+  filter: none;
+}
+.arena.shell:not(.started) #repeat-booth svg {
+  display: none;
+}
+.arena.shell .seat.with-photo {
+  --photo: 44px;
+  position: relative;
+  gap: 12px;
+}
+.arena .seat-face .chess-avatar {
+  width: var(--photo);
+  margin: 0;
+}
+.arena.shell .seat.with-photo b {
+  position: absolute;
+  bottom: -2px;
+  left: calc(var(--photo) - 15px);
+  width: 21px;
+  font-size: 14px;
+  outline: 1px solid ivory;
+  outline-offset: 0;
+}
+.arena.shell .seat.with-photo:last-child b {
+  left: auto;
+  right: calc(var(--photo) - 15px);
+}
+.arena.shell .seat.with-photo span {
+  font: 700 clamp(14px, 1.4vw, 18px) var(--body);
+  overflow-wrap: normal;
+}
+.arena .seat.on-turn .seat-face .chess-avatar {
+  box-shadow:
+    0 0 0 2px #fff7d6,
+    0 0 0 4px #e49630,
+    0 0 13px 4px #efa9379e;
+}
+.sheet .setup .pick-player[hidden],
+.guest-error[hidden] {
+  display: none;
+}
+.sheet .setup fieldset.pick-player {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.sheet .setup .pick-player label {
+  min-width: 0;
+}
+.sheet .setup .pick-player label span {
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 1px 6px;
+  font: 600 14px var(--body);
+}
+.sheet .setup .pick-player picture {
+  width: min(78%, 65px);
+  margin: 0;
+  border: 1px solid #fefaeb;
+  box-shadow: 0 0 0 1px #bb9458;
+}
+.sheet .setup .pick-player :checked + span picture {
+  box-shadow: 0 0 0 2px #f5c567;
+}
+.sheet .setup .pick-player input:checked + span::after {
+  content: '✓';
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 13px;
+}
+.story-game-side .opponents .chess-avatar + span {
+  font: 700 16px var(--body);
+}
+.guest-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font: 600 15px var(--body);
+  color: #a43520;
+}
+.guest-error button {
+  padding: 6px 15px;
+  border: 1px solid #bd8650;
+  border-radius: 8px;
+  background: #fff5d6;
+  color: #954220;
+  cursor: pointer;
+}
+@media (min-width: 761px) and (max-height: 820px) {
+  .arena.shell .seat.with-photo {
+    --photo: 36px;
+  }
+  .arena.shell.started .duel {
+    padding-block: 7px;
+  }
+  .sheet .setup .pick-player picture {
+    width: 50px;
+  }
+}
+@media (max-width: 890px) {
+  .arena #pairing {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .arena #pairing small {
+    font-size: 12px;
+  }
+  .player-card {
+    padding: 10px 5px 8px;
+  }
+  .arena.shell .vs:not([hidden]) {
+    gap: 6px;
+  }
+  .player-card .chess-avatar {
+    width: min(78%, 84px);
+  }
+  .player-card small {
+    font-size: 11px;
+  }
+  .arena.shell .vs .take-side button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 760px) {
+  .arena.shell:not(.started) .arena-grid {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .arena.shell:not(.started) aside {
+    order: -1;
+    width: 100%;
+    margin: 0;
+  }
+  .arena.shell:not(.started) .theater {
+    flex: none;
+  }
+  .arena.shell.started .duel {
+    padding-block: 7px;
+  }
+  .arena.shell .seat.with-photo {
+    --photo: 35px;
+    gap: 8px;
+  }
+  .arena.shell .seat.with-photo b {
+    width: 17px;
+    font-size: 12px;
+  }
+  .arena.shell .duel strong {
+    font-size: 20px;
+  }
+  .arena.shell.started .duel .with-photo span {
+    font-size: 14px;
+  }
+  .arena.shell.started .contest-controls:has(#run) {
+    order: -1;
+  }
+  .sheet .setup .pick-player label span {
+    font-size: 13px;
+  }
+  .story-game-side .opponents .chess-avatar + span {
+    font-size: 14px;
+  }
+}
+@media (max-width: 420px) {
+  .arena.shell .vs .take-side button {
+    font-size: 12px;
+  }
+  .sheet .setup fieldset.pick-player {
+    gap: 4px;
+  }
+  .sheet .setup .pick-player label span {
+    font-size: 11px;
+  }
+  .sheet .setup .pick-player picture {
+    width: min(76%, 46px);
+  }
+  .player-card strong {
+    font-size: 14px;
+  }
+  .player-card small {
+    font-size: 10px;
+    min-height: 1.5em;
+  }
+  .arena #pairing {
+    justify-content: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .arena #pairing small {
+    margin-inline: auto 0;
+  }
+  .arena.shell .seat.with-photo {
+    --photo: 31px;
+    gap: 6px;
+  }
+  .arena.shell.started .duel .with-photo span {
+    font-size: 12px;
+  }
+  .arena.shell.started .duel {
+    gap: 4px;
+  }
+  .arena.shell .duel strong {
+    font-size: 18px;
+  }
+}
+@media (max-width: 366px) {
+  .arena #pairing small {
+    width: 100%;
+    text-align: center;
+  }
+  .arena.shell .vs:not([hidden]) {
+    gap: 4px;
+  }
+  .player-card {
+    padding: 9px 3px 7px;
+  }
+  .player-card .take-side {
+    gap: 2px;
+  }
+  .arena.shell .seat.with-photo {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .arena.shell .seat.with-photo b,
+  .arena.shell .seat.with-photo:last-child b {
+    left: calc(50% + 4px);
+    top: 15px;
+    right: auto;
+    bottom: auto;
+  }
+  .arena.shell .seat.with-photo {
+    --photo: 29px;
+  }
+  .sheet .setup .pick-player label span {
+    font-size: 10px;
+  }
+  .sheet .setup .pick-player input:checked + span::after {
+    display: none;
+  }
+}
+
+/* The resident engine uses the king spirit. Keep both it and the guest
+   portraits inside their frame even on a very narrow board. */
+.chess-avatar[data-player-id='house'] img,
+.replay-turn .house-photo {
+  object-fit: cover;
+  object-position: 50% 0;
+}
+.chess-avatar[data-player-id='house'] {
+  border-radius: 50%;
+  overflow: hidden;
+}
+.chess-avatar[data-player-id='house'] img {
+  transform: scale(1.9);
+  transform-origin: 58% 2%;
+}
+.opponents .chess-avatar[data-player-id='house'] {
+  box-shadow:
+    0 0 0 2px ivory,
+    0 0 0 3px #b4914a;
+}
+@media (min-width: 761px) and (max-height: 560px) {
+  .arena.shell:not(.started) .contest-controls:has(#run) {
+    order: -2;
+  }
+  .arena.shell:not(.started) :is(.arena-heading, .vs) {
+    order: -3;
+  }
+  .arena.shell:not(.started) .player-card {
+    padding-block: 6px;
+    gap: 2px;
+  }
+  .arena.shell:not(.started) .player-card .chess-avatar {
+    width: clamp(46px, 14vh, 72px);
+  }
+  .arena.shell:not(.started) .player-card .take-side {
+    padding-top: 3px;
+  }
+  .arena.shell:not(.started) .player-card .take-side button {
+    min-height: 29px;
+    padding-block: 3px;
+  }
+  .arena.shell:not(.started) .contest-controls:has(#run) button {
+    min-height: 33px;
+    padding: 4px 6px;
+    font-size: 14px;
+  }
+  .arena.shell:not(.started) .vs {
+    gap: 4px;
+  }
+  .arena.shell:not(.started) #pairing {
+    padding: 0;
+  }
+  .arena.shell:not(.started) .arena-heading {
+    font-size: 16px;
+  }
+}

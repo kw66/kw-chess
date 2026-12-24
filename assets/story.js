@@ -1469,7 +1469,7 @@ function renderEmbeddedMatch(scene) {
           <button type="button" class="nav-btn secondary compact" data-action="exit-match" data-idle-label="${exitLabel}">${icon(scene.practice ? 'home' : 'story')}${exitLabel}</button>
         </div>
       </div>
-      <div class="story-game-side" data-classic="${classic}" data-guest="${opponent ? 1 : ''}" data-side="${side}" data-turn="red" data-soul="${scene.pieceKey||''}">
+      <div class="story-game-side" data-classic="${classic}" data-guest="${opponent?.id||''}" data-side="${side}" data-turn="red" data-soul="${scene.pieceKey||''}">
         <div class="story-game-meta">
           <span>${scene.matchTitle}</span>
           <strong>${metaLabel}</strong>
@@ -1479,13 +1479,14 @@ function renderEmbeddedMatch(scene) {
           <div class="opponents">
             <div data-player="${side}">${SceneSound.face('我','grit')}<span>你<small>${meRed?'红':'黑'}方</small></span></div>
             <div class="estimate" title="按当前棋盘和觉醒能力估算，数值越高我方越有利。百分比仅表示局势。"><strong id="story-player-pct">${DEFAULT_MATCH_PROGRESS.playerPct}%</strong><span>我方局势</span><b class="result-seal"></b></div>
-            <div data-player="${meRed?'black':'red'}">${SceneSound.face('机','grit')}<span>${escapeHtml(opponent?.name||(scene.practice?'AI':'大肥鱼'))}<small>${meRed?'黑':'红'}方</small></span></div>
+            <div data-player="${meRed?'black':'red'}">${scene.practice?ChessRoster.face(opponent||ChessRoster.house):SceneSound.face('机','grit')}<span>${escapeHtml(opponent?.name||(scene.practice?'弈衡':'大肥鱼'))}<small>${meRed?'黑':'红'}方</small></span></div>
           </div>
           <div class="story-winrate-track" aria-hidden="true">
             <div id="story-player-fill" class="story-player-fill" style="width:${DEFAULT_MATCH_PROGRESS.playerPct}%"></div>
           </div>
           ${SoulStage.rosterButton(scene)}
         </section>
+        ${opponent?`<div class="guest-error" role="status" hidden>${opponent.name} 计算中断<button data-game-command="retry-guest">重试</button></div>`:''}
         ${SoulStage.stageLine(scene)}
         <div class="recent-plies" hidden><span>${icon('review')}回看</span>
           ${[0,1].map(()=>'<button type="button" data-action="recent-move" hidden><small></small><b></b></button>').join('')}
@@ -1559,7 +1560,7 @@ function gameRuleParams(config) {
 function buildGameSrc(scene) {
   const config = getMatchConfig(scene);
   const params = gameRuleParams(config);
-  params.set('ui','jade1');
+  params.set('ui','players1');
   params.set('levelId', String(config.levelId));
   params.set('ai', '1');
   params.set('aiSide', config.aiSide);
@@ -1844,7 +1845,10 @@ function handleGameMessage(event) {
     if(id)guide(id);
     return;
   }
-  if (event.data.type === 'game-review') { showReview(event.data); return; }
+  if (event.data.type === 'game-review') {
+    showReview({...event.data, practiceGame:state.activeMatch===PRACTICE_MATCH_SCENE.id});
+    return;
+  }
   if (event.data.type === 'game-ready') {
     markEmbeddedFrameReady(event);
     SoulStage.ready();
@@ -1990,7 +1994,10 @@ function updateMatchStatusPanel(data) {
     warning.querySelector('button').textContent=!t?'看威胁':t.number<t.total?'下一条':'收起';
     warning.classList.toggle('urgent',data.danger==='fatal');
   }
-  if (data.turnText) setText('#story-turn-text', data.aiThinking && !data.gameOver ? 'AI 思考中' : data.turnText);
+  const retry=side.querySelector('.guest-error');
+  if(retry)retry.hidden=!data.guestError||data.gameOver;
+  const player=side.dataset.guest&&ChessRoster.get(side.dataset.guest);
+  if (data.turnText) setText('#story-turn-text', data.aiThinking && !data.gameOver ? (player?.name||'AI')+' 思考中' : data.turnText);
   if (data.roundText) setText('#story-round-text', data.gameOver ? `共 ${data.plies} 手` : data.roundText);
   if (data.gameOver) setText('.hint-caption','本局小结');
 }

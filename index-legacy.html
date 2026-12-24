@@ -394,7 +394,11 @@ body.in-iframe #board-canvas{display:block;width:100%;height:auto;border:0;borde
 <body>
 <script src="./assets/search-data.js?v=game7"></script>
 <script src="./assets/search-core.js?v=game7"></script>
-<script src="./assets/engine.js?v=game7"></script>
+<script src="./assets/engine.js?v=players1"></script>
+<script src="./assets/players/astra.js?v=players1"></script>
+<script src="./assets/players/deepseek.js?v=players1"></script>
+<script src="./assets/players/doubao.js?v=players1"></script>
+<script src="./assets/players/roster.js?v=players1"></script>
 <script src="./assets/position-meter.js?v=game7"></script>
 <script src="./assets/album.js?v=voices2"></script>
 <script src="./assets/move-trace.js?v=voices2"></script>
@@ -964,6 +968,7 @@ function postGameStatus() {
       winner: game.winner,
       playerWon: game.gameOver && !game.isDraw && game.winner === getPlayerSide(),
       aiThinking: !!aiState.thinking,
+      guestError: !!aiState.guestError,
       aiTurn: isAITurn(),
       aiTime: aiState.timeLimit,
       aiStrength: aiState.strength || '',
@@ -2681,6 +2686,11 @@ function emergencyMove() {
 function searchInBackground(isCurrent) {
   const budget=Math.min(3000,aiState.timeLimit);
   const until=Date.now()+budget-60;
+  const guest=_MODE==='kw'&&_AI_STRENGTH==='practice'&&_urlParams.get('guest');
+  const interrupted=()=>{
+    if(isCurrent())aiState.guestError=true;
+    return null;
+  };
   const fallback=async()=>{
     const left=until-Date.now();
     if(!isCurrent())return null;
@@ -2689,10 +2699,13 @@ function searchInBackground(isCurrent) {
     if(isCurrent())aiState.lastSearch={...getAI().searchStats(),hit:false,hadPrediction:false};
     return move;
   };
-  if (!window.Worker) return fallback();
+  if (!window.Worker) return guest?interrupted():fallback();
   const input=searchInput('play',Math.max(45,budget-172));
   input.until=Date.now()+input.time;
-  if(_urlParams.has('guest'))input.played=game.history.map(s=>s.played);
+  if(guest){
+    delete input.history;
+    input.played=game.history.map(s=>s.played);
+  }
   return new Promise(resolve=>{
     let finished=false,completed=null;
     const settle=(move,terminate)=>{
@@ -2705,6 +2718,7 @@ function searchInBackground(isCurrent) {
     };
     const resume=()=>{
       if(!isCurrent())return null;
+      if(guest)return interrupted();
       if(completed){
         aiState.lastSearch={...completed.stats,hit:!!completed.hit,hadPrediction:!!forecast,reason:'deadline'};
         return completed.move;
@@ -2716,6 +2730,7 @@ function searchInBackground(isCurrent) {
     cancelSearch=()=>settle(null,true);
     const failed=()=>{
       if(finished)return;
+      if(guest)return settle(interrupted(),true);
       settle(completed || Date.now()>=input.until-240 ? resume() : isCurrent()?fallback():null,true);
     };
     try {
@@ -2723,9 +2738,12 @@ function searchInBackground(isCurrent) {
       const available=genAll(game.board,game.turn);
       w.onerror=failed;
       w.onmessage=({data})=>{
-        if(finished||w!==searchWorker||data?.id!==input.id||!['iteration','play'].includes(data.kind))return;
+        if(finished||w!==searchWorker||data?.id!==input.id)return;
+        if(guest&&(data.kind!=='play'||data.stats?.player!==guest))return failed();
+        if(!['iteration','play'].includes(data.kind))return;
         if(!isCurrent())return settle(null,true);
         const move=available.find(z=>['srcRow','srcCol','row','col','kind','layers'].every(k=>z[k]===data.move?.[k]));
+        if(guest&&!move)return failed();
         if(data.kind==='iteration'){
           if(move&&(!completed||data.stats.depth>=completed.stats.depth))completed={...data,move};
           return;
@@ -2744,6 +2762,7 @@ function abortAIThinking() {
   cancelSearch?.();
   clearPrediction(true);
   aiState.searchToken++;
+  aiState.guestError=false;
   aiState.thinking=false;
 }
 function scheduleAIIfNeeded(delay=110) {
@@ -2786,6 +2805,7 @@ async function triggerAI() {
   if(awaitingEntry || document.hidden || !aiState.enabled || game.gameOver || anim.playing ||
     aiState.thinking || game.turn!==aiState.side)return;
   clearPrediction();
+  aiState.guestError = false;
   aiState.thinking = true;
   const searchToken = ++aiState.searchToken;
   updateAIUI();
@@ -2799,6 +2819,7 @@ async function triggerAI() {
   if (aiState.searchToken !== searchToken || !aiState.enabled || game.gameOver) return;
   aiState.thinking = false;
   updateAIUI();
+  if (aiState.guestError) return postGameStatus();
   if (!move || game.gameOver || !aiState.enabled) return;
 
   game.selected = { col: move.srcCol, row: move.srcRow };
@@ -2869,6 +2890,7 @@ document.getElementById('btn-resign').addEventListener('click', resignGame);
 window.addEventListener('message', (e) => {
   if (e.source !== parent || !e.data || e.data.type !== 'game-command') return;
   if(e.data.command==='lesson-example'){inspection.example();return}
+  if(e.data.command==='retry-guest'&&aiState.guestError){scheduleAIIfNeeded(0);return}
   if(e.data.command==='soul-ready'){welcomeSoul();return}
   if(e.data.command==='inspect-threat'){cycleThreat();return}
   if(e.data.command==='blast-round'){inspection.round(e.data.round);return}
@@ -2896,7 +2918,7 @@ window.addEventListener('message', (e) => {
     // snapshot already contains the last completed position in that case.
     const frames = game.history.map(({board,lastMove,lastRedPct}) => ({board,lastMove,lastRedPct}));
     if (!anim.playing) frames.push({board:game.board,lastMove:game.lastMove,lastRedPct});
-    parent.postMessage({type:'game-review', frames, side:getPlayerSide(),startPly:e.data.ply,
+    parent.postMessage({type:'game-review', guest:_urlParams.get('guest'), frames, side:getPlayerSide(),startPly:e.data.ply,
       moves:moveLogSimple.map((m,i)=>({...m,played:game.history[i]?.played})), classic:_CLASSIC, over:game.gameOver}, '*');
     return;
   }

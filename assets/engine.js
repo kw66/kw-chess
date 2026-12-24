@@ -1167,19 +1167,25 @@ if (typeof module !== "undefined") module.exports = createXiangqi;
 // Local file previews cannot import a separate worker script in many browsers.
 // Package exactly the same engine, searcher, data and handler there.
 function reviewedContestants() {
-  // Browser ports only: each entry supplies a fixed id, a name, and
-  // choose({mode,timeout,turn,board,history,choices}, rules) -> {index}.
-  // Do not evaluate a submitted Node script or load a URL from a player.
-  return [];
+  return typeof ChessRoster === 'undefined' ? [] : ChessRoster.list;
 }
 function startSearchWorker(query) {
+  if (query && query.includes('guest=')) {
+    const params = new URLSearchParams(query);
+    if (params.get('mode') === 'kw' && ['practice','arena'].includes(params.get('aiStrength'))) {
+      return ChessRoster.worker(params.get('guest'));
+    }
+  }
   if (location.protocol !== 'file:') {
     const params = new URLSearchParams(query);
-    params.set('v','game7');
+    params.set('v','players1');
     return new Worker('./assets/search-worker.js?'+params);
   }
-  const body = [createXiangqi,createBoardSearch,gameSearchData,reviewedContestants,installSearchHandler]
+  const body = [createXiangqi,createBoardSearch,gameSearchData,installSearchHandler]
     .map(f=>f.toString()).concat('installSearchHandler(' + JSON.stringify(query) + ');').join('\n');
+  return createBlobWorker(body);
+}
+function createBlobWorker(body) {
   const url = URL.createObjectURL(new Blob([body],{type:'text/javascript'}));
   // WebKit opens the local script asynchronously. Keep it available until
   // startup completes, with a fallback for workers cancelled before replying.
@@ -1202,8 +1208,6 @@ function startSearchWorker(query) {
 }
 function installSearchHandler(query) {
   const rules=createXiangqi(query);
-  const guest=rules._MODE==='kw'&&rules._AI_STRENGTH==='practice'&&
-    reviewedContestants().find(entry=>entry.id===rules._urlParams.get('guest'));
   const ai=rules.createAI(rules._urlParams.get('exhibition'));
   const key=(b,turn)=>JSON.stringify([turn,b.map(row=>row.map(p=>p&&[p.type,p.owner,p.layer,p.groups,p.upgraded]))]);
   let predicted=null;
@@ -1245,13 +1249,6 @@ function installSearchHandler(query) {
     const playing=kind==='play';
     const report=playing?(move,stats)=>postMessage({kind:'iteration',id,move,hit,stats}):undefined;
     const remaining=playing&&data.until ? Math.max(1,Math.min(time,data.until-Date.now())) : time;
-    if(playing&&guest){
-      const choices=rules.genAll(board,turn),start=Date.now();
-      const decision=await guest.choose({mode:'kw',turn,board,timeout:remaining,history:data.played,choices},rules);
-      const move=Number.isInteger(decision?.index)&&choices[decision.index];
-      if(!move)throw Error('棋手没有返回有效着法');
-      return postMessage({kind,id,move,stats:{reason:'guest',elapsed:Date.now()-start}});
-    }
     // Only the exact simulated position can inherit a completed reply.
     // Keep that iteration available if the page's time limit fires.
     if(playing&&warm){
