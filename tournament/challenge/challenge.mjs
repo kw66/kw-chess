@@ -13,12 +13,9 @@ import {
   digest,
   stage,
   check,
-  pair,
   version,
-  leagueOpenings,
   offline,
   hasExternalInterface,
-  timingSummary,
 } from './match.mjs';
 
 const file = (name) => path.join(contest, name);
@@ -233,14 +230,11 @@ function checkPackage() {
     throw Error('请只解压独立挑战包，选手目录不能含有游戏程序。');
   if (!fs.existsSync(path.join(import.meta.dirname, 'README.md'))) throw Error('挑战包缺少说明文件');
   if (fs.existsSync(contest)) throw Error('此目录已有场次，请用 status 查看。新场次请重新解压。');
-  if (fs.existsSync(path.join(import.meta.dirname, 'league')))
-    throw Error('此目录已有赛程，请用新目录参赛。');
   fs.accessSync(import.meta.dirname, fs.constants.W_OK);
-  if (!isDeepStrictEqual(leagueOpenings(), [[]])) throw Error('循环赛须从标准初盘自由走棋');
   console.log(
     'Node',
     process.versions.node,
-    '｜七魂全开｜自由开局，每对换边两局｜包版本',
+    '｜七魂全开｜包版本',
     version.slice(0, 12),
   );
   check(files.starter);
@@ -282,165 +276,6 @@ function play(args) {
   console.log('阅读 CONTESTANT.md。交卷文件', strategy);
 }
 
-function report(folder, entries, verify) {
-  const names = entries.map((entry, i) => ('P' + (i + 1) + ' ' + entry.identity[0]).slice(0, 48));
-  const paths = entries.map((entry, i) => {
-    const dir = path.join(folder, 'P' + (i + 1));
-    if (!verify) return stage(dir, 'strategy.cjs', entry.code);
-    const strategy = path.join(dir, 'strategy.cjs');
-    if (
-      digest(fs.readFileSync(strategy)) !== entry.digest ||
-      digest(fs.readFileSync(path.join(dir, 'engine.js'))) !== digest(fs.readFileSync(files.engine))
-    )
-      throw Error('赛程中的棋手或规则与封卷版本不符');
-    return strategy;
-  });
-  const clocks = names.map(() => []);
-  const rows = names.map((name, i) => ({
-    name,
-    identity: entries[i].identity,
-    digest: entries[i].digest,
-    points: 0,
-    wins: 0,
-    draws: 0,
-    losses: 0,
-    redPoints: 0,
-    blackPoints: 0,
-    faults: 0,
-  }));
-  const results = [];
-  const linesByPair = leagueOpenings();
-  for (let i = 0; i < entries.length; i++)
-    for (let j = i + 1; j < entries.length; j++) {
-      const base = path.join(folder, 'P' + (i + 1) + '-P' + (j + 1));
-      for (const [k, opening] of linesByPair.entries()) {
-        const group = k === 0 ? base : path.join(base, 'opening-' + (k + 1));
-        if (!verify) fs.mkdirSync(group, { recursive: true });
-        const { games, clocks: pairTimes } = pair(group, [names[i], names[j]], [paths[i], paths[j]], 2000, {
-          verify,
-          opening,
-        });
-        for (const { red, black, result, moves } of games) {
-          for (const [turn, t] of pairTimes[red].entries()) {
-            const seat = turn % 2 ? black : red;
-            clocks[seat === 0 ? i : j].push(t);
-          }
-          const first = rows[red === 0 ? i : j],
-            second = rows[black === 0 ? i : j];
-          for (const [side, row] of [
-            ['red', first],
-            ['black', second],
-          ]) {
-            row[side + 'Points'] += !result.winner ? 0.5 : result.winner === side ? 1 : 0;
-            if (
-              result.winner &&
-              result.winner !== side &&
-              ['超时', '程序错误', '非法着法'].includes(result.reason)
-            )
-              row.faults++;
-            if (!result.winner) {
-              row.draws++;
-              row.points += 0.5;
-            } else if (result.winner === side) {
-              row.wins++;
-              row.points++;
-            } else row.losses++;
-          }
-          results.push({
-            opening: k + 1,
-            red: first.name,
-            black: second.name,
-            plies: moves.length,
-            ...result,
-          });
-        }
-      }
-    }
-  rows.forEach((row, i) => (row.timing = timingSummary(clocks[i], 2000)));
-  rows.sort((a, b) => b.points - a.points);
-  const summary = { version, timeout: 2000, rows, results };
-  const out = path.join(folder, 'report.json');
-  if (verify || fs.existsSync(out)) {
-    if (!isDeepStrictEqual(read(out), summary)) throw Error('成绩与复盘不符');
-  } else if (!fs.existsSync(out)) {
-    write(out, summary);
-  }
-  const lines = [
-    '# AI 棋圣争霸赛',
-    '',
-    '七魂全开 · 每对从标准初盘换边两局，首手自由选择。每手 2 秒。计时包含进程启动、输入与输出。用时和程序失误单列，排名只按总分。',
-    '',
-  ];
-  for (const row of rows)
-    lines.push(
-      row.name + ' · ' + row.points + ' 分，' + row.wins + ' 胜 ' + row.draws + ' 和 ' + row.losses + ' 负',
-      '',
-      '执红 ' +
-        row.redPoints +
-        ' 分，执黑 ' +
-        row.blackPoints +
-        ' 分。程序失误 ' +
-        row.faults +
-        ' 局。' +
-        (row.timing.turns
-          ? '用时中位数 ' +
-            row.timing.medianMs +
-            ' 毫秒，95 分位 ' +
-            row.timing.p95Ms +
-            ' 毫秒，最大 ' +
-            row.timing.maxMs +
-            ' 毫秒。'
-          : '未调用。'),
-      '',
-    );
-  for (const g of results)
-    lines.push(
-      '标准初盘 · 红 ' +
-        g.red +
-        ' 对 黑 ' +
-        g.black +
-        '，' +
-        g.plies +
-        ' 手，' +
-        (g.winner ? (g.winner === 'red' ? '红胜' : '黑胜') : '和棋') +
-        '（' +
-        g.reason +
-        '）',
-      '',
-    );
-  const analysis = path.join(folder, 'analysis.md');
-  if (verify) {
-    if (fs.readFileSync(analysis, 'utf8') !== lines.join('\n')) throw Error('成绩说明与复算结果不符');
-    console.log('对局及计分核验通过');
-  } else {
-    fs.writeFileSync(analysis, lines.join('\n'));
-    console.log(lines.join('\n'));
-  }
-}
-
-function league(args, verify) {
-  if (args.length < 2) throw Error('至少需要两个独立的 contest 目录');
-  const dirs = args.map((name) => fs.realpathSync(name));
-  if (new Set(dirs).size !== dirs.length) throw Error('同一场次重复报名');
-  const entries = dirs.map(sealed);
-  const signatures = entries.map((x) => JSON.stringify([x.identity, x.digest, x.submitted, x.stamp]));
-  if (new Set(signatures).size !== entries.length) throw Error('同一份封卷不能重复报名');
-  const folder = path.join(import.meta.dirname, 'league');
-  const manifest = path.join(folder, 'entries.json');
-  const ids = entries.map((x) => ({
-    identity: x.identity,
-    digest: x.digest,
-    submitted: x.submitted,
-    stamp: x.stamp,
-  }));
-  if (!fs.existsSync(folder) && !verify) {
-    fs.mkdirSync(folder);
-    write(manifest, ids);
-  }
-  if (!isDeepStrictEqual(read(manifest), ids)) throw Error('选手名单与上次不同，请用新目录开赛');
-  report(folder, entries, verify);
-}
-
 async function main([cmd, ...args]) {
   if (cmd === 'doctor') return doctor();
   if (cmd === 'play')
@@ -456,8 +291,7 @@ async function main([cmd, ...args]) {
     finalize(round, cmd === 'stop' && remaining > 0);
     return status();
   }
-  if (cmd === 'league' || cmd === 'verify-league') return league(args, cmd === 'verify-league');
-  throw Error('node challenge.mjs doctor | play | status | submit | stop | league | verify-league');
+  throw Error('node challenge.mjs doctor | play | status | submit | stop');
 }
 main(process.argv.slice(2)).catch((error) => {
   console.error(error.message);

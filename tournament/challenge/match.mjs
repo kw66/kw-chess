@@ -76,7 +76,7 @@ export function verifyGame(game, red) {
 }
 
 // In-process practice only. No automatic opponent or engine evaluation is supplied.
-// Callers may supply their own openings and move functions. league always uses playGame.
+// Callers may supply their own openings and move functions.
 export function spar(red, black, { timeout = 20, opening = [], guard = () => {} } = {}) {
   if (typeof red !== 'function' || typeof black !== 'function')
     throw Error('快速练习需要导出走法函数，见起始模板');
@@ -111,10 +111,6 @@ export function spar(red, black, { timeout = 20, opening = [], guard = () => {} 
   return match.record(0, 1);
 }
 
-// Both seats choose every move. Random starts remain available in practice.
-export function leagueOpenings() {
-  return [[]];
-}
 export function pair(
   folder,
   players,

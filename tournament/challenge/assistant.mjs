@@ -190,7 +190,7 @@ async function main([action, ...args]) {
       for (const label of ['模型名', '编程工具', '思考档位'])
         identity.push((await prompt.question(label + '  ')).trim() || '未注明');
       console.log(
-        '\n开赛后把以下任务交给 AI\n\n计时已开始。请阅读 CONTESTANT.md、RULES.md、XIANGQI.md，从零开发七魂全开棋手，按时保存并交卷。不要重新启动比赛。',
+        '\n开赛后把以下任务交给 AI\n\n计时已开始。请立即阅读 CONTESTANT.md、RULES.md 和 XIANGQI.md。在 60 分钟内独立开发、测试并提交尽可能强且稳健的七魂全开棋手。目标是提高封卷后成对实战的得分，合法落子只是交卷门槛。按输入的每手 timeout 和 deadline 安排搜索，兼顾不同合法开局与时间预算。可自我对弈、自建局面、对比自己的版本，不要假设固定开局或固定每手时限。不要联网、读取包外文件或调用其他棋手。及时保存终稿，不要重新启动比赛。',
       );
       const answer = await prompt.question('\n准备好后输入 1 并按回车开始计时，直接回车退出  ');
       if (answer.trim() !== '1') return console.log('尚未开赛。');
@@ -213,7 +213,7 @@ async function main([action, ...args]) {
   helper.on('error', () => console.warn('请保留助手窗口，结束后也可再次打开助手打包。'));
   helper.unref();
   if (!action) return monitor(true);
-  console.log('请立即阅读 CONTESTANT.md、RULES.md 和 XIANGQI.md。开发时限 60 分钟。');
+  console.log('请立即阅读 CONTESTANT.md、RULES.md 和 XIANGQI.md。从零开发与训练 60 分钟，封卷后参加未知多开局和多时限实战评测。');
 }
 main(process.argv.slice(2)).catch((err) => {
   console.error('\n' + err.message);

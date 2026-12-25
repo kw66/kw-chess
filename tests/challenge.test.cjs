@@ -23,7 +23,6 @@ test('独立挑战包预检、交卷、换边、断点续赛和棋谱核验', as
     spar,
     verifyGame,
     practiceStarts,
-    leagueOpenings,
   } = await import(pathToFileURL(path.join(tmp, 'match.mjs')));
   const run = (dir, args, fail = false) => {
     const p = spawnSync(process.execPath, args, { cwd: dir, encoding: 'utf8', timeout: 30000 });
@@ -62,7 +61,7 @@ test('独立挑战包预检、交卷、换边、断点续赛和棋谱核验', as
   assert.equal(fs.existsSync(path.join(tmp, 'original.cjs')), false);
   assert.equal(require(path.join(tmp, 'assets/referee.js')).chooseBaseline, undefined);
   assert.equal(require(files.engine)().createAI, undefined);
-  assert.match(run(tmp, ['challenge.mjs', 'score'], true), /league/);
+  assert.match(run(tmp, ['challenge.mjs', 'score'], true), /doctor.*play.*status.*submit.*stop/);
   if (hasExternalInterface())
     assert.match(run(tmp, ['challenge.mjs', 'play', 'A', 'test', 'test', '--confirm'], true), /断网/);
   const publicRules = require(files.engine)(),
@@ -83,7 +82,6 @@ test('独立挑战包预检、交卷、换边、断点续赛和棋谱核验', as
     input.history.length = 0;
     return { index: 0 };
   };
-  assert.deepEqual(leagueOpenings(), [[]]);
   const starts = practiceStarts(4, 42);
   assert.deepEqual(starts.map((g) => g.length), [0, 2, 4, 6]);
   const sample = spar(decide, decide, { opening: starts[1] });
@@ -164,80 +162,11 @@ test('独立挑战包预检、交卷、换边、断点续赛和棋谱核验', as
     assert.deepEqual(read(path.join(returned, 'round.json')), read(meta));
     entries.push(returned);
   }
-  const first = path.join(entries[0], 'sealed.json');
-  const sealed = read(first);
-  const round = read(path.join(entries[0], 'round.json'));
-  for (const stamp of [round.start - 1, round.deadline + 1]) {
-    fs.writeFileSync(first, JSON.stringify({ ...sealed, stamp }));
-    assert.match(run(tmp, ['challenge.mjs', 'league', ...entries], true), /终稿/);
-  }
-  fs.writeFileSync(first, JSON.stringify(sealed));
-  const duplicate = path.join(tmp, 'copy');
-  fs.cpSync(entries[0], duplicate, { recursive: true });
-  assert.match(run(tmp, ['challenge.mjs', 'league', entries[0], duplicate], true), /同一份封卷/);
-  assert.ok(!fs.existsSync(path.join(tmp, 'league')));
-  cli('league', ...entries);
-  cli('league', ...entries);
-  const league = path.join(tmp, 'league');
-  const mtimes = () =>
-    fs.readdirSync(league, { recursive: true }).map((p) => [p, fs.statSync(path.join(league, p)).mtimeMs]);
-  const before = mtimes();
-  assert.match(cli('verify-league', ...entries), /核验通过/);
-  assert.deepEqual(mtimes(), before);
-  const analysis = path.join(league, 'analysis.md');
-  const text = fs.readFileSync(analysis, 'utf8');
-  fs.appendFileSync(analysis, '错误的计分说明');
-  assert.match(run(tmp, ['challenge.mjs', 'verify-league', ...entries], true), /成绩说明/);
-  fs.writeFileSync(analysis, text);
-  const report = read(path.join(tmp, 'league/report.json'));
-  assert.equal(report.timeout, 2000);
-  assert.equal(publicRules.matchLimit, 200);
-  assert.match(text, /标准初盘换边两局，首手自由选择/);
-  assert.deepEqual(fs.readdirSync(path.join(league, 'P1-P2')).sort(), [
-    'game-1.json', 'game-2.json', 'replay.json',
-  ]);
-  assert.deepEqual(
-    report.rows.map((row) => row.points),
-    [2, 0],
-  );
-  assert.deepEqual(
-    report.results.map((g) => g.opening),
-    [1, 1],
-  );
-  assert.deepEqual(
-    report.results.map((g) => g.winner),
-    ['red', 'black'],
-  );
-  const record = path.join(tmp, 'league/P1-P2/replay.json');
-  const data = read(record);
-  assert.equal(data.rules, publicRules.rulesVersion);
-  assert.equal(data.timeout, 2000);
-  assert.equal(data.openingPlies, 0);
-  assert.deepEqual(data.games.map((g) => [g.red, g.black]), [[0, 1], [1, 0]]);
-  assert.deepEqual(data.games.map((g) => g.moves.length), [1, 0]);
-  assert.deepEqual(data.clocks.map((a) => a.length), [2, 1]);
-  assert.ok(data.clocks.flat().every((ms) => ms > 0 && ms <= 2000));
-  assert.deepEqual(
-    report.rows.map((r) => [r.timing.turns, r.faults, r.redPoints, r.blackPoints]),
-    [
-      [1, 0, 1, 1],
-      [2, 2, 0, 0],
-    ],
-  );
-  const log = path.join(league, 'P1-P2/game-1.json');
-  const game = read(log);
-  for (const times of [[], [-2, 10], [22, 2001], [null, 10]]) {
-    fs.writeFileSync(log, JSON.stringify({ ...game, times }));
-    assert.match(run(tmp, ['challenge.mjs', 'verify-league', ...entries], true), /计时记录/);
-  }
-  const incorrect = structuredClone(game);
-  incorrect.game.result.reason = '超时';
-  incorrect.times[incorrect.times.length - 1] = 1;
-  fs.writeFileSync(log, JSON.stringify(incorrect));
-  assert.match(run(tmp, ['challenge.mjs', 'verify-league', ...entries], true), /计时记录/);
-  fs.writeFileSync(log, JSON.stringify(game));
-  assert.match(cli('verify-league', ...entries), /核验通过/);
-  data.scores.reverse();
-  fs.writeFileSync(record, JSON.stringify(data));
-  assert.match(run(tmp, ['challenge.mjs', 'verify-league', ...entries], true), /不符/);
+  assert.doesNotMatch(fs.readFileSync(path.join(tmp, 'challenge.mjs'), 'utf8'), /\bleague\b|verify-league|function report/);
+  assert.doesNotMatch(fs.readFileSync(path.join(tmp, 'README.md'), 'utf8'), /固定开局清单|固定每手时限|游戏 AI/);
+  assert.match(fs.readFileSync(path.join(tmp, 'CONTESTANT.md'), 'utf8'), /500 至 5000/);
+  assert.match(fs.readFileSync(path.join(tmp, 'CONTESTANT.md'), 'utf8'), /通过合法走法检查只是提交要求/);
+  assert.match(fs.readFileSync(path.join(tmp, 'assistant.mjs'), 'utf8'), /尽可能强且稳健/);
+  assert.doesNotMatch(fs.readdirSync(tmp).join('\n'), /SPRINT\.md/);
+
 });

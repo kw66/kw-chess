@@ -90,12 +90,12 @@ function run([opponent = 'self', ms, howMany, pairs, seed]) {
     if (
       !Number.isSafeInteger(timeout) ||
       timeout < 1 ||
-      timeout > 3000 ||
+      timeout > 5000 ||
       !Number.isSafeInteger(count) ||
       count < 1 ||
       count > 10000
     )
-      throw Error('快速练习参数为每手 1 至 3000 毫秒，1 至 10000 局');
+      throw Error('快速练习参数为每手 1 至 5000 毫秒，1 至 10000 局');
     const choose = createRequire(import.meta.url)(strategy);
     const folder = fs.mkdtempSync(path.join(root, 'fast-'));
     const totals = { red: 0, black: 0, draw: 0 };
@@ -120,8 +120,8 @@ function run([opponent = 'self', ms, howMany, pairs, seed]) {
     return;
   }
   const timeout = Number(ms ?? 600);
-  if (!Number.isSafeInteger(timeout) || timeout < 600 || timeout > 3000)
-    throw Error('限时范围 600 至 3000 毫秒');
+  if (!Number.isSafeInteger(timeout) || timeout < 600 || timeout > 5000)
+    throw Error('限时范围 600 至 5000 毫秒');
   if (opponent === '--check') return check(strategy, timeout);
   let other = strategy,
     name = '自我对弈';

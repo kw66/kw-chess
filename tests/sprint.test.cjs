@@ -25,13 +25,13 @@ test('超时写入时只封截止前快照，取消、联网记录及同一目�
   const pack=()=>spawnSync(process.execPath,['assistant.mjs'],{cwd:dir,encoding:'utf8',timeout:8000});
   assert.equal(pack().status,0);
   assert.equal(read(file('sealed.json')).digest,digest(draft));
-  assert.match(run(['league',contest,contest],1),/重复/);
+  assert.match(run(['league',contest,contest],1),/doctor.*play.*status.*submit.*stop/);
+  assert.ok(!fs.existsSync(path.join(dir,'league')));
   const b=path.join(dir,'other');
   fs.mkdirSync(b);
   write(path.join(b,'sealed.json'),{cancelled:true});
-  assert.match(run(['league',contest,b],1),/取消/);
   write(file('network-violation.json'),{detected:stamp});
-  assert.match(run(['league',contest,b],1),/外部网卡/);
+  assert.match(pack().stderr,/外部网卡/);
   assert.match(pack().stderr,/外部网卡/);
 });
 
