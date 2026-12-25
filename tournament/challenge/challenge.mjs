@@ -236,11 +236,11 @@ function checkPackage() {
   if (fs.existsSync(path.join(import.meta.dirname, 'league')))
     throw Error('此目录已有赛程，请用新目录参赛。');
   fs.accessSync(import.meta.dirname, fs.constants.W_OK);
-  const lines = leagueOpenings();
+  if (!isDeepStrictEqual(leagueOpenings(), [[]])) throw Error('循环赛须从标准初盘自由走棋');
   console.log(
     'Node',
     process.versions.node,
-    '｜七魂全开｜' + lines.length + ' 组配对开局｜包版本',
+    '｜七魂全开｜自由开局，每对换边两局｜包版本',
     version.slice(0, 12),
   );
   check(files.starter);
@@ -368,7 +368,7 @@ function report(folder, entries, verify) {
   const lines = [
     '# AI 棋圣争霸赛',
     '',
-    '七魂全开 · 每手 2 秒。计时包含进程启动、输入与输出。用时和程序失误单列，排名只按总分。',
+    '七魂全开 · 每对从标准初盘换边两局，首手自由选择。每手 2 秒。计时包含进程启动、输入与输出。用时和程序失误单列，排名只按总分。',
     '',
   ];
   for (const row of rows)
@@ -395,9 +395,7 @@ function report(folder, entries, verify) {
     );
   for (const g of results)
     lines.push(
-      '开局 ' +
-        g.opening +
-        ' · 红 ' +
+      '标准初盘 · 红 ' +
         g.red +
         ' 对 黑 ' +
         g.black +

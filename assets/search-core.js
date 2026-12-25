@@ -2339,6 +2339,12 @@ function createBoardSearch(engine, training, options) {
           elapsed: Date.now() - start,
           score: drawingChoices ? 0 : score,
         });
+        // Only the neutral meter requests a reserve. Until the base budget
+        // expires, the last completed iteration may add or release it. Never
+        // restart the search, extend the deadline or change a player's clock.
+        if (opt.analyze && opt.analysisReserve && !guide && nodes < opt.nodes) {
+          limit = opt.nodes + opt.analysisReserve();
+        }
       }
       if (Math.abs(v) > TB || gamePly + d >= cap) break;
       if (

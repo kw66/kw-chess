@@ -111,30 +111,9 @@ export function spar(red, black, { timeout = 20, opening = [], guard = () => {} 
   return match.record(0, 1);
 }
 
-// Each opponent pair receives the same positions. The opening counts toward the limit.
+// Both seats choose every move. Random starts remain available in practice.
 export function leagueOpenings() {
-  const lines = [
-    [],
-    [
-      [1, 9, 7, 9, 'stack'],
-      [7, 0, 1, 0, 'stack'],
-    ],
-    [
-      [2, 9, 4, 7, 'move'],
-      [6, 0, 4, 2, 'move'],
-    ],
-  ];
-  return lines.map((line) => {
-    const m = createMatch(engine);
-    for (const [srcCol, srcRow, col, row, kind] of line) {
-      const i = findMoveIndex(m.choices(), { srcCol, srcRow, col, row, kind, layers: 1 });
-      if (i < 0) throw Error('开局着法不合法');
-      m.play(i);
-    }
-    if (!['red', 'black'].every((s) => engine.assessKingDanger(m.board, s) === 'safe'))
-      throw Error('开局不安全');
-    return m.moves;
-  });
+  return [[]];
 }
 export function pair(
   folder,

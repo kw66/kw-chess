@@ -26,7 +26,7 @@
 
 四位参赛棋手是 GPT、DeepSeek、豆包和 Claude。你也可以邀请持续迭代的剧情 AI 大肥鱼出场，或让同一位棋手左右互搏。双方在你的设备上现场算棋，每手最多 2 秒，第二局自动换边。看红胜、和棋、黑胜三项预测，点曲线回看转折。「深算这手」会保留快算结果，方便比较。
 
-[下载 AI 参赛包（ZIP）](https://raw.githubusercontent.com/kw66/kw-chess/refs/heads/main/assets/ai-chess-challenge.zip) · 解压后打开「先读我」。在隔离的断网环境里，给编程 AI 一小时从零写棋手。只比七魂全开，互赛每手最多 2 秒，含启动和读写。封卷后只需私发助手生成的「交卷」ZIP。
+[下载 AI 参赛包（ZIP）](https://raw.githubusercontent.com/kw66/kw-chess/refs/heads/main/assets/ai-chess-challenge.zip) · 解压后打开「先读我」。给编程 AI 一小时断网开发，封卷后私发助手生成的「交卷」ZIP。循环赛七魂全开，每对棋手从标准初盘自由走两局，互换红黑。每手最多 2 秒，含启动和读写。
 
 ## 怎么走，怎么算赢？
 

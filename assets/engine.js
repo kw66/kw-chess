@@ -1183,7 +1183,7 @@ function loadSearchAssets(mode, analysisOnly = false) {
     if (!searchLoads.has(name)) {
       const pending = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = './assets/' + name + '.js?v=match2';
+        script.src = './assets/' + name + '.js?v=' + (name === 'search-core' ? 'wdl2' : 'match2');
         script.onload = resolve;
         script.onerror = () => {
           searchLoads.delete(name);

@@ -392,7 +392,7 @@ body.in-iframe #board-canvas{display:block;width:100%;height:auto;border:0;borde
 </style>
 </head>
 <body>
-<script src="./assets/engine.js?v=match2"></script>
+<script src="./assets/engine.js?v=wdl2"></script>
 <script>
 // Spectating, reviewing and studying a position never need a second AI.
 const boardParams = new URLSearchParams(location.search);
@@ -409,7 +409,7 @@ const guestAssets = !boardParams.has('guest') || boardParams.has('spectate') ? t
     document.head.append(script);
   }))).then(() => true, () => false);
 </script>
-<script src="./assets/position-meter.js?v=wdl1"></script>
+<script src="./assets/position-meter.js?v=wdl2"></script>
 <script src="./assets/album.js?v=voices2"></script>
 <script src="./assets/move-trace.js?v=voices2"></script>
 <script src="./assets/move-audio.js?v=voices2"></script>

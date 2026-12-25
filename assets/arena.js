@@ -20,7 +20,7 @@ function showArena() {
       <div class="theater">
         <div class="board-port">
         <div class="board-pending" role="status"><b>棋</b><span>正在布棋</span></div>
-        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=match2"></iframe>
+        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=wdl2"></iframe>
         </div>
         <div class="transport">
           <button id="prev" aria-label="上一手">${icon('back')}上一手</button>
@@ -43,7 +43,7 @@ function showArena() {
         <div class="games"><button id="g0">第一局</button><button id="g1">第二局</button><span id="ply"></span></div>
         <div id="verdict" role="status"></div>
         <section class="booth-meter" aria-label="胜和负预测与红方得分率">
-          <div class="meter-keys" title="根据自对弈学习的胜和负预测，未计入两位棋手的个人实力。">
+          <div class="meter-keys" title="按同等棋力估计当前局面，未计入两位棋手的个人实力。">
             <b class="red-odds">红胜 <span></span></b><b class="draw-odds">和棋 <span></span></b><b class="black-odds"><span></span> 黑胜</b>
           </div>
           <div class="booth-bar" aria-hidden="true"><i></i><em></em></div>
@@ -271,7 +271,7 @@ function showArena() {
         : Math.abs(here?.score) >= 29000
           ? (here.score > 0 ? '红' : '黑') + '方有连续杀棋机会'
           : here?.depth
-            ? (studied?.has(cursor) || studied?.has(cursor + 1) ? '深算' : '快算') +
+            ? (studied?.has(cursor) || studied?.has(cursor + 1) ? '深算' : here.rawScore != null ? '多层快算' : '快算') +
               ' ' +
               here.depth +
               ' 手 · ' +
@@ -294,7 +294,8 @@ function showArena() {
     if (red != null) {
       const note = $('.meter-note');
       note.textContent = '红方得分率 ' + red + '%　' + note.textContent;
-      note.title = '红胜加上和棋的一半，按未取整的预测计算。曲线和棋谱中的加减分都看红方得分率。';
+      note.title = '红方得分率等于红胜概率加一半和棋概率。曲线和加减点数均按红方得分率计算。' +
+        (here?.rawScore != null ? '多层快算综合同一局面最近三层的搜索结果。' : '');
     }
     if (!complete || values.length < 2) return;
     const x = (i) => 3 + (274 * i) / (values.length - 1),
@@ -345,7 +346,7 @@ function showArena() {
         ? ''
         : delta === 0
           ? '较上手持平'
-          : '红方 ' + (delta > 0 ? '+' : '−') + Math.abs(delta) + ' 点';
+          : '红方得分率 ' + (delta > 0 ? '+' : '−') + Math.abs(delta) + '点';
     $('#swing').dataset.up = String(delta > 0);
     // Do not repeat a stock reaction every other move. The visible headline
     // always follows the actual take, including the fallback to notation.
@@ -564,7 +565,7 @@ function showArena() {
     const mode = engine._CLASSIC ? 'classic' : 'kw';
     if (!frame.getAttribute('src').includes('mode=' + mode + '&')) {
       awaitBoard();
-      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=match2';
+      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=wdl2';
     }
     const trace = boardAtCursor(duration);
     const m = matches[view],

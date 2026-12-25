@@ -68,6 +68,51 @@ test('同一棋面红黑翻转只交换胜负，历史数组、棋子层数和�
   assert.ok(Math.abs(a.draw - b.draw) < 1e-10);
   assert.equal(JSON.stringify([m.board, m.history, take]), snap);
 });
+
+test('全开快算只合并本次连续完成的搜索层，分歧大才追加节点，保持原计时', () => {
+  const [m, take] = charge();
+  const ctx = { history: m.history, limit: 200, mode: 'kw' };
+  const sample = (scores, reason = 'search', mode = 'kw') => {
+    let reserve;
+    const bot = {
+      bestMove(board, turn, ms, history, options) {
+        assert.equal(ms, 60);
+        assert.equal(options.nodes, 8192);
+        scores.forEach((score, i) => options.report?.(take, { score, depth: i + 1 }));
+        reserve = options.analysisReserve?.();
+        return take;
+      },
+      searchStats: () => ({ reason, score: scores.at(-1), depth: scores.length }),
+    };
+    const info = P.measure(bot, m.board, 'black', false, false, null, { ...ctx, mode });
+    check(info);
+    return { info, reserve };
+  };
+  const { info, reserve } = sample([12, 120, 100, 950]);
+  assert.equal(reserve, 16384);
+  assert.equal(info.rawScore, -950);
+  assert.ok(info.score < -120 && info.score > -950);
+  assert.deepEqual(sample([-3500, 120, 100, 950]).info, info);
+  assert.equal(sample([950, 940, 930]).reserve, 0);
+  assert.equal(sample([950, 940]).info.score, -940);
+  assert.equal(sample([120, 100, 950], 'search', 'mixed').reserve, undefined);
+  assert.equal(sample([120, 100, 950], 'search', 'mixed').info.score, -950);
+  assert.equal(sample([100, 200, 29995]).info.redPct, 1);
+  assert.equal(sample([100, 29995, 200]).info.score, -200);
+  assert.equal(sample([100, 200, 0], 'hold').info.wdl.draw, 100);
+});
+
+test('局势复核不改变对弈搜索的硬节点上限', () => {
+  const ai = kw.createAI();
+  const board = kw.initBoard();
+  const run = (analyze, reserve) => {
+    ai.bestMove(board, 'red', 2000, [], { analyze, nodes: 8192, analysisReserve: reserve });
+    return ai.searchStats().nodes;
+  };
+  assert.equal(run(true, () => 16384), 24576);
+  assert.equal(run(true, () => 0), 8192);
+  assert.equal(run(false, () => { throw Error('对弈不得使用局势复核预算'); }), 8192);
+});
 test('三种模式的同一局面，搜索分提高时预期得分不会降低', () => {
   for (const q of ['?mode=classic', '?mode=kw', '?mode=mixed&pu=rook,pawn&au=horse']) {
     const e = make(q),

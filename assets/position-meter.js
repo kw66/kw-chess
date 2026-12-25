@@ -447,6 +447,42 @@ const PositionMeter = (() => {
       return info;
     }
   }
+
+  // The last completed depth can stop mid-exchange. Combine the last three
+  // iterations of this position in the same asinh space as the outcome model.
+  // Never borrow another ply's estimate, or soften a tactical or table result.
+  function quickReview() {
+    const levels = [];
+    let latest;
+    return {
+      report(_, step) {
+        if (latest && step.depth !== latest.depth + 1) levels.length = 0;
+        latest = step;
+        if (!Number.isFinite(step.score) || Math.abs(step.score) >= 29000) {
+          levels.length = 0;
+          return;
+        }
+        levels.push(Math.asinh(step.score / 700));
+        if (levels.length > 3) levels.shift();
+      },
+      reserve() {
+        // Allow one more search window if the completed depths disagree.
+        return levels.length === 3 && Math.max(...levels) - Math.min(...levels) > 0.25 ? 16384 : 0;
+      },
+      estimate(stats) {
+        if (
+          stats?.reason !== 'search' ||
+          levels.length !== 3 ||
+          stats.depth !== latest.depth ||
+          stats.score !== latest.score
+        )
+          return stats;
+        const [a, b, c] = levels;
+        return { ...stats, score: 700 * Math.sinh(0.15 * a + 0.4 * b + 0.45 * c) };
+      },
+    };
+  }
+
   function measure(ai, board, turn, classic, opening, result, context) {
     let score;
     if (result) score = result.winner ? (result.winner === 'red' ? 100000 : -100000) : 0;
@@ -455,13 +491,21 @@ const PositionMeter = (() => {
       // Even the sole safe move can be the start of a forced combination. Inspect
       // its continuation, without book shortcuts or any warm spectator state.
       if (context) {
+        const review = !classic && context.mode === 'kw' ? quickReview() : null;
         const move = ai.bestMove(board, turn, 60, context.history, {
           matchLimit: context.limit,
           nodes: 8192,
           analyze: true,
+          report: review?.report,
+          analysisReserve: review?.reserve,
         });
-        const result = fromSearch(board, turn, classic, move, ai.searchStats(), context);
-        if (result) return result;
+        const raw = ai.searchStats();
+        const stats = review ? review.estimate(raw) : raw;
+        const info = fromSearch(board, turn, classic, move, stats, context);
+        if (info) {
+          if (stats !== raw) info.rawScore = raw.score * (turn === 'red' ? 1 : -1);
+          return info;
+        }
       }
       score = ai.displayEval(board, turn);
     }

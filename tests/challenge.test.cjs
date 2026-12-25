@@ -22,6 +22,7 @@ test('独立挑战包预检、交卷、换边、断点续赛和棋谱核验', as
     hasExternalInterface,
     spar,
     verifyGame,
+    practiceStarts,
     leagueOpenings,
   } = await import(pathToFileURL(path.join(tmp, 'match.mjs')));
   const run = (dir, args, fail = false) => {
@@ -82,7 +83,10 @@ test('独立挑战包预检、交卷、换边、断点续赛和棋谱核验', as
     input.history.length = 0;
     return { index: 0 };
   };
-  const sample = spar(decide, decide, { opening: leagueOpenings()[1] });
+  assert.deepEqual(leagueOpenings(), [[]]);
+  const starts = practiceStarts(4, 42);
+  assert.deepEqual(starts.map((g) => g.length), [0, 2, 4, 6]);
+  const sample = spar(decide, decide, { opening: starts[1] });
   assert.ok(called && sample.moves.length === called + 2);
   verifyGame(sample, 0);
   assert.throws(
@@ -188,39 +192,36 @@ test('独立挑战包预检、交卷、换边、断点续赛和棋谱核验', as
   const report = read(path.join(tmp, 'league/report.json'));
   assert.equal(report.timeout, 2000);
   assert.equal(publicRules.matchLimit, 200);
+  assert.match(text, /标准初盘换边两局，首手自由选择/);
+  assert.deepEqual(fs.readdirSync(path.join(league, 'P1-P2')).sort(), [
+    'game-1.json', 'game-2.json', 'replay.json',
+  ]);
   assert.deepEqual(
     report.rows.map((row) => row.points),
-    [6, 0],
+    [2, 0],
   );
   assert.deepEqual(
     report.results.map((g) => g.opening),
-    [1, 1, 2, 2, 3, 3],
+    [1, 1],
   );
-  for (const n of [2, 3]) {
-    const pair = read(path.join(tmp, 'league/P1-P2', 'opening-' + n, 'replay.json'));
-    assert.equal(pair.timeout, 2000);
-    assert.equal(pair.openingPlies, 2);
-    assert.deepEqual(
-      pair.clocks.map((a) => a.length),
-      [2, 1],
-    );
-    assert.ok(pair.clocks.flat().every((ms) => ms > 0 && ms <= 2000));
-    assert.deepEqual(pair.games[0].moves.slice(0, 2), pair.games[1].moves.slice(0, 2));
-    assert.equal(pair.games[1].moves[0].kind, n === 2 ? 'stack' : 'move');
-  }
   assert.deepEqual(
     report.results.map((g) => g.winner),
-    ['red', 'black', 'red', 'black', 'red', 'black'],
+    ['red', 'black'],
   );
   const record = path.join(tmp, 'league/P1-P2/replay.json');
   const data = read(record);
   assert.equal(data.rules, publicRules.rulesVersion);
+  assert.equal(data.timeout, 2000);
   assert.equal(data.openingPlies, 0);
+  assert.deepEqual(data.games.map((g) => [g.red, g.black]), [[0, 1], [1, 0]]);
+  assert.deepEqual(data.games.map((g) => g.moves.length), [1, 0]);
+  assert.deepEqual(data.clocks.map((a) => a.length), [2, 1]);
+  assert.ok(data.clocks.flat().every((ms) => ms > 0 && ms <= 2000));
   assert.deepEqual(
     report.rows.map((r) => [r.timing.turns, r.faults, r.redPoints, r.blackPoints]),
     [
-      [3, 0, 3, 3],
-      [6, 6, 0, 0],
+      [1, 0, 1, 1],
+      [2, 2, 0, 0],
     ],
   );
   const log = path.join(league, 'P1-P2/game-1.json');

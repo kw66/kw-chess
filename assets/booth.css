@@ -440,6 +440,11 @@
   }
   .arena.shell .desk-top #swing {
     font-size: 11px;
+    letter-spacing: -0.2px;
+    white-space: nowrap;
+  }
+  .arena.shell #repeat-booth {
+    width: 36px;
   }
   .arena.shell .desk-top {
     gap: 4px;
