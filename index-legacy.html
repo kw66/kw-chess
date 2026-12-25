@@ -399,15 +399,8 @@ const boardParams = new URLSearchParams(location.search);
 const boardAssets = boardParams.has('spectate') ? null
   : loadSearchAssets(boardParams.get('mode') || (boardParams.get('classic')==='1' ? 'classic' : 'kw'))
     .then(() => true, () => false);
-const guestAssets = !boardParams.has('guest') || boardParams.has('spectate') ? true :
-  Promise.all(['astra', 'deepseek', 'doubao', 'roster'].map(name => new Promise((resolve,reject) => {
-    const script = document.createElement('script');
-    script.async = false;
-    script.src = './assets/players/' + name + '.js?v=match2';
-    script.onload = resolve;
-    script.onerror = reject;
-    document.head.append(script);
-  }))).then(() => true, () => false);
+// Contest-derived guests have been withdrawn. Never load archived player code.
+const guestAssets = !boardParams.has('guest') || boardParams.has('spectate') ? true : Promise.resolve(false);
 </script>
 <script src="./assets/position-meter.js?v=wdl2"></script>
 <script src="./assets/album.js?v=voices2"></script>

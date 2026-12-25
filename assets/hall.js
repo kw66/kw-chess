@@ -66,7 +66,6 @@ const icons = {
   crown:'M4 16 2 6l6 4 4-7 4 7 6-4-2 10zM5 20h14',
   story:'M5 4h14v15H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm2 0v15m4-11h5m-5 4h4M5 19v2h15',
   practice:'M4 4h16v16H4zM4 9h16M4 15h16M9 4v16m6-16v16M4 4l5 5m6 6 5 5M15 9l5-5M4 20l5-5',
-  arena:'M3 3l4 1 12 13-2 2L4 7zM14 20l6-6m-2 4 3 3M14 8l4-4 3-1-1 4-4 4m-6 5-5 5M4 14l6 6',
   sound:'M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6M19 6q6 6 0 12',
   mute:'M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6',
   settings:'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm6 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
@@ -104,8 +103,9 @@ const GameSeat=(()=>{
   function free(){
     try{
       const v=JSON.parse(localStorage.getItem(freeKey)||'null');
+      if(v?.guest){localStorage.removeItem(freeKey);return;}
       if(valid(v)&&['classic','kw'].includes(v.mode)&&['red','black'].includes(v.side)&&
-        (!v.guest || (v.mode==='kw' && reviewedContestants().some(g=>g.id===v.guest)))) return v;
+        !v.guest) return v;
     }catch{}
   }
   const key=scene=>{
@@ -150,8 +150,7 @@ function renderHome() {
   const saved=GameSeat.get(scene), free=GameSeat.free();
   const entries = [
     ['story',saved?'继续对局':continued?'继续剧情':'剧情模式',saved?scene.title+' · '+saved.line.length/8+' 手':continued ? scene.act+' · '+scene.title:'从八冠王到棋魂觉醒'],
-    ['practice','自由对弈',free?'待续 · '+free.line.length/8+' 手':'传统象棋 · 七魂全开'],
-    ['arena','AI 棋圣争霸赛','自选棋手 · 现场对决']
+    ['practice','自由对弈',free?'待续 · '+free.line.length/8+' 手':'传统象棋 · 七魂全开']
   ];
   app.innerHTML = `<main class="hall">
     <div class="hero"><img src="${soul.image}" alt="${soul.imageAlt}"></div>
@@ -299,7 +298,6 @@ function handleHallAction(button) {
       break;
     case 'last-letter': showLetter(); break;
     case 'practice': setupPractice(); break;
-    case 'arena': showArena(); break;
     case 'close-sheet': button.closest('dialog').close(); break;
     default: return false;
   }

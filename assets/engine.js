@@ -1201,12 +1201,6 @@ function reviewedContestants() {
   return typeof ChessRoster === 'undefined' ? [] : ChessRoster.list;
 }
 function startSearchWorker(query) {
-  if (query && query.includes('guest=')) {
-    const params = new URLSearchParams(query);
-    if (params.get('mode') === 'kw' && ['practice','arena'].includes(params.get('aiStrength'))) {
-      return ChessRoster.worker(params.get('guest'));
-    }
-  }
   if (location.protocol !== 'file:') {
     const params = new URLSearchParams(query);
     params.set('v','match2');
