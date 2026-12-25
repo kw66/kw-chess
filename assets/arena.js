@@ -102,7 +102,26 @@ function showArena() {
   let storyAssets = false,
     storyPending = false,
     storyFailed = false;
+  let opusReady = typeof createOpusChooser === 'function',
+    opusPending = false,
+    opusFailed = false;
   const needsStory = () => lineup.some((p) => p.id === 'story');
+  const needsOpus = () => lineup.some((p) => p.id === 'opus');
+  function prepareOpus() {
+    if (!needsOpus() || opusReady || opusPending || opusFailed) return;
+    opusPending = true;
+    ChessRoster.prepare('opus')
+      .then(() => {
+        opusPending = false;
+        opusReady = true;
+        readiness();
+      })
+      .catch(() => {
+        opusPending = false;
+        opusFailed = true;
+        readiness();
+      });
+  }
   function prepareStory() {
     if (!needsStory() || storyAssets || storyPending || storyFailed) return;
     storyPending = true;
@@ -120,14 +139,16 @@ function showArena() {
   }
   function readiness() {
     if (!root.isConnected || replay || seated) return;
-    const broken = boardFailed || loadError || (needsStory() && storyFailed);
+    const broken = boardFailed || loadError || (needsStory() && storyFailed) || (needsOpus() && opusFailed);
     const waiting = !boardMode
       ? '正在布棋'
       : !analysis.has(engine)
         ? '正在准备局势分析'
         : needsStory() && !storyAssets
           ? '大肥鱼正在入席'
-          : '';
+          : needsOpus() && !opusReady
+            ? 'Claude 正在入席'
+            : '';
     if (broken) queued = false;
     const note = $('#match-load');
     note.textContent = broken ? '载入中断，请重试' : waiting;
@@ -481,6 +502,7 @@ function showArena() {
         ? `<b>${seatName(0)}</b><span>对</span><b>${seatName(1)}</b><small>自弈 · 次局换边</small>`
         : `<b>${players[0]} 先手</b><span>对</span><b>${players[1]} 后手</b><small>第二局自动换边</small>`;
     prepareStory();
+    prepareOpus();
     readiness();
   }
   function init() {
@@ -556,7 +578,7 @@ function showArena() {
         side = $('#side' + key);
       const red = i === view;
       const face = side.parentNode.querySelector('.seat-face');
-      const participant = roster.find((p) => p.name === players[i]);
+      const participant = roster.find((p) => p.name === players[i] || p.replayAlias === players[i]);
       if (face.dataset.guest !== (participant?.id || '')) {
         face.dataset.guest = participant?.id || '';
         face.innerHTML = participant ? ChessRoster.face(participant) : '';
@@ -564,7 +586,7 @@ function showArena() {
         face.parentNode.classList.toggle('with-photo', !!participant);
       }
       name.textContent = seatName(i);
-      name.title = seatName(i);
+      name.title = participant ? seatName(i) + ' · ' + participant.edition : seatName(i);
       name.classList.toggle('mirror-seat', players[0] === players[1]);
       name.classList.toggle('long-name', !participant && players[i].length > 5);
       side.textContent = red ? '红' : '黑';
@@ -822,7 +844,16 @@ function showArena() {
         storyFailed = false;
         prepareStory();
       }
-      if (!boardMode || !analysis.has(engine) || (needsStory() && !storyAssets)) {
+      if (opusFailed) {
+        opusFailed = false;
+        prepareOpus();
+      }
+      if (
+        !boardMode ||
+        !analysis.has(engine) ||
+        (needsStory() && !storyAssets) ||
+        (needsOpus() && !opusReady)
+      ) {
         queued = !queued;
         readiness();
         return;

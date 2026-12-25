@@ -5,22 +5,24 @@ const vm = require('node:vm');
 const { createMatch, findMoveIndex } = require('../assets/referee.js');
 const rules = require('../assets/engine.js')('?mode=kw');
 const roster = ['astra', 'deepseek', 'doubao'];
-function browser() {
-  const ctx = vm.createContext({ URLSearchParams, location: { protocol: 'https:' } });
+function browser(extra = {}) {
+  const ctx = vm.createContext({ URLSearchParams, atob, location: { protocol: 'https:' }, ...extra });
   for (const file of ['engine', ...roster.map((p) => 'players/' + p), 'players/roster']) {
     vm.runInContext(fs.readFileSync(require.resolve('../assets/' + file + '.js'), 'utf8'), ctx);
   }
   ctx.createBlobWorker = (code) => code;
   return ctx;
 }
-function guest(ctx, key, mode = 'arena') {
+function guest(ctx, key, mode = 'arena', time = 55) {
   const source = ctx.startSearchWorker('?mode=kw&aiStrength=' + mode + '&guest=' + key);
   assert.doesNotMatch(source, /importScripts|require\(['"]\.\/engine\.js|process\.stdin/);
-  assert.equal((source.match(/function choose(?:Astra|DeepSeek|Doubao)\(/g) || []).length, 1);
+  if (key === 'opus') assert.match(source, /function createOpusChooser\(/);
+  else assert.equal((source.match(/function choose(?:Astra|DeepSeek|Doubao)\(/g) || []).length, 1);
   let response;
   const self = {};
   vm.runInNewContext(source, {
     URLSearchParams,
+    atob,
     self,
     performance,
     postMessage(data) {
@@ -33,7 +35,7 @@ function guest(ctx, key, mode = 'arena') {
       data: structuredClone({
         id: 'turn',
         kind: 'play',
-        time: 55,
+        time,
         played: match.moves,
         turn: match.turn,
         board: match.board,
@@ -146,16 +148,26 @@ test('浏览器按棋局加载对应模型，传统残局与科王残局互不�
     assert.equal(typeof ctx.self.onmessage, 'function');
   }
 });
-test('剧情对手只加入表演赛，四名棋手都可重复选座', () => {
+test('四位参赛棋手统一显示名称和型号，剧情 AI 单独标识，五位都可重复选座', () => {
   const ctx = browser();
   const seats = vm.runInContext('ChessRoster.arena', ctx);
   assert.deepEqual(
     Array.from(seats, (p) => p.id),
-    [...roster, 'story'],
+    [...roster, 'opus', 'story'],
   );
-  assert.equal(seats.at(-1).name, '大肥鱼');
+  assert.deepEqual(
+    Array.from(seats, (p) => [p.name, p.edition]),
+    [
+      ['GPT', '6.3 Astra'],
+      ['DeepSeek', 'V4.1 Flash 1214'],
+      ['豆包', 'Seed Evolving'],
+      ['Claude', 'Opus 5.6'],
+      ['大肥鱼', '剧情 AI · 持续迭代'],
+    ],
+  );
   assert.equal(ctx.reviewedContestants().length, 3);
-  assert.equal(fs.existsSync(require.resolve('../' + seats.at(-1).avatar)), true);
+  assert.equal(seats[3].avatar, './assets/players/opus.webp');
+  for (const p of seats) assert.ok(fs.existsSync(require.resolve('../' + p.avatar)));
   for (const a of seats)
     for (const b of seats) {
       const pair = vm.runInContext('ChessRoster.seats', ctx)(a, b);
@@ -164,4 +176,32 @@ test('剧情对手只加入表演赛，四名棋手都可重复选座', () => {
       if (a === b) assert.deepEqual(Array.from(pair), [a.name + ' 甲', a.name + ' 乙']);
       else assert.deepEqual(Array.from(pair), [a.name, b.name]);
     }
+});
+
+test('Opus 模块按需载入浏览器 Worker，并在当前规则的开局与技能局面返回合法着法', async () => {
+  let ctx;
+  ctx = browser({
+    document: {
+      createElement: () => ({}),
+      head: {
+        append(script) {
+          vm.runInContext(fs.readFileSync(require.resolve('../assets/players/opus.js'), 'utf8'), ctx);
+          script.onload();
+        },
+      },
+    },
+  });
+  await vm.runInContext('ChessRoster.prepare("opus")', ctx);
+  assert.equal(vm.runInContext('typeof createOpusChooser', ctx), 'function');
+  assert.doesNotMatch(fs.readFileSync(require.resolve('../assets/players/opus.js'), 'utf8'), /Buffer\.from|\brequire\(/);
+  const send = guest(ctx, 'opus', 'arena', 600);
+  for (const match of [createMatch(rules), game()]) {
+    const response = send(match);
+    assert.equal(response.kind, 'play');
+    assert.equal(response.stats.player, 'opus');
+    assert.ok(response.stats.elapsed <= 600, 'Opus must respect the supplied move budget');
+    const index = findMoveIndex(match.choices(), response.move);
+    assert.ok(index >= 0);
+  }
+  assert.throws(() => guest(ctx, 'other'), /未知棋手/);
 });

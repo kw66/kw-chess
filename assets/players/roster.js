@@ -8,13 +8,22 @@ const ChessRoster = (() => {
       { id: 'doubao', name: '豆包', edition: 'Seed Evolving', choose: chooseDoubao },
     ].map((p) => Object.freeze({ ...p, avatar: `./assets/players/${p.id}.webp` })),
   );
+  const opus = Object.freeze({
+    id: 'opus',
+    name: 'Claude',
+    edition: 'Opus 5.6',
+    replayAlias: 'Opus 5.6',
+    avatar: './assets/players/opus.webp',
+  });
   const story = Object.freeze({
     id: 'story',
     name: '大肥鱼',
-    edition: '剧情 · 七魂全开',
+    edition: '剧情 AI · 持续迭代',
+    replayAlias: '大肥鱼·长线',
     avatar: './assets/story-art/q-ai.webp',
   });
-  const arena = Object.freeze([...list, story]);
+  const arena = Object.freeze([...list, opus, story]);
+  let opusLoad;
   const seats = (a, b) => (a.name === b.name ? [a.name + ' 甲', b.name + ' 乙'] : [a.name, b.name]);
   const get = (id) => list.find((p) => p.id === id);
   function face(player) {
@@ -45,8 +54,18 @@ const ChessRoster = (() => {
     };
   }
   function worker(key) {
-    const p = get(key);
+    const p = arena.find((x) => x.id === key && x.id !== 'story');
     if (!p) throw Error('未知棋手');
+    if (p.id === 'opus') {
+      if (typeof createOpusChooser !== 'function') throw Error('Opus 选手模块尚未载入');
+      const source = [
+        createXiangqi.toString(),
+        'const createOpusChooser=' + createOpusChooser.toString() + ';',
+        "const chooseOpus=createOpusChooser(createXiangqi('?mode=kw'));",
+        '(' + install.toString() + ')(' + JSON.stringify(p.id) + ',chooseOpus);',
+      ].join('\n');
+      return createBlobWorker(source);
+    }
     return createBlobWorker(
       [
         createXiangqi.toString(),
@@ -54,5 +73,24 @@ const ChessRoster = (() => {
       ].join('\n'),
     );
   }
-  return Object.freeze({ list, arena, house, seats, get, worker, face });
+  function prepare(key) {
+    if (key !== 'opus' || typeof createOpusChooser === 'function') return Promise.resolve();
+    if (!opusLoad) {
+      opusLoad = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = './assets/players/opus.js?v=contestant1';
+        script.onload = () =>
+          typeof createOpusChooser === 'function'
+            ? resolve()
+            : reject(Error('Opus 选手模块加载不完整'));
+        script.onerror = () => reject(Error('Opus 选手模块载入失败'));
+        document.head.append(script);
+      }).catch((error) => {
+        opusLoad = null;
+        throw error;
+      });
+    }
+    return opusLoad;
+  }
+  return Object.freeze({ list, arena, house, seats, get, worker, prepare, face });
 })();
