@@ -100,17 +100,33 @@ const GameSeat=(()=>{
   const freeKey='kw.practice.v1';
   const valid=x=>x && typeof x.line==='string' && x.line.length>0 && x.line.length<=64000 &&
     x.line.length%8===0 && /^[0-9a-z]+$/.test(x.line) && Number.isInteger(x.opening) && x.opening>=0&&x.opening<=100;
+  // Leave a retired opponent's original slot untouched, even if storage is full.
+  const readSlot=k=>JSON.parse(localStorage.getItem(k)||'null');
+  const liveKey=()=>readSlot(freeKey)?.guest?'kw.practice.v2':freeKey;
+  const practiceLine=v=>valid(v)&&['classic','kw'].includes(v.mode)&&['red','black'].includes(v.side);
   function free(){
     try{
-      const v=JSON.parse(localStorage.getItem(freeKey)||'null');
-      if(v?.guest){localStorage.removeItem(freeKey);return;}
-      if(valid(v)&&['classic','kw'].includes(v.mode)&&['red','black'].includes(v.side)&&
-        !v.guest) return v;
+      const v=readSlot(liveKey());
+      if(practiceLine(v)&&!v.guest)return v;
     }catch{}
+  }
+  function archive(){
+    try{
+      const v=readSlot(freeKey);
+      if(practiceLine(v)&&v.mode==='kw'&&v.guest)return v;
+    }catch{}
+  }
+  function oldReplay(){
+    const v=archive();
+    if(!v)return;
+    const replay=MatchAlbum.rebuild(createXiangqi('?mode=kw'),v.line,v.side);
+    if(!replay)return;
+    replay.frames[0].lastRedPct=v.opening;
+    return {...replay,guest:true,practiceGame:true,startPly:replay.moves.length};
   }
   const key=scene=>{
     const cfg=getMatchConfig(scene);
-    return gameRuleParams(cfg).toString()+'|'+cfg.playerSide+'|'+(scene.practice?practice.guest||'':scene.pieceKey||'');
+    return gameRuleParams(cfg).toString()+'|'+cfg.playerSide+'|'+(scene.practice?'':scene.pieceKey||'');
   };
   function get(scene) {
     if(scene?.kind!=='match')return;
@@ -123,8 +139,9 @@ const GameSeat=(()=>{
     if(item&&!valid(item))return;
     try{
       if(scene.practice){
-        if(item)localStorage.setItem(freeKey,JSON.stringify({...item,mode:practice.mode,side:practice.side,guest:practice.guest||''}));
-        else localStorage.removeItem(freeKey);
+        const slot=liveKey();
+        if(item)localStorage.setItem(slot,JSON.stringify({...item,mode:practice.mode,side:practice.side}));
+        else localStorage.removeItem(slot);
       }else{
         if(item)state.pendingGames[scene.id]=item;
         else delete state.pendingGames[scene.id];
@@ -136,10 +153,9 @@ const GameSeat=(()=>{
     }
   }
   function label(v) {
-    const player=v.guest&&reviewedContestants().find(p=>p.id===v.guest);
-    return (player?player.name+' · ':'')+(v.mode==='kw'?'七魂全开':'传统象棋')+' · 执'+(v.side==='red'?'红':'黑')+' · '+v.line.length/8+' 手';
+    return (v.mode==='kw'?'七魂全开':'传统象棋')+' · 执'+(v.side==='red'?'红':'黑')+' · '+v.line.length/8+' 手';
   }
-  return {get,free,set,label};
+  return {get,free,set,label,archive,oldReplay};
 })();
 
 function renderHome() {
@@ -193,20 +209,13 @@ function setupPractice() {
       <span>${key==='side'?`<b aria-hidden="true">${value==='red'?'帅':'将'}</b>`:key==='mode'?icon(value==='kw'?'spark':'practice'):''}
       <strong>${name}</strong>${detail?`<small>${detail}</small>`:''}</span>
     </label>`).join('')}</fieldset>`;
-  const guests=window.Worker?reviewedContestants():[];
-  const choices=[{id:'',name:'弈衡'},...guests];
-  const picker=guests.length?`<fieldset class="pick-player"><legend>对弈棋手</legend>
-    ${choices.map(g=>`<label title="${g.edition||'游戏内置棋手'}">
-      <input type="radio" name="guest" value="${g.id}" ${(practice.guest||'')===g.id?'checked':''}>
-      <span>${ChessRoster.face(g.id?g:ChessRoster.house)}<strong>${g.name}</strong></span>
-    </label>`).join('')}
-  </fieldset>`:'';
-  const saved=GameSeat.free();
+  const saved=GameSeat.free(), archive=GameSeat.archive();
   const el=openSheet('自由对弈',`<form class="setup">
     ${saved?`<button type="button" class="resume-seat">${icon('review')}<span>继续上局<small>${GameSeat.label(saved)}</small></span>${icon('arrow')}</button>`:''}
     ${row('棋局规则','mode',[['kw','七魂全开'],['classic','传统象棋']])}
     ${row('我的执子','side',[['red','红方先行'],['black','黑方后手']])}
-    ${picker}${SceneSound.picker()}<p>${icon('undo')}可以随时悔棋或重开，不影响剧情。</p>
+    ${archive?'<button type="button" class="resume-seat old-score">'+icon('review')+'<span>回看旧局<small>'+GameSeat.label(archive)+' · 仅复盘</small></span>'+icon('arrow')+'</button>':''}
+    ${SceneSound.picker()}<p>${icon('undo')}可以随时悔棋或重开，不影响剧情。</p>
     <button class="action" type="submit">开始对弈${icon('arrow')}</button></form>`);
   function start(value) {
     practice=value;
@@ -215,20 +224,17 @@ function setupPractice() {
     atHome=false;
     startPracticeMatch();
   }
-  if(saved)el.querySelector('.resume-seat').onclick=()=>start({mode:saved.mode,side:saved.side,guest:saved.guest});
-  const select=el.querySelector('.pick-player');
-  if(select){
-    const form=el.querySelector('form');
-    const sync=()=>{
-      select.hidden=select.disabled=form.elements.mode.value!=='kw';
-      const audio=form.querySelector('.match-audio');
-      const guest=!!(!select.hidden&&form.elements.guest.value);
-      if(guest!==audio.querySelector('select').hasAttribute('data-guest-voice'))
-        audio.outerHTML=SceneSound.picker(guest);
-    };
-    form.onchange=sync;
-    sync();
-  }
+  if(saved)el.querySelector('.resume-seat').onclick=()=>start({mode:saved.mode,side:saved.side});
+  if(archive)el.querySelector('.old-score').onclick=event=>{
+    const replay=GameSeat.oldReplay();
+    if(!replay){
+      event.currentTarget.querySelector('small').textContent='棋谱无法还原，已保留原记录。';
+      return;
+    }
+    el.close();
+    const review=showReview(replay);
+    review?.addEventListener('close',()=>setupPractice(),{once:true});
+  };
   el.querySelector('form').onsubmit=e=>{
     e.preventDefault();
     const selected=Object.fromEntries(new FormData(e.target));

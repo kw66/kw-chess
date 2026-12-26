@@ -1197,9 +1197,6 @@ function loadSearchAssets(mode, analysisOnly = false) {
     return searchLoads.get(name);
   }));
 }
-function reviewedContestants() {
-  return typeof ChessRoster === 'undefined' ? [] : ChessRoster.list;
-}
 function startSearchWorker(query) {
   if (location.protocol !== 'file:') {
     const params = new URLSearchParams(query);

@@ -78,7 +78,7 @@ const Variation = (() => {
     const orient = (n, last) => (side === 'red' ? n : last - n);
     const active = () => sheet.open && box.isConnected;
     const say = (s) => (get('.var-reply').textContent = s);
-    const engine = loadExhibitionAssets(e._MODE)
+    const engine = loadSearchAssets(e._MODE)
       .then(() => e.createAI())
       .catch(() => null);
     get('.var-hat b').textContent = title(initial.board, played);

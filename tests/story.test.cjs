@@ -409,3 +409,27 @@ test('转折试走只取玩家的回落手，忽略棋谱中缺少着法的记�
  assert.equal(run("delete vv[0].played;Variation.target(vv,[60,44,21,15,2],'red')"),3);
  assert.equal(run("Variation.target(vv,[50,50,52,51,49],'red')"),0);
 });
+
+test('旧棋手存档保留原文，只读复盘与新存档互不覆盖，损坏棋谱不会执行',()=>{
+  const run=storySession();
+  run(`
+    const rules=createXiangqi('?mode=kw'), board=rules.initBoard();
+    const line=MatchAlbum.encode([{board,played:rules.genAll(board,'red')[0]}],63);
+    const slot='kw.practice.v1';
+    const old=JSON.stringify({line,mode:'kw',side:'black',guest:'retired',opening:52});
+    localStorage.setItem(slot,old);
+  `);
+  assert.equal(run('GameSeat.free()'),undefined);
+  assert.equal(run('GameSeat.oldReplay().moves.length'),1);
+  assert.equal(run('GameSeat.oldReplay().frames[0].lastRedPct'),52);
+  assert.equal(run('GameSeat.oldReplay().side'),'black');
+  assert.equal(run('GameSeat.get(PRACTICE_MATCH_SCENE)'),undefined);
+  run('GameSeat.set(PRACTICE_MATCH_SCENE,{line,opening:51})');
+  assert.equal(run('GameSeat.get(PRACTICE_MATCH_SCENE).opening'),51);
+  run('GameSeat.set(PRACTICE_MATCH_SCENE,null)');
+  assert.equal(run('GameSeat.free()'),undefined);
+  assert.equal(run('localStorage.getItem(slot)===old'),true);
+  run("localStorage.setItem(slot,old.replace(line,'0099z1zz'))");
+  assert.equal(run('GameSeat.oldReplay()'),undefined);
+  assert.equal(run("localStorage.getItem(slot).includes('0099z1zz')"),true);
+});

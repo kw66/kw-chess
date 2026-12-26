@@ -109,7 +109,7 @@ const Honors = (() => {
       earned = [];
     for (const [id, ply] of Object.entries(detect(replay, day)))
       if (!data[id]) {
-        data[id] = { query, day, side, line: stats.reel, ply, guest: scene.practice ? practice.guest : undefined };
+        data[id] = { query, day, side, line: stats.reel, ply };
         earned.push(names[id]);
       }
     if (earned.length) {

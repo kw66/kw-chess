@@ -1444,7 +1444,7 @@ function renderEmbeddedMatch(scene) {
   const classic = getMatchConfig(scene).mode === 'classic';
   const side = scene.practice ? practice.side : getPlayerSideForDay(scene.day);
   const meRed = side==='red';
-  const opponent=scene.practice&&practice.mode==='kw'&&practice.guest&&reviewedContestants().find(g=>g.id===practice.guest);
+
   return `
     <div class="story-game-shell">
       <div class="story-game-board">
@@ -1469,7 +1469,7 @@ function renderEmbeddedMatch(scene) {
           <button type="button" class="nav-btn secondary compact" data-action="exit-match" data-idle-label="${exitLabel}">${icon(scene.practice ? 'home' : 'story')}${exitLabel}</button>
         </div>
       </div>
-      <div class="story-game-side" data-classic="${classic}" data-guest="${opponent?.id||''}" data-side="${side}" data-turn="red" data-soul="${scene.pieceKey||''}">
+      <div class="story-game-side" data-classic="${classic}" data-side="${side}" data-turn="red" data-soul="${scene.pieceKey||''}">
         <div class="story-game-meta">
           <span>${scene.matchTitle}</span>
           <strong>${metaLabel}</strong>
@@ -1479,7 +1479,7 @@ function renderEmbeddedMatch(scene) {
           <div class="opponents">
             <div data-player="${side}">${SceneSound.face('我','grit')}<span>你<small>${meRed?'红':'黑'}方</small></span></div>
             <div class="estimate" title="预计得分按我方胜率加一半和棋率计算。"><strong id="story-player-pct">${DEFAULT_MATCH_PROGRESS.playerPct}%</strong><span>我方得分率</span><b class="result-seal"></b></div>
-            <div data-player="${meRed?'black':'red'}">${scene.practice?ChessRoster.face(opponent||ChessRoster.house):SceneSound.face('机','grit')}<span>${escapeHtml(opponent?.name||(scene.practice?'弈衡':'大肥鱼'))}<small>${meRed?'黑':'红'}方</small></span></div>
+            <div data-player="${meRed?'black':'red'}">${scene.practice?ChessRoster.face(ChessRoster.house):SceneSound.face('机','grit')}<span>${scene.practice?'弈衡':'大肥鱼'}<small>${meRed?'黑':'红'}方</small></span></div>
           </div>
           <div class="story-winrate-track" aria-hidden="true">
             <div id="story-player-fill" class="story-player-fill" style="width:${DEFAULT_MATCH_PROGRESS.playerPct}%"></div>
@@ -1487,7 +1487,7 @@ function renderEmbeddedMatch(scene) {
           <div class="story-outcome" hidden title="按当前棋面预测，未计入个人棋力。"><span>我胜 <b></b></span><span>和棋 <b></b></span><span>对手胜 <b></b></span></div>
           ${SoulStage.rosterButton(scene)}
         </section>
-        ${opponent?`<div class="guest-error" role="status" hidden>${opponent.name} 计算中断<button data-game-command="retry-guest">重试</button></div>`:''}
+
         ${SoulStage.stageLine(scene)}
         <div class="recent-plies" hidden><span>${icon('review')}回看</span>
           ${[0,1].map(()=>'<button type="button" data-action="recent-move" hidden><small></small><b></b></button>').join('')}
@@ -1561,13 +1561,11 @@ function gameRuleParams(config) {
 function buildGameSrc(scene) {
   const config = getMatchConfig(scene);
   const params = gameRuleParams(config);
-  params.set('ui','wdl2');
+  params.set('ui','review3');
   params.set('levelId', String(config.levelId));
   params.set('ai', '1');
   params.set('aiSide', config.aiSide);
   params.set('aiTime', '3000');
-  if(scene.practice&&config.mode==='kw'&&practice.guest&&reviewedContestants().some(g=>g.id===practice.guest))
-    params.set('guest',practice.guest);
   if (SoulStage.reduced()) params.set('quiet','1');
   if (BoardAssist.enabled()) params.set('preview','1');
   if (scene.pieceKey && !scene.practice) {
@@ -2012,10 +2010,7 @@ function updateMatchStatusPanel(data) {
     warning.querySelector('button').textContent=!t?'看威胁':t.number<t.total?'下一条':'收起';
     warning.classList.toggle('urgent',data.danger==='fatal');
   }
-  const retry=side.querySelector('.guest-error');
-  if(retry)retry.hidden=!data.guestError||data.gameOver;
-  const player=side.dataset.guest&&ChessRoster.get(side.dataset.guest);
-  if (data.turnText) setText('#story-turn-text', data.aiThinking && !data.gameOver ? (player?.name||'AI')+' 思考中' : data.turnText);
+  if (data.turnText) setText('#story-turn-text', data.aiThinking && !data.gameOver ? 'AI 思考中' : data.turnText);
   if (data.roundText) setText('#story-round-text', data.gameOver ? `共 ${data.plies} 手` : data.roundText);
   if (data.gameOver) setText('.hint-caption','本局小结');
 }
@@ -2421,7 +2416,7 @@ window.render_game_to_text = () => {
   const scenes = buildScenes();
   const scene = scenes[state.currentScene];
   return JSON.stringify({
-    type: app.querySelector('.arena') ? 'arena' : atHome ? 'home' : state.activeMatch ? 'match' : 'narrative',
+    type: atHome ? 'home' : state.activeMatch ? 'match' : 'narrative',
     currentScene: state.currentScene,
     storyLine: state.storyLine,
     maxScene: state.maxScene,

@@ -24,7 +24,7 @@ const SoulStage = (() => {
   }
   function stageLine(scene) {
     const mode = SceneSound.setting;
-    if (mode === 'off' || mode === 'all' || (scene.practice && practice.mode==='kw' && practice.guest)) return '';
+    if (mode === 'off' || mode === 'all') return '';
     return `<div class="soul-voice">
       ${SceneSound.face('裁','smile')}<div aria-live="polite"><b>对局开始</b><span>红方先行</span></div>
       <button type="button" hidden data-action="repeat-voice" aria-label="重听对白">${icon('sound')}</button></div>`;

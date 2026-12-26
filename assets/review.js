@@ -24,7 +24,7 @@ document.addEventListener('keydown', event=>{
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.shiftKey || event.metaKey ||
       event.target.matches('input, select, textarea, [contenteditable=true]')) return;
   const modal = app.querySelector('dialog[open]');
-  const root = modal ? modal.querySelector('.replay') : app.querySelector('.arena');
+  const root = modal?.querySelector('.replay');
   if (!root || root.hidden) return;
   const input = root.querySelector('input[type=range]');
   const pos = Number(input.value), end=Number(input.max);
@@ -37,7 +37,8 @@ document.addEventListener('keydown', event=>{
 
 // A read-only snapshot of one game. The live board stays mounted while reviewing.
 function showReview({frames,moves,side,classic,over,archived=false,highlight,day,startPly,keepsake,guest,practiceGame}) {
-  const player=practiceGame&&((guest&&!classic&&ChessRoster.get(guest))||ChessRoster.house);
+  const oldGame=practiceGame&&!!guest;
+  const player=practiceGame&&(oldGame?{name:'旧局对手',avatar:'./assets/story-art/q-jade-rook.webp'}:ChessRoster.house);
   const end=moves.length;
   if (!end || frames.length!==end+1 || app.querySelector('dialog[open]')) return;
   const values=frames.map(f=>side==='red'?f.lastRedPct:100-f.lastRedPct);
@@ -47,7 +48,7 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
   for(let i=1;i<=end;i++) if(Math.abs(delta(i))>Math.abs(delta(swing))) swing=i;
   const x=i=>i*300/end, y=i=>104-values[i];
   const points=values.map((_,i)=>x(i)+','+y(i)).join(' ');
-  const sheet=openSheet(keepsake?'成就 · '+keepsake:archived&&day?'第 '+day+' 局 · 棋谱':'本局复盘',`<div class="replay">
+  const sheet=openSheet(keepsake?'成就 · '+keepsake:oldGame?'旧局复盘':archived&&day?'第 '+day+' 局 · 棋谱':'本局复盘',`<div class="replay">
     <iframe data-sound-board title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=match2"></iframe>
     <div class="replay-tools">
       <div class="replay-turn">
@@ -87,7 +88,7 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
         ${critical?`<button type="button" class="try-critical">${icon('spark')}试走转折 · 第 ${critical} 手</button>`:''}
         <button type="button" class="try-current"></button>
       </div>
-      <small>${keepsake?'这是第一次达成这项成就的棋谱。关闭即可返回收藏。':archived?'棋谱随剧情进度保存，改写路线会清除之后的棋谱。':over?'本局结束。退出对局或重开后，复盘记录将清空。':'只显示打开时的局面，AI 会继续走棋。关闭复盘即可回到对局。'}</small>
+      <small>${keepsake?'这是第一次达成这项成就的棋谱。关闭即可返回收藏。':oldGame?'这盘棋已封存。回看和试走都不会改动原谱。':archived?'棋谱随剧情进度保存，改写路线会清除之后的棋谱。':over?'本局结束。退出对局或重开后，复盘记录将清空。':'只显示打开时的局面，AI 会继续走棋。关闭复盘即可回到对局。'}</small>
     </div>
   </div>`);
   const get=q=>sheet.querySelector(q);

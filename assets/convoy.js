@@ -646,7 +646,7 @@ function showConvoy(options = {}) {
   sheet.addEventListener('close', leave);
   sheet.append(study);
   back.focus({ preventScroll: true });
-  loadExhibitionAssets()
+  loadSearchAssets(e._MODE)
     .then(async () => {
       if (!active()) return;
       ai = e.createAI();
