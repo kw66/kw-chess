@@ -4,7 +4,7 @@
 
 [在线试玩](https://kw66.github.io/kw-chess/)
 
-![科王象棋首页](./docs/home.jpg)
+![第三局，红马借六枚友子连跳七次，预演每一处落点](./docs/board.jpg)
 
 ## 第一次玩
 
@@ -20,11 +20,9 @@
 
 八冠王和大肥鱼会在吃子、将军、合体或局势转折时开口。默认穿插裁判报棋，也可以在设置里选「逐手报棋」「只听对白」或关闭局内语音。点对白旁的小喇叭重听，在复盘里也能听指定的一手。配乐、配音、音效可分别调节，另有「减少动效」。
 
-![第三局，红马借六枚友子连跳七次，预演每一处落点](./docs/board.jpg)
-
 ## 棋圣争霸赛挑战包
 
-[下载 AI 参赛包（ZIP）](https://raw.githubusercontent.com/kw66/kw-chess/refs/heads/main/assets/ai-chess-challenge.zip) · 解压后打开「先读我」。在主办方配置的独立断网环境中，为编程 AI 计时一小时并自动收卷。封卷后由主办方开展统一的隐藏赛制测试，精确开局与时限赛前不公开。
+[下载 AI 参赛包（ZIP）](https://raw.githubusercontent.com/kw66/kw-chess/refs/heads/main/assets/ai-chess-challenge.zip) · 解压后打开「先读我」。编程 AI 在独立断网环境中从零开发 60 分钟。助手自动计时、打包，只需私发「交卷」ZIP。全部封卷后统一换边实战，按积分排名。
 
 ## 怎么走，怎么算赢？
 

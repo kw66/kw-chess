@@ -32,6 +32,10 @@ export const version = digest(
     path.join(dir, 'practice.mjs'),
     path.join(dir, 'match.mjs'),
     path.join(dir, 'challenge.mjs'),
+    path.join(dir, 'assistant.mjs'),
+    path.join(dir, '先读我.txt'),
+    path.join(dir, '参赛助手.cmd'),
+    path.join(dir, '参赛助手.command'),
   ]
     .map((p) => digest(fs.readFileSync(p)))
     .join(''),
@@ -47,11 +51,20 @@ export function offline() {
   if (hasExternalInterface()) throw Error('计时环境须断网，请使用只保留本机回环接口的隔离环境。');
 }
 
+// In-process experiments can simulate sub-competition clocks to gather data quickly.
+export function budget(ms, training = false) {
+  const min = training ? 1 : 500;
+  if (!Number.isSafeInteger(ms) || ms < min || ms > 5000)
+    throw Error('每手预算应为 ' + min + ' 至 5000 毫秒');
+  return ms;
+}
+
 export function check(file, timeout = 1000) {
+  budget(timeout);
   const match = createMatch(engine);
-  takeTurn(match, file, 'kw', timeout, true);
+  const ms = takeTurn(match, file, 'kw', timeout, true);
   if (!match.moves.length) throw Error('首手检查失败，' + match.result.reason);
-  console.log('首手检查通过。');
+  console.log('首手检查通过。预算', timeout, '毫秒，含启动用时', ms.toFixed(1), '毫秒。');
 }
 
 export function verifyGame(game, red) {
@@ -78,6 +91,7 @@ export function verifyGame(game, red) {
 // In-process practice only. No automatic opponent or engine evaluation is supplied.
 // Callers may supply their own openings and move functions.
 export function spar(red, black, { timeout = 20, opening = [], guard = () => {} } = {}) {
+  budget(timeout, true);
   if (typeof red !== 'function' || typeof black !== 'function')
     throw Error('快速练习需要导出走法函数，见起始模板');
   const match = createMatch(engine);
@@ -118,6 +132,7 @@ export function pair(
   timeout,
   { verify = false, guard = () => {}, opening = [] } = {},
 ) {
+  budget(timeout);
   const games = [],
     clocks = [];
   for (const red of [0, 1]) {
@@ -255,7 +270,7 @@ export function compareVersions(
   { timeout = 20, count = 3, seed = 1, guard = () => {} } = {},
 ) {
   guard();
-  if (!Number.isInteger(timeout) || timeout < 1 || timeout > 3000) throw Error('练习每手需 1 到 3000 毫秒');
+  budget(timeout, true);
   if (sources.length !== 2 || sources.some((x) => !Buffer.isBuffer(x))) throw Error('需要自己的两份版本');
   if (sources[0].equals(sources[1])) throw Error('两份策略相同，请使用 fast 自对弈');
   const starts = practiceStarts(count, seed);

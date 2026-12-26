@@ -163,3 +163,34 @@ test('每手用时覆盖整个进程，超时和程序错误只判当前一局',
     assert.equal(m.moves.length, reason ? 0 : 1);
   }
 });
+
+test('独立进程和进程内训练均覆盖比赛时限，进程内可低成本采样', async () => {
+  const {dir,m}=await kit();
+  for(const timeout of [500,5000]){
+    m.check(m.files.starter,timeout);
+    const source=Buffer.from('module.exports=input=>({index:input.timeout==='+timeout+'?0:-1})');
+    const bad=Buffer.from('module.exports=()=>({index:-1})');
+    const result=m.compareVersions(path.join(dir,'probe-'+timeout),[source,bad],{timeout,count:1});
+    assert.equal(result.totals.all.wins,2);
+    assert.equal(result.timings[0].turns,1);
+  }
+  assert.equal(m.budget(1,true),1);
+  for(const v of [0,5001,Infinity,500.5])assert.throws(()=>m.budget(v,true),/预算/);
+  assert.throws(()=>m.check(m.files.starter,499),/预算/);
+  assert.throws(()=>m.budget(5001),/预算/);
+});
+
+test('预检版本覆盖助手及开赛提示，选手包不含精确赛程和旧参赛条件',async()=>{
+  const {dir,m,read}=await kit();
+  for(const file of ['README.md','CONTESTANT.md','先读我.txt','assistant.mjs']){
+    assert.doesNotMatch(read(file), /每手\s*[23]\s*秒|双方叠马|双方飞相|verify-league|[a-f0-9]{64}/);
+    assert.match(read(file),/实验/);
+  }
+  for(const file of ['assistant.mjs','先读我.txt','参赛助手.cmd','参赛助手.command']){
+    const target=path.join(dir,file), original=fs.readFileSync(target);
+    fs.appendFileSync(target,' ');
+    const v=execFileSync(process.execPath,['--input-type=module','-e',"import {version} from './match.mjs';console.log(version)"],{cwd:dir,encoding:'utf8'});
+    assert.notEqual(v.trim(),m.version);
+    fs.writeFileSync(target,original);
+  }
+});

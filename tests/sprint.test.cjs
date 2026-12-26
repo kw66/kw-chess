@@ -5,7 +5,7 @@ const path=require('node:path');
 const {execFileSync,spawnSync}=require('node:child_process');
 const {pathToFileURL}=require('node:url');
 
-test('超时写入时只封截止前快照，取消、联网记录及同一目录重复参赛都不能进入赛程',async()=>{
+test('只封截止前快照，取消和联网拒绝打包，选手包不提供赛程',async()=>{
   const root=path.resolve(__dirname,'..'),work=path.join(root,'work');
   fs.mkdirSync(work,{recursive:true});
   const dir=fs.mkdtempSync(path.join(work,'clock-test-'));
@@ -27,11 +27,19 @@ test('超时写入时只封截止前快照，取消、联网记录及同一目�
   assert.equal(read(file('sealed.json')).digest,digest(draft));
   assert.match(run(['league',contest,contest],1),/doctor.*play.*status.*submit.*stop/);
   assert.ok(!fs.existsSync(path.join(dir,'league')));
-  const b=path.join(dir,'other');
-  fs.mkdirSync(b);
-  write(path.join(b,'sealed.json'),{cancelled:true});
+  const sealed=read(file('sealed.json'));
+  for(const [patch,msg] of [
+    [{cancelled:true},/取消/],
+    [{submitted:Date.now()+10000},/终稿/],
+    [{stamp:stamp+2},/终稿/],
+    [{version:'old'},/终稿/],
+    [{identity:['other','test','test']},/终稿/],
+  ]){
+    fs.writeFileSync(file('sealed.json'),JSON.stringify({...sealed,...patch}));
+    assert.match(pack().stderr,msg);
+  }
+  fs.writeFileSync(file('sealed.json'),JSON.stringify(sealed));
   write(file('network-violation.json'),{detected:stamp});
-  assert.match(pack().stderr,/外部网卡/);
   assert.match(pack().stderr,/外部网卡/);
 });
 

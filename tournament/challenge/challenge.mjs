@@ -135,6 +135,9 @@ function sealed(dir) {
     !validRound(round) ||
     !validSource(entry, round) ||
     !Number.isSafeInteger(entry.submitted) ||
+    entry.submitted > Date.now() + 1000 ||
+    typeof entry.recovered !== 'boolean' ||
+    (entry.recovered && entry.submitted < round.deadline) ||
     entry.submitted < round.deadline - 300000 ||
     entry.stamp > entry.submitted + 1 ||
     !isDeepStrictEqual(round.identity, entry.identity) ||

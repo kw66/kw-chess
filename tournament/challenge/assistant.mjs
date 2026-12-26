@@ -1,5 +1,4 @@
-// Front end for the original clock and seal. Keep the versioned rules and
-// protocol byte-for-byte compatible with entries from the earlier kit.
+// Start a single development clock and return only the two sealed records.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -186,12 +185,10 @@ async function main([action, ...args]) {
     const prompt = createInterface({ input: process.stdin, output: process.stdout });
     try {
       identity = [];
-      console.log('\n请准备好全新 AI 会话，只开放这个文件夹。下面三项未知可留空。');
+      console.log('\n请准备好全新 AI 会话，只开放这个文件夹。先在编程工具里选好思考档，再如实填写。助手只能记录档位。');
       for (const label of ['模型名', '编程工具', '思考档位'])
         identity.push((await prompt.question(label + '  ')).trim() || '未注明');
-      console.log(
-        '\n开赛后把以下任务交给 AI\n\n计时已开始。请立即阅读 CONTESTANT.md、RULES.md 和 XIANGQI.md。在 60 分钟内独立开发、测试并提交尽可能强且稳健的七魂全开棋手。目标是提高封卷后成对实战的得分，合法落子只是交卷门槛。按输入的每手 timeout 和 deadline 安排搜索，兼顾不同合法开局与时间预算。可自我对弈、自建局面、对比自己的版本，不要假设固定开局或固定每手时限。不要联网、读取包外文件或调用其他棋手。及时保存终稿，不要重新启动比赛。',
-      );
+      console.log('\n确认后才开始计时。请先准备好 AI 会话。');
       const answer = await prompt.question('\n准备好后输入 1 并按回车开始计时，直接回车退出  ');
       if (answer.trim() !== '1') return console.log('尚未开赛。');
     } finally {
@@ -201,7 +198,11 @@ async function main([action, ...args]) {
   if (identity.length !== 3 || identity.includes('--confirm'))
     throw Error('需要模型名、编程工具和思考档位。');
   clock('play', ...identity, '--confirm');
-  console.log('\n已经开赛。请把任务交给 AI。结束后只回传同目录下的「交卷-…zip」。');
+  console.log('\n计时已开始。请立即阅读 CONTESTANT.md、RULES.md 和 XIANGQI.md。');
+  console.log('在 60 分钟内从零开发尽可能强且稳健的七魂全开棋手，争取换边实战最高得分。');
+  console.log('尽早跑通第一版，再用剩余时间做实验、复盘失分、比较版本。根据 timeout 与 deadline 分配每手用时。');
+  console.log('及时保存 contest/submission/strategy.cjs。请勿重开、联网、访问包外文件或其他棋手。');
+  console.log('封卷后只需私发同目录下的「交卷-…zip」。');
   // The official timer stays independent. The second process merely watches
   // for a valid seal and can finish packaging after the launcher is closed.
   const helper = spawn(process.execPath, [filename, '--watch'], {
@@ -213,7 +214,6 @@ async function main([action, ...args]) {
   helper.on('error', () => console.warn('请保留助手窗口，结束后也可再次打开助手打包。'));
   helper.unref();
   if (!action) return monitor(true);
-  console.log('请立即阅读 CONTESTANT.md、RULES.md 和 XIANGQI.md。从零开发与训练 60 分钟，封卷后参加未知多开局和多时限实战评测。');
 }
 main(process.argv.slice(2)).catch((err) => {
   console.error('\n' + err.message);

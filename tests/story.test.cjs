@@ -432,4 +432,7 @@ test('旧棋手存档保留原文，只读复盘与新存档互不覆盖，损�
   run("localStorage.setItem(slot,old.replace(line,'0099z1zz'))");
   assert.equal(run('GameSeat.oldReplay()'),undefined);
   assert.equal(run("localStorage.getItem(slot).includes('0099z1zz')"),true);
+  run("localStorage.setItem(slot,'{');GameSeat.set(PRACTICE_MATCH_SCENE,{line,opening:45})");
+  assert.equal(run("GameSeat.free().opening"),45);
+  assert.equal(run("localStorage.getItem(slot)"),'{');
 });

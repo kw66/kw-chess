@@ -5,7 +5,7 @@ const fs = require('node:fs'),
 const { execFileSync, spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 
-test('独立挑战包预检、交卷、换边、断点续赛和棋谱核验', async () => {
+test('独立挑战包预检、交卷、私发 ZIP 和棋谱核验', async () => {
   const root = path.resolve(__dirname, '..');
   const work = path.join(root, 'work');
   fs.mkdirSync(work, { recursive: true });
@@ -117,7 +117,6 @@ test('独立挑战包预检、交卷、换边、断点续赛和棋谱核验', as
   assert.deepEqual(result, gameRules.applyMove(pos, 4, 4, blast, true));
   assert.equal(result.kingCaptured, 'draw');
   assert.equal(result.explosionRound, 2);
-  const entries = [];
   for (const name of ['A', 'B']) {
     const dir = path.join(tmp, name);
     execFileSync('python', ['-m', 'zipfile', '-e', zip, dir]);
@@ -160,7 +159,6 @@ test('独立挑战包预检、交卷、换边、断点续赛和棋谱核验', as
     assert.deepEqual(fs.readdirSync(returned).sort(), ['round.json', 'sealed.json']);
     assert.equal(read(path.join(returned, 'sealed.json')).code, code);
     assert.deepEqual(read(path.join(returned, 'round.json')), read(meta));
-    entries.push(returned);
   }
   assert.doesNotMatch(fs.readFileSync(path.join(tmp, 'challenge.mjs'), 'utf8'), /\bleague\b|verify-league|function report/);
   assert.doesNotMatch(fs.readFileSync(path.join(tmp, 'README.md'), 'utf8'), /固定开局清单|固定每手时限|游戏 AI/);

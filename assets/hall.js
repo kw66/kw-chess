@@ -102,7 +102,10 @@ const GameSeat=(()=>{
     x.line.length%8===0 && /^[0-9a-z]+$/.test(x.line) && Number.isInteger(x.opening) && x.opening>=0&&x.opening<=100;
   // Leave a retired opponent's original slot untouched, even if storage is full.
   const readSlot=k=>JSON.parse(localStorage.getItem(k)||'null');
-  const liveKey=()=>readSlot(freeKey)?.guest?'kw.practice.v2':freeKey;
+  function liveKey(){
+    try{if(!readSlot(freeKey)?.guest)return freeKey;}catch{}
+    return 'kw.practice.v2';
+  }
   const practiceLine=v=>valid(v)&&['classic','kw'].includes(v.mode)&&['red','black'].includes(v.side);
   function free(){
     try{

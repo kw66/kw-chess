@@ -11,6 +11,7 @@ import {
   stage,
   pair,
   check,
+  budget,
   spar,
   compareVersions,
   files,
@@ -38,7 +39,8 @@ function ownCode(file) {
   return code;
 }
 
-function run([opponent = 'self', ms, howMany, pairs, seed]) {
+function run(args) {
+  const [opponent = 'self', ms, howMany, pairs, seed] = args;
   const root = path.join(contest, 'practice');
   const round = read(path.join(contest, 'round.json'));
   const guard = () => {
@@ -85,17 +87,10 @@ function run([opponent = 'self', ms, howMany, pairs, seed]) {
   }
   if (opponent === 'fast') {
     ownCode(strategy);
-    const timeout = Number(ms ?? 20),
-      count = Number(howMany ?? 2);
-    if (
-      !Number.isSafeInteger(timeout) ||
-      timeout < 1 ||
-      timeout > 5000 ||
-      !Number.isSafeInteger(count) ||
-      count < 1 ||
-      count > 10000
-    )
-      throw Error('快速练习参数为每手 1 至 5000 毫秒，1 至 10000 局');
+    const timeout = budget(Number(ms ?? 20), true);
+    const count = Number(howMany ?? 2);
+    if (!Number.isSafeInteger(count) || count < 1 || count > 10000)
+      throw Error('快速练习局数应为 1 至 10000');
     const choose = createRequire(import.meta.url)(strategy);
     const folder = fs.mkdtempSync(path.join(root, 'fast-'));
     const totals = { red: 0, black: 0, draw: 0 };
@@ -119,10 +114,15 @@ function run([opponent = 'self', ms, howMany, pairs, seed]) {
     );
     return;
   }
-  const timeout = Number(ms ?? 600);
-  if (!Number.isSafeInteger(timeout) || timeout < 600 || timeout > 5000)
-    throw Error('限时范围 600 至 5000 毫秒');
-  if (opponent === '--check') return check(strategy, timeout);
+  if (opponent === '--check') {
+    const limits = (args.length === 1 ? [500, 5000] : args.slice(1)).map(v => budget(Number(v)));
+    for (const limit of limits) {
+      guard();
+      check(strategy, limit);
+    }
+    return;
+  }
+  const timeout = budget(Number(ms ?? 500));
   let other = strategy,
     name = '自我对弈';
   if (opponent !== 'self') {

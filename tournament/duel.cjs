@@ -15,7 +15,7 @@ function entryProcess(bot) {
     if (process.env[k]) env[k] = process.env[k];
   return {
     args: [
-      '--permission',
+      '--preserve-symlinks', '--preserve-symlinks-main', '--permission',
       '--allow-fs-read=' + entry,
       '--allow-fs-read=' + path.join(cwd, 'engine.js'),
       entry,
@@ -50,18 +50,22 @@ function takeTurn(match, bot, mode, timeout, competition = false) {
     maxBuffer: 65536,
   });
   const elapsed = performance.now() - started;
+  // A host unable to start Node must not award a win to either entrant.
+  if (result.error && !['ETIMEDOUT', 'ENOBUFS'].includes(result.error.code))
+    throw result.error;
   if (result.error?.code === 'ETIMEDOUT' || elapsed > timeout) {
     match.lose('超时');
   } else if (result.error || result.status !== 0) {
     console.error(path.basename(bot), result.error?.message || result.stderr.slice(0, 400));
     match.lose('程序错误');
   } else {
+    let decision;
     try {
-      const decision = JSON.parse(result.stdout);
-      match.play(decision?.index);
+      decision = JSON.parse(result.stdout);
     } catch {
       match.lose('非法着法');
     }
+    if (!match.result) match.play(decision?.index);
   }
   return result.error?.code === 'ETIMEDOUT' ? Math.max(timeout, elapsed) : elapsed;
 }
