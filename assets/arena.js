@@ -20,7 +20,7 @@ function showArena() {
       <div class="theater">
         <div class="board-port">
         <div class="board-pending" role="status"><b>棋</b><span>正在布棋</span></div>
-        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=season2"></iframe>
+        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=arena1228"></iframe>
         </div>
         <div class="transport">
           <button id="prev" aria-label="上一手">${icon('back')}上一手</button>
@@ -555,7 +555,7 @@ function showArena() {
     const mode = engine._CLASSIC ? 'classic' : 'kw';
     if (!frame.getAttribute('src').includes('mode=' + mode + '&')) {
       awaitBoard();
-      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=season2';
+      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=arena1228';
     }
     const trace = boardAtCursor(duration);
     const m = matches[view],
@@ -623,8 +623,8 @@ function showArena() {
     $('.vs').hidden = started;
     $('.duel').hidden = !started;
     $('#mode').textContent =
-      (engine._CLASSIC ? '传统象棋' : '七魂全开') + (replay ? '' :
-        started ? ' · 每手 ' + moveMs / 1000 + ' 秒' : ' · 第二季');
+      (engine._CLASSIC ? '传统象棋' : '七魂全开') +
+      (started && !replay ? ' · 每手 ' + moveMs / 1000 + ' 秒' : '');
     const turn = cursor % 2 === 0 ? '红' : '黑';
     const outcome = end
       ? (end.winner ? (end.winner === 'red' ? '红' : '黑') + '方胜' : '和棋') +

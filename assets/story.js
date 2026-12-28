@@ -1564,7 +1564,7 @@ function gameRuleParams(config) {
 function buildGameSrc(scene) {
   const config = getMatchConfig(scene);
   const params = gameRuleParams(config);
-  params.set('ui','season2');
+  params.set('ui','arena1228');
   const guest = scene.practice && practiceGuest(practice);
   if (guest) params.set('guest',guest.id);
   params.set('levelId', String(config.levelId));

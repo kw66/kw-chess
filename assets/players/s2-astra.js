@@ -1,4 +1,4 @@
-// Season 2 · Astra · browser worker entry
+// Astra · browser worker entry
 function kwAstraS2(createXiangqi) {
 'use strict'
 // Square numbers include two rows and columns of padding.

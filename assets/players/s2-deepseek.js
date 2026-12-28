@@ -1,4 +1,4 @@
-// Season 2 · DeepSeek · browser worker entry
+// DeepSeek · browser worker entry
 function kwDeepSeekS2(createXiangqi) {
 'use strict';
 // 科王象棋 全觉醒 search player

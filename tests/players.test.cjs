@@ -23,7 +23,16 @@ function rosterPage() {
   return {ctx,roster,files};
 }
 
-test('第二季四位棋手按需入席，剧情 AI 单列，同一棋手可以分执红黑', async () => {
+test('争霸赛入口和说明不标赛季，观战与参赛入口分开', () => {
+  const hall = read('assets/hall.js');
+  assert.match(hall, /'arena','AI 棋圣争霸赛','自选对阵 · 现场解说'/);
+  assert.match(read('assets/arena.js'), /下载参赛包/);
+  for (const file of ['index.html', 'assets/hall.js', 'assets/arena.js', 'README.md', 'docs/balance.md']) {
+    assert.doesNotMatch(read(file), /第[一二三四五六七八九十0-9]+(?:赛?季|届)|赛季/, file);
+  }
+});
+
+test('四位棋手按需入席，剧情 AI 单列，同一棋手可以分执红黑', async () => {
   const {roster:r,files}=rosterPage();
   assert.deepEqual(Array.from(r.arena,p=>p.id),['astra','deepseek','doubao','opus','story']);
   assert.equal(r.list.length,4);
@@ -51,7 +60,7 @@ test('第二季四位棋手按需入席，剧情 AI 单列，同一棋手可以�
   assert.match(read('assets/hall.js'),/AI 棋圣争霸赛/);
 });
 
-test('四份浏览器程序只接收本局历史和合法候选，双边均可出手，不沿用旧赛程序',async()=>{
+test('四份浏览器程序只接收本局历史和合法候选，双边均可出手，不沿用旧版程序',async()=>{
   const {roster,files}=rosterPage();
   const make=require('../assets/engine.js');
   const {createMatch,findMoveIndex}=require('../assets/referee.js');

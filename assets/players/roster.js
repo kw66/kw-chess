@@ -28,7 +28,7 @@ const ChessRoster = (() => {
           script.remove();
           reject(Error(player.name+' 未能入席'));
         };
-        script.src = './assets/players/s2-'+player.id+'.js?v=season2';
+        script.src = './assets/players/s2-'+player.id+'.js?v=arena1228';
         script.onerror = fail;
         script.onload = () => typeof globalThis[player.factory] === 'function' ? resolve() : fail();
         document.head.append(script);

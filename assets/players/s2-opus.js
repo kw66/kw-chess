@@ -1,4 +1,4 @@
-// Season 2 · Opus · browser worker entry
+// Opus · browser worker entry
 function kwOpusS2(createXiangqi) {
 'use strict';
 function bytes64(encoded) {

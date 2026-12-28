@@ -1,4 +1,4 @@
-// Season 2 · Doubao · browser worker entry
+// Doubao · browser worker entry
 function kwDoubaoS2(createXiangqi) {
 'use strict';
 const engine = createXiangqi('?mode=kw');

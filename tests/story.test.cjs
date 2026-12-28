@@ -453,7 +453,7 @@ test('续局沿用最后一手的胜和负估计，旧档与异常读数回到�
   assert.equal(run("MatchAlbum.resumeMeter('39,46,15,5,search&guest=other',62)"),undefined);
 });
 
-test('同名旧赛对手只供回看，第二季续局不串人且不覆盖旧谱', () => {
+test('同名旧版棋手只供回看，新版续局不串人且不覆盖旧谱', () => {
   const run=storySession();
   run(`
     const line='7770e11q',slot='kw.practice.v1';

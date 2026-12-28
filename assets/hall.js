@@ -189,7 +189,7 @@ function renderHome() {
   const entries = [
     ['story',saved?'继续对局':continued?'继续剧情':'剧情模式',saved?scene.title+' · '+saved.line.length/8+' 手':continued ? scene.act+' · '+scene.title:'从八冠王到棋魂觉醒'],
     ['practice','自由对弈',free?'待续 · '+free.line.length/8+' 手':'传统象棋 · 七魂全开'],
-    ['arena','AI 棋圣争霸赛','第二季 · 自选棋手观战']
+    ['arena','AI 棋圣争霸赛','自选对阵 · 现场解说']
   ];
   app.innerHTML = `<main class="hall">
     <div class="hero"><img src="${soul.image}" alt="${soul.imageAlt}"></div>
