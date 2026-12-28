@@ -1191,7 +1191,7 @@ function renderInfoSavePage() {
     ${state.notice ? `<div class="storage-notice" role="status">${icon('check')}${escapeHtml(state.notice)}</div>` : ''}
     ${slot('手动存档',state.manualSave,'点「存档」保存当前段落与觉醒顺序。')}
     ${slot('通关存档',loadAutoClearanceSave(),'赢下第九局后，自动保存这条路线。',true)}
-    <small>每手自动保存。剧情、自由对弈和练习场分开存放在本浏览器。</small>
+    <small>每手自动保存。剧情、人机对弈和换手练习分开存放在本浏览器。</small>
   </div>`;
 }
 
@@ -1495,7 +1495,9 @@ function renderEmbeddedMatch(scene) {
           <button type="button" class="nav-btn secondary compact" data-game-command="undo" disabled>${icon('undo')}悔棋</button>
           <button type="button" class="nav-btn secondary compact" data-game-command="review" disabled>${icon('review')}复盘</button>
           ${firstDay ? `<button type="button" class="nav-btn primary compact" data-game-command="resign">${icon('flag')}认输</button>` : ''}
-          <button type="button" class="nav-btn secondary compact" data-action="exit-match" data-idle-label="${exitLabel}">${icon(scene.practice ? 'home' : 'story')}${exitLabel}</button>
+          ${scene.practice
+            ? `<button type="button" class="nav-btn secondary compact" data-game-command="copy-practice" title="轮到你时，复制当前局面进行换手练习" disabled>${icon('training')}从这里练</button>`
+            : `<button type="button" class="nav-btn secondary compact" data-action="exit-match" data-idle-label="${exitLabel}">${icon('story')}${exitLabel}</button>`}
         </div>
       </div>
       <div class="story-game-side" data-classic="${classic}" data-side="${side}" data-turn="red" data-soul="${scene.pieceKey||''}" data-guest="${opponent?.id||''}">
@@ -1592,7 +1594,7 @@ function gameRuleParams(config) {
 function buildGameSrc(scene) {
   const config = getMatchConfig(scene);
   const params = gameRuleParams(config);
-  params.set('ui','training1');
+  params.set('ui','free3');
   const guest = scene.practice && practiceGuest(practice);
   if (guest) params.set('guest',guest.id);
   params.set('levelId', String(config.levelId));
@@ -1878,6 +1880,26 @@ function handleGameMessage(event) {
     if(id)guide(id);
     return;
   }
+  if (event.data.type === 'practice-copy') {
+    if (state.activeMatch !== PRACTICE_MATCH_SCENE.id || app.querySelector('.training, dialog[open]')) return;
+    const origin = app.querySelector('main.shell.is-playing');
+    const {moves} = event.data;
+    if (!origin || !Array.isArray(moves)) return;
+    const rival = practiceGuest(practice) || ChessRoster.story;
+    const players = practice.side === 'red' ? ['玩家', rival.name] : [rival.name, '玩家'];
+    try {
+      TrainingRoom.open({
+        origin, fromMatch:true, mode:practice.mode, players, moves, cursor:moves.length, view:practice.side,
+        back() {
+          SceneSound.enter(PRACTICE_MATCH_SCENE, true);
+          origin.querySelector('[data-game-command="copy-practice"]')?.focus({preventScroll:true});
+        },
+      });
+    } catch {
+      openSheet('无法复制这盘棋', '<p>当前棋谱不符合练习规则，原局已保留。</p>');
+    }
+    return;
+  }
   if (event.data.type === 'game-review') {
     showReview({...event.data, practiceGame:state.activeMatch===PRACTICE_MATCH_SCENE.id});
     return;
@@ -1989,6 +2011,8 @@ function resetMatchPanel() {
 }
 
 function updateMatchStatusPanel(data) {
+  const copy = app.querySelector('[data-game-command="copy-practice"]');
+  if (copy) copy.disabled = !!(data.moving || data.aiTurn || data.aiThinking || data.gameOver);
   const sample=app.querySelector('.lesson-example');
   if(sample)sample.disabled=!!(data.gameOver||data.moving||data.aiTurn||data.aiThinking);
   for(const cmd of ['undo','review','resign','restart']) {

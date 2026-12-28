@@ -1084,7 +1084,7 @@ function showArena() {
       draw();
     } catch {
       $('#verdict').hidden = false;
-      $('#verdict').textContent = '无法读取，请选择有效的争霸赛或练习场棋谱。';
+      $('#verdict').textContent = '无法读取，请选择有效的争霸赛或换手练习棋谱。';
     }
     file.value = '';
   };

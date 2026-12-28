@@ -127,7 +127,8 @@ const TrainingRoom = (() => {
   const identify = (mode, name) =>
     roster(mode).find((p) => p.name === name || (p.replayAlias && p.replayAlias === name))?.id;
   const storage = 'kw.training.v1',
-    copySlot = 'kw.training.arena.v1';
+    copySlot = 'kw.training.arena.v1',
+    matchSlot = 'kw.training.match.v1';
   // Only local roster IDs belong in practice annotations. A downloaded
   // replay may cross between the two screens without losing seat changes.
   function recordDetails(mode, length, info) {
@@ -178,10 +179,45 @@ const TrainingRoom = (() => {
     return { mode, engine, list, player, controllers, line, view: data.view === 'black' ? 'black' : 'red' };
   }
 
+  // The setup dialog and mid-game seat picker use exactly the same roster.
+  function pickSeat(mode, side, selected, choose, show = openSheet) {
+    const choices = roster(mode).map(p => `
+      <button type="button" data-choose="${p.id}" aria-pressed="${selected === p.id}"
+        ${!window.Worker && p.id !== 'human' ? 'disabled' : ''}>
+        ${ChessRoster.face(p)}
+        <span><b>${p.name}</b><small>${p.id === 'story' ? '剧情 AI' : p.edition}</small></span>
+        ${selected === p.id ? icon('check') : ''}
+      </button>`).join('');
+    const popup = show(sideName(side) + '换人', `
+      <div class="tr-choice" data-side="${side}">${choices}</div>
+      <p class="tr-foot">${mode === 'classic' ? '参赛棋手只下七魂全开。' : '红黑双方可选同一棋手。'}换人保留局面。</p>
+      ${strengthGuide(mode)}`);
+    popup.classList.add('tr-sheet');
+    popup.addEventListener('toggle', revealStrength, true);
+    for (const button of popup.querySelectorAll('[data-choose]')) {
+      button.onclick = () => {
+        popup.close();
+        choose(button.dataset.choose);
+      };
+    }
+    popup.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+  }
+
+  function savedGame() {
+    try {
+      const raw = localStorage.getItem(storage);
+      if (raw) return create(JSON.parse(raw));
+    } catch {
+      // Keep an unreadable slot untouched until a new game is explicitly requested.
+      return null;
+    }
+  }
+
   function open(options) {
     if (app.querySelector('.training')) return;
     const origin = options?.origin;
-    const slot = origin ? copySlot : storage;
+    const fromMatch = !!options?.fromMatch;
+    const slot = fromMatch ? matchSlot : origin ? copySlot : storage;
     let session,
       message = '';
     if (origin) {
@@ -189,14 +225,13 @@ const TrainingRoom = (() => {
         fromGame(options.mode, options.moves, options.players, options.cursor, options.practice),
       );
       session.controllers[session.line.turn] = 'human';
+      if (fromMatch) session.view = options.view;
+    } else if (options?.start) {
+      session = create(options.start);
     } else {
-      try {
-        const saved = localStorage.getItem(storage);
-        session = create(saved ? JSON.parse(saved) : {});
-      } catch {
-        session = create();
-        message = '上次练习无法还原，已打开新棋盘。';
-      }
+      const saved = savedGame();
+      if (saved === null) message = '上次练习无法还原，已打开新棋盘。';
+      session = saved || create();
     }
     SceneSound.enter(null, true);
     if (origin) {
@@ -208,9 +243,9 @@ const TrainingRoom = (() => {
     root.innerHTML =
       '<header class="mast"><button class="back" data-tr="leave">' +
       icon('back') +
-      (origin ? '返回观战' : '首页') +
+      (fromMatch ? '回原局' : origin ? '返回观战' : '首页') +
       '</button>' +
-      '<strong>练习场</strong><button data-tr="new" class="tr-mode"></button>' +
+      '<strong>换手练习</strong><button data-tr="new" class="tr-mode"></button>' +
       toolsBar(true) +
       '</header>' +
       '<div class="tr-layout">' +
@@ -260,7 +295,7 @@ const TrainingRoom = (() => {
     const current = () => session.controllers[session.line.turn];
     const manual = () => current() === 'human' && !session.line.result;
     const alive = () => root.isConnected;
-    let paused = !manual(),
+    let paused = !options?.start && !manual(),
       ready = false,
       pendingBoard = 0,
       boardTicket = 0;
@@ -325,7 +360,7 @@ const TrainingRoom = (() => {
         options.back();
       } else {
         renderHome();
-        app.querySelector('[data-action=training]')?.focus({ preventScroll: true });
+        app.querySelector('[data-action=practice]')?.focus({ preventScroll: true });
       }
     }
 
@@ -825,44 +860,7 @@ const TrainingRoom = (() => {
       return modal;
     }
     function chooseSeat(side) {
-      const { controllers, list, mode } = session;
-      const choices = list
-        .map(
-          (p) =>
-            '<button data-choose="' +
-            p.id +
-            '" aria-pressed="' +
-            (controllers[side] === p.id) +
-            '" ' +
-            (!window.Worker && p.id !== 'human' ? 'disabled' : '') +
-            '>' +
-            ChessRoster.face(p) +
-            '<span><b>' +
-            p.name +
-            '</b><small>' +
-            (p.id === 'story' ? '剧情 AI' : p.edition) +
-            '</small></span>' +
-            (controllers[side] === p.id ? icon('check') : '') +
-            '</button>',
-        )
-        .join('');
-      const popup = sheet(
-        sideName(side) + '换人',
-        '<div class="tr-choice" data-side="' +
-          side +
-          '">' +
-          choices +
-          '</div>' +
-          '<p class="tr-foot">' +
-          (mode === 'classic' ? '参赛棋手只下七魂全开。' : '红黑双方可选同一棋手。') +
-          '换人保留局面。</p>',
-      );
-      for (const b of popup.querySelectorAll('[data-choose]'))
-        b.onclick = () => {
-          popup.close();
-          assign({ [side]: b.dataset.choose });
-        };
-      popup.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+      pickSeat(session.mode, side, session.controllers[side], (id) => assign({ [side]: id }), sheet);
     }
     function load(data) {
       const next = create(data);
@@ -945,7 +943,7 @@ const TrainingRoom = (() => {
         note = find('.tr-foot');
       find('[data-export]').disabled = !session.line.moves.length;
       find('[data-export]').onclick = download;
-      note.textContent = '可导入争霸赛或练习场的棋谱。选定一局会替换当前练习，原文件不变。';
+      note.textContent = '可导入争霸赛或换手练习的棋谱。选定一局会替换当前练习，原文件不变。';
       function offer(title, data) {
         const b = document.createElement('button');
         b.textContent = title;
@@ -960,10 +958,12 @@ const TrainingRoom = (() => {
         box.append(b);
       }
       if (!origin) {
-        try {
-          const stored = JSON.parse(localStorage.getItem(copySlot));
-          if (stored?.moves?.length) offer('上次从观战带来的练习 · 第 ' + stored.cursor + ' 手', stored);
-        } catch {}
+        for (const [key, label] of [[copySlot, '观战'], [matchSlot, '人机对弈']]) {
+          try {
+            const stored = JSON.parse(localStorage.getItem(key));
+            if (stored?.moves?.length) offer('上次从' + label + '带来的练习 · 第 ' + stored.cursor + ' 手', stored);
+          } catch {}
+        }
       }
       const saved = GameSeat.free();
       if (saved && saved.line.length <= 1600) {
@@ -1154,10 +1154,10 @@ const TrainingRoom = (() => {
     btn('files').onclick = files;
     btn('new').onclick = btn('restart').onclick = newGame;
     slider.oninput = () => seek(Number(slider.value));
-    if (origin) persist();
+    if (origin || options?.start) persist();
     mountBoard();
   }
-  return { open, create, fromGame, recordDetails };
+  return { open, create, fromGame, recordDetails, roster, pickSeat, savedGame };
 })();
 
 // A suggestion only. The match referee still decides the result after play.

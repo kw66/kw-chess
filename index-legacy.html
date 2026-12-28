@@ -3031,6 +3031,12 @@ window.addEventListener('message', (e) => {
     openSpecialMenu(game.selected.col,game.selected.row,true);
     return;
   }
+  if (e.data.command === 'copy-practice' && _LEVEL_ID === 199) {
+    if (!game.gameOver && !anim.playing && !isAITurn() && !aiState.thinking) {
+      parent.postMessage({type:'practice-copy', moves:game.history.map(item=>item.played)}, '*');
+    }
+    return;
+  }
   if (e.data.command === 'review' && _LEVEL_ID && moveLogSimple.length) {
     // During a slide the live board is transitional. The last pre-move
     // snapshot already contains the last completed position in that case.

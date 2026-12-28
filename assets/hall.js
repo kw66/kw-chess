@@ -190,9 +190,8 @@ function renderHome() {
   const saved=GameSeat.get(scene), free=GameSeat.free();
   const entries = [
     ['story',saved?'继续对局':continued?'继续剧情':'剧情模式',saved?scene.title+' · '+saved.line.length/8+' 手':continued ? scene.act+' · '+scene.title:'从八冠王到棋魂觉醒'],
-    ['practice','自由对弈',free?'待续 · '+free.line.length/8+' 手':'传统象棋 · 七魂全开'],
-    ['arena','AI 棋圣争霸赛','自选对阵 · 现场解说'],
-    ['training','练习场','玩家和 AI 随时换手']
+    ['practice','自由对弈',free?'待续 · '+free.line.length/8+' 手':'人机对弈 · 换手练习'],
+    ['arena','AI 棋圣争霸赛','自选对阵 · 现场解说']
   ];
   app.innerHTML = `<main class="hall">
     <div class="hero"><img src="${soul.image}" alt="${soul.imageAlt}"></div>
@@ -228,27 +227,136 @@ function openSheet(title,html) {
   el.showModal();
   return el;
 }
+// Wins, draws and losses from the local seven-soul round robin in docs/balance.md.
+const quickResults = {
+  story: [16, 0, 0, '大肥鱼本轮全胜。和你对弈时，她还会趁你思考预判下一手。'],
+  astra: [10, 0, 6, 'GPT 和 Claude 并列第二。对付 GPT，先看清马能借哪些棋子连跳。'],
+  opus: [10, 0, 6, 'Claude 和 GPT 并列第二。王旁有兵时，留意对方能否引发连爆。'],
+  deepseek: [1, 3, 12, '初次尝试七魂全开，可以先挑战 DeepSeek。留意车的冲撞路线。'],
+  doubao: [0, 3, 13, '想熟悉棋魂技能，可以从豆包开始。小心九宫附近的合体兵自爆。'],
+};
+
+function strengthGuide(mode, selected) {
+  const classic = mode === 'classic';
+  const current = selected && quickResults[selected];
+  const summary = classic ? '大肥鱼 · 传统象棋' : current
+    ? `快棋 ${current[0]}胜 ${current[1]}和 ${current[2]}负`
+    : '五位 AI 快棋战绩';
+  const hint = classic
+    ? '大肥鱼有开局库和残局库。先守住中路，兑子前想好残局怎么下。'
+    : current?.[3];
+  const points = ([w,d]) => w + d / 2;
+  const board = classic ? '' : ChessRoster.arena.slice()
+    .sort((a,b)=>points(quickResults[b.id])-points(quickResults[a.id]))
+    .map(p=>{
+      const row=quickResults[p.id];
+      return `<tr${p.id===selected?' class="picked"':''}><th scope="row">${p.name}</th>
+        <td>${row[0]}</td><td>${row[1]}</td><td>${row[2]}</td><td>${points(row)}</td></tr>`;
+    }).join('');
+  return `<details class="ai-guide">
+    <summary>${icon('stats')}<span>AI 棋力参考</span><b>${summary}</b>${icon('down')}</summary>
+    <div>${classic
+      ? '传统象棋只有大肥鱼参战。她会在你思考时预判下一手。想慢慢推演，可在换手练习中点「提示一步」。'
+      : `<table aria-label="七魂全开快棋成绩"><thead><tr><th scope="col">棋手</th><th>胜</th><th>和</th><th>负</th><th>积分</th></tr></thead><tbody>${board}</tbody></table>
+        七魂全开快棋，每手 0.5 秒。每对棋手用两种开局换边下 4 盘。胜 1 分，和 0.5 分。人机对弈每手最多 3 秒，表现可能不同。`}</div>
+  </details>${hint ? `<div class="opponent-tip">${hint}</div>` : ''}`;
+}
+
+function revealStrength(event) {
+  const guide=event.target;
+  if (guide.open && guide.matches('.ai-guide') && guide.isConnected) {
+    guide.scrollIntoView({block:'nearest'});
+  }
+}
+
 function setupPractice() {
   const row = (label,key,values)=>`<fieldset class="pick-${key}"><legend>${label}</legend>
-    ${values.map(([value,name,detail])=>`<label>
+    ${values.map(([value,name])=>`<label>
       <input type="radio" name="${key}" value="${value}" ${practice[key]===value?'checked':''}>
-      <span>${key==='side'?`<b aria-hidden="true">${value==='red'?'帅':'将'}</b>`:key==='mode'?icon(value==='kw'?'spark':'practice'):''}
-      <strong>${name}</strong>${detail?`<small>${detail}</small>`:''}</span>
+      <span>${key==='side'?`<b aria-hidden="true">${value==='red'?'帅':'将'}</b>`:icon(value==='kw'?'spark':'practice')}
+      <strong>${name}</strong></span>
     </label>`).join('')}</fieldset>`;
-  const saved=GameSeat.free(), archive=GameSeat.archive();
+  const saved=GameSeat.free(), archive=GameSeat.archive(), drill=TrainingRoom.savedGame();
   const picker=window.Worker?`<fieldset class="pick-player"><legend>选择对手</legend>
     ${[ChessRoster.story,...ChessRoster.list].map(p=>`<label>
       <input type="radio" name="guest" value="${p===ChessRoster.story?'':p.id}" ${(practiceGuest(practice)||ChessRoster.story)===p?'checked':''}>
       <span title="${p.edition}">${ChessRoster.face(p)}<strong>${p.name}</strong></span>
     </label>`).join('')}</fieldset>`:'';
-  const el=openSheet('自由对弈',`<form class="setup">
-    ${saved?`<button type="button" class="resume-seat">${icon('review')}<span>继续上局<small>${GameSeat.label(saved)}</small></span>${icon('arrow')}</button>`:''}
+  const resume=(kind,detail)=>`<button type="button" class="resume-seat" data-resume="${kind}">${icon('review')}<span>继续${kind==='match'?'对弈':'练习'}<small>${detail}</small></span>${icon('arrow')}</button>`;
+  const el=openSheet('自由对弈',`<form class="setup free-setup">
+    <div class="play-ways" role="group" aria-label="对弈方式">
+      <button type="button" data-way="match" aria-pressed="true">${icon('practice')}人机对弈</button>
+      <button type="button" data-way="study" aria-pressed="false">${icon('training')}换手练习</button>
+    </div>
+    <div class="way-note"></div>
+    ${saved?resume('match',GameSeat.label(saved)):''}
+    ${drill?resume('study',(drill.mode==='kw'?'七魂全开':'传统象棋')+' · 第 '+drill.line.cursor+' 手'):''}
     ${row('棋局规则','mode',[['kw','七魂全开'],['classic','传统象棋']])}
-    ${row('我的执子','side',[['red','红方先行'],['black','黑方后手']])}
-    ${picker}
-    ${archive?'<button type="button" class="resume-seat old-score">'+icon('review')+'<span>回看旧局<small>'+GameSeat.label(archive)+' · 仅复盘</small></span>'+icon('arrow')+'</button>':''}
-    ${SceneSound.picker()}<p>${icon('undo')}可以随时悔棋或重开，不影响剧情。</p>
-    <button class="action" type="submit">开始对弈${icon('arrow')}</button></form>`);
+    <section data-pane="match">
+      ${row('我的执子','side',[['red','红方先行'],['black','黑方后手']])}
+      ${picker}
+      ${archive?'<button type="button" class="resume-seat old-score">'+icon('review')+'<span>回看旧局<small>'+GameSeat.label(archive)+' · 仅复盘</small></span>'+icon('arrow')+'</button>':''}
+    </section>
+    <section data-pane="study" hidden>
+      <div class="pick-seats">
+        <button type="button" data-pick="red"></button>
+        <button type="button" class="flip-seats" aria-label="交换红黑棋手">${icon('swap')}</button>
+        <button type="button" data-pick="black"></button>
+      </div>
+    </section>
+    <div class="free-guide"></div>
+    <div data-pane="match">${SceneSound.picker(false)}</div>
+    <button class="action" type="submit"></button></form>`);
+  el.addEventListener('toggle',revealStrength,true);
+  const form=el.querySelector('form'), seats=form.querySelector('.pick-player');
+  let study=false;
+  const pair={red:'human',black:'human'};
+  const mode=()=>form.elements.mode.value;
+  function sync(){
+    for(const b of form.querySelectorAll('[data-way]')) b.setAttribute('aria-pressed',String(study===(b.dataset.way==='study')));
+    for(const b of form.querySelectorAll('[data-pane],[data-resume]')) b.hidden=study!==((b.dataset.pane||b.dataset.resume)==='study');
+    form.querySelector('.way-note').textContent=study
+      ? '点头像换人，可双人轮流下或让 AI 自弈。'
+      : 'AI 每手最多 3 秒，可悔棋和复盘。';
+    if(seats) seats.hidden=seats.disabled=study||mode()!=='kw';
+    const guest=seats && !seats.hidden && form.elements.guest.value;
+    const audio=form.querySelector('.match-audio');
+    if(!study && !!guest!==audio.querySelector('select').hasAttribute('data-guest-voice'))
+      audio.outerHTML=SceneSound.picker(!!guest);
+    if(study){
+      const list=TrainingRoom.roster(mode());
+      for(const b of form.querySelectorAll('[data-pick]')){
+        const side=b.dataset.pick, label=side==='red'?'红方':'黑方';
+        const p=list.find(p=>p.id===pair[side])||list[0];
+        pair[side]=p.id;
+        b.setAttribute('aria-label',label+'棋手 · '+p.name+'，点击换人');
+        b.innerHTML=ChessRoster.face(p)+`<span><small>${label}</small><b>${p.name}</b></span>`+icon('down');
+      }
+    }
+    const guide=form.querySelector('.free-guide');
+    const key=mode()+':'+(study?'study':guest||'story');
+    if(guide.dataset.key!==key){
+      const expanded=!!guide.querySelector('details[open]');
+      guide.dataset.key=key;
+      guide.innerHTML=strengthGuide(mode(),study?null:guest||'story');
+      if(expanded) guide.querySelector('details').open=true;
+    }
+    form.querySelector('[type=submit]').innerHTML=(study?'开始练习':'开始对弈')+icon('arrow');
+  }
+  for(const b of form.querySelectorAll('[data-way]')) b.onclick=()=>{
+    study=b.dataset.way==='study';
+    sync();
+  };
+  for(const b of form.querySelectorAll('[data-pick]')) b.onclick=()=>{
+    const side=b.dataset.pick;
+    TrainingRoom.pickSeat(mode(),side,pair[side],id=>{pair[side]=id;sync();});
+  };
+  form.querySelector('.flip-seats').onclick=()=>{
+    [pair.red,pair.black]=[pair.black,pair.red];
+    sync();
+  };
+  form.addEventListener('change',sync);
+  sync();
   function start(value) {
     practice=value;
     PRACTICE_MATCH_SCENE.matchTitle=practice.mode==='kw'?'七魂全开':'传统象棋';
@@ -256,19 +364,8 @@ function setupPractice() {
     atHome=false;
     startPracticeMatch();
   }
-  if(saved)el.querySelector('.resume-seat').onclick=()=>start({mode:saved.mode,side:saved.side,guest:saved.guest});
-  const form=el.querySelector('form'), seats=form.querySelector('.pick-player');
-  if(seats){
-    const sync=()=>{
-      seats.hidden=seats.disabled=form.elements.mode.value!=='kw';
-      const guest=!!(!seats.hidden&&form.elements.guest.value);
-      const audio=form.querySelector('.match-audio');
-      if(guest!==audio.querySelector('select').hasAttribute('data-guest-voice'))
-        audio.outerHTML=SceneSound.picker(guest);
-    };
-    form.addEventListener('change',sync);
-    sync();
-  }
+  if(saved)form.querySelector('[data-resume=match]').onclick=()=>start({mode:saved.mode,side:saved.side,guest:saved.guest});
+  if(drill)form.querySelector('[data-resume=study]').onclick=()=>{el.close();TrainingRoom.open();};
   if(archive)el.querySelector('.old-score').onclick=event=>{
     const replay=GameSeat.oldReplay();
     if(!replay){
@@ -279,11 +376,17 @@ function setupPractice() {
     const review=showReview(replay);
     review?.addEventListener('close',()=>setupPractice(),{once:true});
   };
-  el.querySelector('form').onsubmit=e=>{
+  form.onsubmit=e=>{
     e.preventDefault();
-    const selected=Object.fromEntries(new FormData(e.target));
+    if(study){
+      const options={mode:mode(),controllers:{...pair},view:pair.red!=='human'&&pair.black==='human'?'black':'red'};
+      const begin=()=>{el.close();TrainingRoom.open({start:options});};
+      if(drill===undefined || (drill && !drill.line.moves.length && !drill.line.hasSource)) return begin();
+      return askInGame('重新练习？','新局会替换上次的换手练习，保留人机对弈和剧情进度。','开始练习',begin);
+    }
+    const selected={mode:mode(),side:form.elements.side.value,guest:seats&&!seats.disabled?form.elements.guest.value:''};
     if(!saved)return start(selected);
-    askInGame('另开一盘？','这会替换自由对弈中未下完的 '+saved.line.length/8+' 手棋。剧情进度不受影响。','另开一盘',()=>{
+    askInGame('另开一盘？','这会替换人机对弈中未下完的 '+saved.line.length/8+' 手棋，保留换手练习和剧情进度。','另开一盘',()=>{
       GameSeat.set(PRACTICE_MATCH_SCENE,null);
       start(selected);
     });
@@ -349,7 +452,6 @@ function handleHallAction(button) {
     case 'last-letter': showLetter(); break;
     case 'practice': setupPractice(); break;
     case 'arena': showArena(); break;
-    case 'training': TrainingRoom.open(); break;
     case 'close-sheet': button.closest('dialog').close(); break;
     default: return false;
   }

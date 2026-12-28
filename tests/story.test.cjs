@@ -52,6 +52,47 @@ function storySession() {
   return (code) => vm.runInContext(code, context);
 }
 
+test('首页只留一个自由对弈入口，快棋参考与棋手名单、对局总数一致', () => {
+  const run = storySession();
+  const home = run('renderHome(); app.innerHTML');
+  assert.equal(home.match(/data-action="practice"/g).length, 1);
+  assert.doesNotMatch(home, /data-action="training"/);
+  assert.match(home, /人机对弈 · 换手练习/);
+  const rows = run('ChessRoster.arena.map(p => quickResults[p.id])');
+  assert.equal(rows.length, 5);
+  for (const [wins, draws, losses] of rows) assert.equal(wins + draws + losses, 16);
+  assert.equal(rows.reduce((sum,[w,d]) => sum+w+d/2, 0), 40);
+  assert.equal(rows.reduce((sum,[w,,l]) => sum+w-l, 0), 0);
+  const table = run("strengthGuide('kw','astra')");
+  assert.match(table, /class="picked"><th scope="row">GPT/);
+  assert.match(table, /0\.5 秒/);
+  assert.doesNotMatch(run("strengthGuide('classic','story')"), /<table|快棋|GPT/);
+});
+
+test('从人机对弈复制棋谱时保留玩家执色和对手，不改动原局', () => {
+  const run=storySession();
+  run(`
+    const frame = {contentWindow:{}};
+    document.querySelector=selector=>selector==='[data-story-game-frame]' ? frame : null;
+    app.querySelector=selector=>selector==='main.shell.is-playing' ? {} : null;
+    let copy;
+    const TrainingRoom={open:opts=>{copy=opts;}};
+    const message={source:frame.contentWindow,data:{type:'practice-copy',moves:[{}]}};
+    practice={mode:'kw',side:'black',guest:'astra'};
+    handleGameMessage(message);
+  `);
+  assert.equal(run('copy'),undefined);
+  run('state.activeMatch=PRACTICE_MATCH_SCENE.id;handleGameMessage(message)');
+  assert.equal(run('copy.players.join()'),'GPT,玩家');
+  assert.equal(run('copy.view'),'black');
+  assert.equal(run('copy.cursor'),1);
+  assert.equal(run('copy.fromMatch'),true);
+  assert.equal(run('state.activeMatch===PRACTICE_MATCH_SCENE.id'),true);
+  run("practice={mode:'classic',side:'red'};handleGameMessage(message)");
+  assert.equal(run('copy.players.join()'),'玩家,大肥鱼');
+  assert.equal(run('copy.mode'),'classic');
+});
+
 test('工具栏只保留声音、图鉴和设置，每次打开设置先显示作者', () => {
   const run = storySession();
   assert.equal(run('Array.from(toolsBar().matchAll(/data-action="([^"]+)"/g), m=>m[1]).join()'), 'audio,guide,toggle-info');
