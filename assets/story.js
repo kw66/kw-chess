@@ -1147,7 +1147,7 @@ function renderInfoAuthorPage() {
   const links = [
     ['practice','作者游戏合集','https://kw66.github.io/games/'],
     ['book','项目源码 · GitHub','https://github.com/kw66/kw-chess'],
-    ['external','小红书交流与反馈','http://xhslink.com/o/8vKGpeVaZ7a']
+    ['external','小红书交流与反馈','https://kw66.github.io/games/xhs/#kw-chess']
   ];
   return `<div class="game-info-page author-page">
     <div class="album-heading"><img src="./assets/story-art/q-champion.webp" alt="">
