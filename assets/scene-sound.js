@@ -509,7 +509,7 @@ const SceneSound = (() => {
     ]
       .map(
         ([key, name]) =>
-          `<label><b>${name}</b><input type="range" min="0" max="100" step="1" value="${levels[key]}" data-volume="${key}"><output>${levels[key]}</output></label>`,
+          `<label><b>${name}</b><input type="range" min="0" max="100" step="1" value="${levels[key]}" data-volume="${key}" style="--filled:${levels[key]}%"><output>${levels[key]}</output></label>`,
       )
       .join('')}${picker()}</div>`;
   }
@@ -532,6 +532,7 @@ const SceneSound = (() => {
     const k = e.target?.dataset?.volume;
     if (!Object.hasOwn(levels, k)) return;
     levels[k] = Number(e.target.value);
+    e.target.style.setProperty('--filled', levels[k] + '%');
     e.target.nextElementSibling.textContent = String(levels[k]);
     localStorage.setItem('kw_vol_' + k, String(levels[k]));
     if (k === 'effects') BoardAudio.sync();

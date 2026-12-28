@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title id="page-title">科王象棋</title>
+<link rel="stylesheet" href="./assets/paper.css?v=training1">
 <script>
 (function () {
   try {
@@ -412,7 +413,7 @@ const boardAssets = boardParams.has('spectate') ? null
 <script src="./assets/album.js?v=arena1228"></script>
 <script src="./assets/move-trace.js?v=voices2"></script>
 <script src="./assets/move-audio.js?v=voices2"></script>
-<script src="./assets/board-trace.js?v=jade1"></script>
+<script src="./assets/board-trace.js?v=training1"></script>
 <script src="./assets/board-fx.js?v=canvas3"></script>
 <div id="game-layout">
   <!-- 左侧：双方损失 -->
@@ -532,6 +533,10 @@ let moveLogSimple = [];
 //  实验性规则开关（false = 关闭）
 // ─────────────────────────────────────────────
 
+// A training board takes input like a playable board, but its parent owns the
+// only move history and referee. Changing seats never needs a new board.
+const trainingBoard = _urlParams.has('spectate') && _urlParams.has('training') && window !== parent;
+let trainingTicket = 0, trainingHint = false;
 function getPlayerSide() {
   if (_urlParams.has('spectate')) return _urlParams.get('view') === 'black' ? BLACK : RED;
   return (_AI_ON || aiState.enabled) ? enemy(aiState.side) : RED;
@@ -847,7 +852,7 @@ const PIECE_HINTS_KEWANG = {
 };
 
 function postPieceHint(pieceType, hint, upgraded = false) {
-  if (_LEVEL_ID && window.self !== window.top) {
+  if ((_LEVEL_ID || trainingBoard) && window.self !== window.top) {
     const p = pieceType && game.selected ? game.board[game.selected.row][game.selected.col] : null;
     const options = getPieceSectors(p);
     const menu = game.phase==='pickLayer' ? options : [];
@@ -875,7 +880,7 @@ function postPieceHint(pieceType, hint, upgraded = false) {
       const verdict = kingCaptured ? `第 ${explosionRound} 轮${outcome}\n` : '';
       blast = verdict + `周围 ${p.layer} 格 · 每个爆点伤 1 层\n我方损失 ${names(p.owner)}　对方损失 ${names(enemy(p.owner))}`;
     }
-    window.parent.postMessage({type:'piece-selected',pieceType,hint,upgraded,specials,menu,blast,rounds,risk,
+    window.parent.postMessage({type:'piece-selected',ticket:trainingTicket,pieceType,hint,upgraded,specials,menu,blast,rounds,risk,
       glyph:p?CHARS[p.owner][p.type]:'',layer:p?.layer}, '*');
   }
 }
@@ -1009,6 +1014,10 @@ function selectPiece(col, row) {
   if (isAITurn()) return;
   const piece = game.board[row][col];
   if (!piece || piece.owner !== game.turn) return;
+  if (trainingBoard) {
+    trainingHint=false;
+    inspection.review(null);
+  }
   MoveAudio.board({key:'lift',col});
   game.selected = { col, row };
   game.phase = 'pickTarget';
@@ -1048,6 +1057,17 @@ async function executeMove(move) {
   threatView=null;
   const srcCol = game.selected.col, srcRow = game.selected.row;
   const piece = { ...game.board[srcRow][srcCol] };
+  if (trainingBoard) {
+    if (game.gameOver || anim.playing || piece.owner !== game.turn) return;
+    // Block double taps until the validated position comes back. Never send
+    // a board or a locally resolved outcome as a player's choice.
+    game.gameOver = true;
+    parent.postMessage({type:'training-move',ticket:trainingTicket,move:{
+      srcCol,srcRow,col:move.col,row:move.row,kind:move.kind,
+      layers:move.layers ?? getDefaultMoveLayers(piece)
+    }}, '*');
+    return;
+  }
   const oldBoard = cloneBoard(game.board); // 动画前快照，用于 diffCaptures
   const topGroup = getDefaultMoveLayers(piece);
   let moveLayers = move.layers !== undefined ? move.layers : topGroup;
@@ -1670,14 +1690,15 @@ function drawFileLabels() {
   ctx.save();
   ctx.textAlign='center';ctx.textBaseline='middle';
   const flip = isBoardFlipped();
-  for (let c=0;c<COLS;c++) {
-    for(const red of [true,false]){
-      const x=cx(c), y=red!==flip?H-8:8;
+  for (const red of [true,false]) {
+    const y=red!==flip?H-8:8;
+    ctx.font=red?'bold 12px "Microsoft YaHei", "PingFang SC", sans-serif':'bold 13px Georgia, serif';
+    for (let c=0;c<COLS;c++) {
+      const x=cx(c);
       ctx.fillStyle='#80431e';
       ctx.beginPath();ctx.roundRect(x-12,y-8,24,16,4);ctx.fill();
-      ctx.font=red?'bold 13px SimSun, serif':'bold 13px Georgia, serif';
       ctx.fillStyle='#fff1bc';
-      ctx.fillText(red?'九八七六五四三二一'[c]:String(c+1),x,y+.35);
+      ctx.fillText(red?'九八七六五四三二一'[c]:String(c+1),x,red?y-.6:y);
     }
   }
   ctx.restore();
@@ -1896,7 +1917,7 @@ function render() {
     ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
   }
 
-  tracePaint.above(preview,_urlParams.has('spectate'));
+  tracePaint.above(preview,_urlParams.has('spectate') && !(trainingBoard && (game.selected || trainingHint)));
   if (game.selected && !game.selected.noWheel && game.phase === 'pickLayer') {
     const {col,row} = game.selected;
     const picker = layerPickerCenter(col,row);
@@ -2967,6 +2988,26 @@ document.getElementById('btn-resign').addEventListener('click', resignGame);
 
 window.addEventListener('message', (e) => {
   if (e.source !== parent || !e.data || e.data.type !== 'game-command') return;
+  if (trainingBoard) {
+    const data = e.data;
+    if (data.command === 'position') {
+      if (!Number.isSafeInteger(data.ticket) || data.ticket <= trainingTicket) return;
+      trainingTicket = data.ticket;
+      trainingHint = !!data.hint;
+      _urlParams.set('view', data.view === BLACK ? BLACK : RED);
+      threatView = null;
+      Object.assign(game, {
+        turn:data.turn, gameOver:!data.manual, selected:null, phase:'select',
+        chosenLayers:null, hoverIdx:null, hoveredMoveIdx:null, specialMode:false,
+        legalMoves:[], kingDanger:assessKingDanger(data.board,data.turn)
+      });
+      canvas.style.cursor = 'default';
+      inspection.releaseSelection();
+    } else if (data.ticket !== trainingTicket || game.gameOver ||
+        !['special','choose-sector','cancel-sector','blast-round','confirm-move','cancel-preview','preview-mode'].includes(data.command)) {
+      return;
+    }
+  }
   if(e.data.command==='lesson-example'){inspection.example();return}
   if(e.data.command==='soul-ready'){welcomeSoul();return}
   if(e.data.command==='inspect-threat'){cycleThreat();return}

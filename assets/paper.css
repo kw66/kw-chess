@@ -1,0 +1,94 @@
+/* Keep the native scroll surface and leave the two swipe-only strips alone. */
+@media not (forced-colors: active) {
+  #app :not(.track-scroll, .story-ticker),
+  #log-moves {
+    scrollbar-width: thin;
+    scrollbar-color: #ae7a3e transparent;
+  }
+  #app input[type='range'] {
+    --jade-rail: linear-gradient(to right, #236c59 var(--filled, 0%), #e9d6ae var(--filled, 0%));
+    appearance: none;
+    background: transparent;
+    min-height: 16px;
+  }
+  #app input[type='range']::-webkit-slider-runnable-track {
+    background: var(--jade-rail);
+    border-radius: 9px;
+    height: 5px;
+  }
+  #app input[type='range']::-webkit-slider-thumb {
+    appearance: none;
+    border-radius: 50%;
+    margin-top: -5px;
+    border: 2px solid #fffae1;
+    box-shadow:
+      0 0 0 1px #92662b70,
+      0 2px 3px #7c573955;
+    background: #216b5b;
+    width: 15px;
+    height: 15px;
+  }
+  #app input[type='range']::-moz-range-track {
+    background: var(--jade-rail);
+    border-radius: 9px;
+    height: 5px;
+  }
+  #app input[type='range']::-moz-range-thumb {
+    border: 2px solid #fffae1;
+    box-shadow:
+      0 0 0 1px #92662b70,
+      0 2px 3px #7c573955;
+    border-radius: 50%;
+    background: #216b5b;
+    width: 11px;
+    height: 11px;
+  }
+
+  @supports selector(::-webkit-scrollbar) {
+    /* A non-auto standard property takes priority over Blink's thumb styles. */
+    #app :not(.track-scroll, .story-ticker),
+    #log-moves {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+    :is(#app *, #log-moves)::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+      background: transparent;
+    }
+    :is(#app *, #log-moves)::-webkit-scrollbar-button {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    :is(#app *, #log-moves)::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    :is(#app *, #log-moves)::-webkit-scrollbar-track {
+      background: linear-gradient(#b785463d, #b785463d) center / 2px 100% no-repeat;
+      margin: 4px;
+    }
+    :is(#app *, #log-moves)::-webkit-scrollbar-track:horizontal {
+      background-size: 100% 2px;
+    }
+    /* A 4px stroke has a 12px grab area, even before hover. */
+    :is(#app *, #log-moves)::-webkit-scrollbar-thumb {
+      min-height: 32px;
+      min-width: 32px;
+      border-radius: 999px;
+      border: 4px solid transparent;
+      background: linear-gradient(#ce9f59, #b58546) padding-box;
+    }
+    :is(#app *, #log-moves)::-webkit-scrollbar-thumb:hover {
+      border-width: 3px;
+      background: linear-gradient(#bf8c43, #99672f) padding-box;
+    }
+    :is(#app *, #log-moves)::-webkit-scrollbar-thumb:active {
+      background: #895523 padding-box;
+    }
+  }
+}
+.sheet .guide-page,
+.game-info-dialog .game-info-content {
+  padding-inline-end: 8px;
+}

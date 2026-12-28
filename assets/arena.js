@@ -2,6 +2,100 @@
 function loadExhibitionAssets(mode = 'kw', analysisOnly = false) {
   return loadSearchAssets(mode, analysisOnly);
 }
+// A replay and a practice copy use the same checked sequence of canonical moves.
+function readDuelRecord(data) {
+  if (
+    data.format !== 'kw-duel-1' ||
+    !['kw', 'classic'].includes(data.mode) ||
+    data.players?.length !== 2 ||
+    !data.players.every((s) => typeof s === 'string' && s.length <= 48) ||
+    ![1, 2].includes(data.games?.length)
+  )
+    throw Error();
+  const legacyReplay = data.rules === undefined || data.rules === 'legacy';
+  const rules = createXiangqi('?mode=' + data.mode, {
+    legacyReplay,
+    priorSeason: data.rules === 'skill-rounds-1',
+  });
+  if (!legacyReplay && data.rules !== rules.rulesVersion) throw Error();
+  const loaded = data.games.map((g, i) => {
+    if (g.red !== i || g.black !== 1 - i || !Array.isArray(g.moves) || g.moves.length > rules.matchLimit)
+      throw Error();
+    const match = createMatch(rules);
+    for (const move of g.moves) {
+      const index = findMoveIndex(match.choices(), move);
+      if (index < 0) throw Error();
+      match.play(index);
+    }
+    if (!match.result && ['超时', '非法着法', '程序错误'].includes(g.result?.reason))
+      match.lose(g.result.reason);
+    if (
+      (g.result?.winner ?? null) !== (match.result?.winner ?? null) ||
+      g.result?.reason !== match.result?.reason ||
+      g.result?.explosionRound !== match.result?.explosionRound
+    )
+      throw Error();
+    return match;
+  });
+  if (loaded.length === 2 && !loaded[0].result) throw Error();
+  const points = matchScores(loaded.map((m, i) => m.record(i, 1 - i)));
+  if (
+    data.scores !== undefined &&
+    (!Array.isArray(data.scores) ||
+      data.scores.length !== 2 ||
+      !data.scores.every((s, i) => s === points[i]))
+  )
+    throw Error();
+  const extra = {};
+  if (data.timeout !== undefined) {
+    if (!Number.isSafeInteger(data.timeout) || data.timeout < 1) throw Error();
+    extra.timeout = data.timeout;
+  }
+  if (data.training === true) {
+    if (loaded.length !== 1) throw Error();
+    extra.training = true;
+    if (data.practice) extra.practice = TrainingRoom.recordDetails(data.mode,loaded[0].moves.length,data.practice);
+  }
+  if (data.openingPlies !== undefined) {
+    const n = data.openingPlies;
+    if (
+      !Number.isSafeInteger(n) ||
+      n < 0 ||
+      n % 2 ||
+      loaded.some(
+        (m) =>
+          m.moves.length < n ||
+          JSON.stringify(m.moves.slice(0, n)) !== JSON.stringify(loaded[0].moves.slice(0, n)),
+      )
+    )
+      throw Error();
+    extra.openingPlies = n;
+  }
+  if (data.clocks !== undefined) {
+    const clocks = data.clocks;
+    if (!Array.isArray(clocks) || clocks.length !== loaded.length || !extra.timeout) throw Error();
+    for (const [i, a] of clocks.entries()) {
+      const m = loaded[i],
+        reason = m.result?.reason;
+      const fault = ['超时', '程序错误', '非法着法'].includes(reason);
+      if (
+        !Array.isArray(a) ||
+        a.length !== m.moves.length - (extra.openingPlies || 0) + Number(fault) ||
+        (reason === '超时' && a.at(-1) < extra.timeout) ||
+        a.some(
+          (t, j) =>
+            !Number.isFinite(t) ||
+            t < 0 ||
+            (t > extra.timeout && !(reason === '超时' && j === a.length - 1)),
+        )
+      )
+        throw Error();
+    }
+    extra.clocks = clocks;
+  }
+  return {rules, loaded, extra};
+}
+
 function showArena() {
   SceneSound.enter(null, true);
   const roster = ChessRoster.arena;
@@ -20,7 +114,7 @@ function showArena() {
       <div class="theater">
         <div class="board-port">
         <div class="board-pending" role="status"><b>棋</b><span>正在布棋</span></div>
-        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=canvas3"></iframe>
+        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=training1"></iframe>
         </div>
         <div class="transport">
           <button id="prev" aria-label="上一手">${icon('back')}上一手</button>
@@ -79,7 +173,7 @@ function showArena() {
         <ol id="moves" aria-label="最近着法"></ol>
         <div id="match-load" role="status" hidden></div>
         <div class="contest-controls"><button class="action" id="run">开始比赛</button><button id="fresh">${icon('restart')}重新配对</button></div>
-        <div class="contest-controls"><button id="kit">${icon('load')}下载参赛包</button><button id="save">${icon('load')}导出棋谱</button><button id="load">${icon('upload')}导入复盘</button>
+        <div class="contest-controls"><button id="kit">${icon('load')}下载参赛包</button><button id="train-here" hidden>${icon('training')}从这里练</button><button id="save">${icon('load')}导出棋谱</button><button id="load">${icon('upload')}导入复盘</button>
           <input type="file" accept=".json" hidden></div>
       </aside>
     </div>
@@ -205,7 +299,7 @@ function showArena() {
     // A complete import can have 200 moves. Analyse the visible pair first,
     // then fill the remaining chart in short slices without blocking navigation.
     function chunk() {
-      if (!root.isConnected || matches[view] !== m || analysis.get(engine) !== get) return;
+      if (!root.isConnected || root.hidden || matches[view] !== m || analysis.get(engine) !== get) return;
       const start = performance.now();
       let row = get(m, cursor);
       while (!row.complete && performance.now() - start < 12) row = get(m, row.next);
@@ -322,6 +416,7 @@ function showArena() {
     return [why || (stats.depth ? stats.depth + ' 层' : ''), time].filter(Boolean).join(' · ');
   }
   function drawDesk(trace) {
+    if (root.hidden) return;
     const m = matches[view];
     const get = analysis.get(engine),
       result = get?.(m, cursor);
@@ -555,7 +650,7 @@ function showArena() {
     const mode = engine._CLASSIC ? 'classic' : 'kw';
     if (!frame.getAttribute('src').includes('mode=' + mode + '&')) {
       awaitBoard();
-      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=canvas3';
+      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=training1';
     }
     const trace = boardAtCursor(duration);
     const m = matches[view],
@@ -591,7 +686,7 @@ function showArena() {
     $('#phase').textContent = replay
       ? engine.rulesVersion === 'legacy'
         ? '旧版复盘'
-        : '棋谱复盘'
+        : replayInfo?.training ? '练习复盘' : '棋谱复盘'
       : done
         ? '比赛结束'
         : running
@@ -603,9 +698,7 @@ function showArena() {
     root.classList.toggle('live', running);
     root.classList.toggle('started', started);
     $('.replay-rate').disabled = running || !m.moves.length;
-    $('#seek').disabled = !m.moves.length;
-    $('#seek').max = m.moves.length;
-    $('#seek').value = cursor;
+    setReplayCursor($('#seek'), cursor, m.moves.length);
     const liveEdge = seated && !replay && !done && m === live() && cursor === m.moves.length;
     const pause = running || playing;
     buttonLabel($('#playback'), pause ? 'pause' : 'play', pause ? '暂停' : liveEdge ? '继续' : '播放');
@@ -618,6 +711,7 @@ function showArena() {
     buttonLabel($('#fresh'), 'restart', started ? '重新配对' : '交换先手');
     $('.games').hidden = $('.booth-meter').hidden = $('#save').hidden = !started;
     $('#kit').hidden = started || location.protocol === 'file:';
+    $('#train-here').hidden = !started || engine.rulesVersion !== 'skill-rounds-2';
     $('.desk-text').hidden = $('.transport').hidden = !started;
     $('#verdict').hidden = !started;
     $('.vs').hidden = started;
@@ -923,6 +1017,22 @@ function showArena() {
       view = i;
       seek(matches[i].moves.length);
     };
+  $('#train-here').onclick = () => {
+    stop();
+    const game = matches[view];
+    TrainingRoom.open({
+      origin: root,
+      mode: engine._MODE,
+      moves: game.moves,
+      cursor,
+      practice: replayInfo?.practice,
+      players: [players[view],players[1-view]],
+      back() {
+        draw();
+        $('#train-here').focus({preventScroll:true});
+      }
+    });
+  };
   $('#kit').onclick = () => {
     // Download on this origin without leaving the board or triggering navigation.
     const a = document.createElement('a');
@@ -934,7 +1044,7 @@ function showArena() {
   };
   $('#save').onclick = () => {
     const a = document.createElement('a');
-    a.download = 'kw-duel-' + Date.now() + '.json';
+    a.download = (replayInfo?.training ? 'kw-training-' : 'kw-duel-') + Date.now() + '.json';
     a.href = URL.createObjectURL(
       new Blob([JSON.stringify(record(true), null, 2)], { type: 'application/json' }),
     );
@@ -955,91 +1065,7 @@ function showArena() {
       if (selected.size > 1048576) throw Error();
       const data = JSON.parse(await selected.text());
       if (version !== token || !root.isConnected) return;
-      if (
-        data.format !== 'kw-duel-1' ||
-        !['kw', 'classic'].includes(data.mode) ||
-        data.players?.length !== 2 ||
-        !data.players.every((s) => typeof s === 'string' && s.length <= 48) ||
-        ![1, 2].includes(data.games?.length)
-      )
-        throw Error();
-      const legacyReplay = data.rules === undefined || data.rules === 'legacy';
-      const rules = createXiangqi('?mode=' + data.mode, {
-        legacyReplay,
-        priorSeason: data.rules === 'skill-rounds-1',
-      });
-      if (!legacyReplay && data.rules !== rules.rulesVersion) throw Error();
-      const loaded = data.games.map((g, i) => {
-        if (g.red !== i || g.black !== 1 - i || !Array.isArray(g.moves) || g.moves.length > rules.matchLimit)
-          throw Error();
-        const match = createMatch(rules);
-        for (const move of g.moves) {
-          const index = findMoveIndex(match.choices(), move);
-          if (index < 0) throw Error();
-          match.play(index);
-        }
-        if (!match.result && ['超时', '非法着法', '程序错误'].includes(g.result?.reason))
-          match.lose(g.result.reason);
-        if (
-          (g.result?.winner ?? null) !== (match.result?.winner ?? null) ||
-          g.result?.reason !== match.result?.reason ||
-          g.result?.explosionRound !== match.result?.explosionRound
-        )
-          throw Error();
-        return match;
-      });
-      if (loaded.length === 2 && !loaded[0].result) throw Error();
-      const points = matchScores(loaded.map((m, i) => m.record(i, 1 - i)));
-      if (
-        data.scores !== undefined &&
-        (!Array.isArray(data.scores) ||
-          data.scores.length !== 2 ||
-          !data.scores.every((s, i) => s === points[i]))
-      )
-        throw Error();
-      const extra = {};
-      if (data.timeout !== undefined) {
-        if (!Number.isSafeInteger(data.timeout) || data.timeout < 1) throw Error();
-        extra.timeout = data.timeout;
-      }
-      if (data.training === true) extra.training = true;
-      if (data.openingPlies !== undefined) {
-        const n = data.openingPlies;
-        if (
-          !Number.isSafeInteger(n) ||
-          n < 0 ||
-          n % 2 ||
-          loaded.some(
-            (m) =>
-              m.moves.length < n ||
-              JSON.stringify(m.moves.slice(0, n)) !== JSON.stringify(loaded[0].moves.slice(0, n)),
-          )
-        )
-          throw Error();
-        extra.openingPlies = n;
-      }
-      if (data.clocks !== undefined) {
-        const clocks = data.clocks;
-        if (!Array.isArray(clocks) || clocks.length !== loaded.length || !extra.timeout) throw Error();
-        for (const [i, a] of clocks.entries()) {
-          const m = loaded[i],
-            reason = m.result?.reason;
-          const fault = ['超时', '程序错误', '非法着法'].includes(reason);
-          if (
-            !Array.isArray(a) ||
-            a.length !== m.moves.length - (extra.openingPlies || 0) + Number(fault) ||
-            (reason === '超时' && a.at(-1) < extra.timeout) ||
-            a.some(
-              (t, j) =>
-                !Number.isFinite(t) ||
-                t < 0 ||
-                (t > extra.timeout && !(reason === '超时' && j === a.length - 1)),
-            )
-          )
-            throw Error();
-        }
-        extra.clocks = clocks;
-      }
+      const {rules, loaded, extra} = readDuelRecord(data);
       stop();
       replayInfo = extra;
       engine = rules;
@@ -1054,7 +1080,7 @@ function showArena() {
       draw();
     } catch {
       $('#verdict').hidden = false;
-      $('#verdict').textContent = '无法读取，请选择有效的科王比赛棋谱。';
+      $('#verdict').textContent = '无法读取，请选择有效的争霸赛或练习场棋谱。';
     }
     file.value = '';
   };

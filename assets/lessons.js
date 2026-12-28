@@ -417,7 +417,15 @@ function basics(done,classic=false) {
     ${classic ? '' : `<div class="guide-start"><div><h3>棋子带星，就有新招</h3>
       <p>进入棋魂篇后，每天觉醒一种棋魂，次日 AI 也会学会。车冲撞、仕相波动、兵卒爆炸都能杀王。</p></div>
       <button class="action" data-action="guide" data-piece="${key}">${done.size===7?'再练':'试走'}${piece.title}${icon('arrow')}</button>
-    </div>`}</div>`;
+    </div>
+    <section class="guide-collection">
+      <h3>图鉴演练</h3>
+      <div class="drill-collection">${PIECES.map(p=>`<figure class="${done.has(p.key)?'earned':''}">
+        <button type="button" data-action="guide" data-piece="${p.key}" aria-label="试走${p.title}${done.has(p.key)?'，已完成':''}">
+          <img src="${p.image}" alt="">
+        </button><figcaption>${p.name}</figcaption></figure>`).join('')}</div>
+      <p>${done.size===PIECES.length?'七招集齐。点棋魂可以再练一遍。':'点棋魂试走，完成后点亮它。'}</p>
+    </section>`}</div>`;
 }
 
 function guide(key='base') {

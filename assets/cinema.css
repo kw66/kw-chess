@@ -281,7 +281,7 @@
 
 /* A collection is local to the selected route, including the saved handicap. */
 .sheet-head .shelf-open,
-.save-card .shelf-open,
+.record-page .shelf-open,
 .save-card .restore-clearance {
   display: inline-flex;
   align-items: center;
@@ -296,7 +296,8 @@
   font: 600 14px var(--body);
   cursor: pointer;
 }
-.save-card .shelf-open {
+.record-page .shelf-open {
+  margin: 0;
   background: linear-gradient(#f9ffed, #dbedce);
   border: 1px solid #a3ba94;
   box-shadow: 0 2px 0 #8bad85;

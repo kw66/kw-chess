@@ -145,6 +145,13 @@ const SOUL_LIVE_HINTS = {
   bishop: PIECES[5].shortHint,
   king: PIECES[6].shortHint,
 };
+const infoTabs = [
+  ['save', '存档', 'save', '剧情存档', renderInfoSavePage],
+  ['settings', '设置', 'settings', '游戏设置', renderInfoSettingsPage],
+  ['record', '剧情', 'story', '剧情记录', renderInfoRecordPage],
+  ['stats', '统计', 'stats', '全站访问统计', renderInfoStatsPage],
+  ['author', '作者', 'user', '关于作者', renderInfoAuthorPage],
+];
 const app = document.querySelector('#app');
 const state = loadState();
 let messageListenerBound = false;
@@ -203,11 +210,11 @@ function normalizeState(saved) {
     activeMatch: null,
     matchResults: saved.matchResults && typeof saved.matchResults === 'object' ? saved.matchResults : {},
     achievements: saved.achievements && typeof saved.achievements === 'object' ? saved.achievements : {},
-    gameInfoTab: ['author', 'settings', 'stats'].includes(saved.gameInfoTab) ? saved.gameInfoTab : 'author',
+    gameInfoTab: 'settings',
     gameInfoOpen: false,
     mobileTrackCollapsed: Boolean(saved.mobileTrackCollapsed),
     globalStats: null,
-    globalStatsStatus: '正在读取科王战绩...',
+    globalStatsStatus: '正在读取全站访问数据…',
     manualSave: loadManualSave(),
     notice: '',
   };
@@ -364,13 +371,13 @@ async function initGlobalStats() {
     if (shouldRecordGlobalStats()) {
       await recordGlobalVisit();
       await refreshGlobalStats();
-      state.globalStatsStatus = '科王战绩已更新。';
+      state.globalStatsStatus = '';
     } else {
-      state.globalStatsStatus = '本地预览只显示本机统计。';
+      state.globalStatsStatus = '本地版不记录访问。在线版可查看全站访问数据。';
     }
   } catch (error) {
-    console.warn('科王战绩初始化失败:', error);
-    state.globalStatsStatus = '全站统计暂时不可用，已显示本机统计。';
+    console.warn('全站访问统计初始化失败', error);
+    state.globalStatsStatus = '暂时无法读取全站访问数据。';
   }
   if (state.gameInfoOpen && state.gameInfoTab === 'stats') updateInfoContent();
 }
@@ -1078,8 +1085,6 @@ function askInGame(title, message, label, accept) {
   };
 }
 
-const infoTabs = [['settings','存档','save'],['stats','战绩','stats'],['author','作者','user']];
-
 function toggleGameInfoPanel(open = !state.gameInfoOpen) {
   const previous = app.querySelector('.game-info-panel');
   if (!open) {
@@ -1091,15 +1096,15 @@ function toggleGameInfoPanel(open = !state.gameInfoOpen) {
   state.notice = '';
   const dialog = document.createElement('dialog');
   dialog.className = 'game-info-panel';
-  dialog.setAttribute('aria-label','信息与设置');
+  dialog.setAttribute('aria-labelledby','game-info-title');
   dialog.innerHTML = `<div class="game-info-dialog">
     <div class="game-info-head">
-      <strong>信息与设置</strong>
+      <strong id="game-info-title"></strong>
       <button class="nav-btn secondary compact" data-action="close-info" aria-label="关闭">${icon('close')}</button>
     </div>
-    <div class="game-info-tabs" aria-label="信息分类">
+    <nav class="game-info-tabs" aria-label="信息分类">
       ${infoTabs.map(([key,name,symbol])=>`<button class="game-info-tab" data-action="info-tab" data-tab="${key}">${icon(symbol)}${name}</button>`).join('')}
-    </div>
+    </nav>
     <div class="game-info-content"></div>
   </div>`;
   dialog.onclose = () => {
@@ -1129,8 +1134,9 @@ function updateInfoContent() {
   }
   const content = panel.querySelector('.game-info-content');
   const action = content.contains(document.activeElement) && document.activeElement.dataset.action;
-  content.innerHTML = state.gameInfoTab==='author' ? renderInfoAuthorPage()
-    : state.gameInfoTab==='stats' ? renderInfoStatsPage() : renderInfoSettingsPage();
+  const [, , , title, renderTab] = infoTabs.find(([key])=>key===state.gameInfoTab);
+  panel.querySelector('#game-info-title').textContent = title;
+  content.innerHTML = renderTab();
   content.scrollTop = 0;
   if (action) content.querySelector(`[data-action="${action}"]`)?.focus({preventScroll:true});
 }
@@ -1159,7 +1165,7 @@ function renderSoulOrder(keys) {
   </div>`;
 }
 
-function renderInfoSettingsPage() {
+function renderInfoSavePage() {
   const scene = buildScenes()[state.currentScene];
   const portrait = PIECE_BY_KEY[state.selected.at(-1)] || PIECE_BY_KEY.horse;
   const slot = (name, snapshot, empty,clearance=false) => `<section class="game-info-card save-card">
@@ -1170,17 +1176,11 @@ function renderInfoSettingsPage() {
     ${snapshot ? `<p>${escapeHtml(snapshot.sceneTitle || getSnapshotProgressText(snapshot))} · 觉醒顺序</p>${renderSoulOrder(snapshot.selected)}` : `<p>${empty}</p>`}
     ${clearance&&snapshot?`<button class="nav-btn compact restore-clearance" data-action="load-clearance">${icon('load')}读回通关进度</button>`:''}
   </section>`;
-  return `<div class="game-info-page settings-page">
+  return `<div class="game-info-page save-page">
     <div class="album-heading">
       <img src="${portrait.image}" alt="">
       <div><small>当前进度 · ${scene.act}</small><h2>${scene.title}</h2><p>已觉醒 ${state.selected.length} / 7</p></div>
-      <button data-action="audio" aria-label="切换全部声音" class="nav-btn compact" aria-pressed="${soundOn}" title="切换全部声音">${icon(soundOn?'sound':'mute')}</button>
     </div>
-    ${SceneSound.control()}
-    <small class="cast-credit">旁白、八冠王、大肥鱼（DeepSeek）和裁判豆包均为 AI 生成配音。</small>
-    <button type="button" class="motion-option" data-action="motion" aria-pressed="${SoulStage.reduced()}" ${SoulStage.prefers()?'disabled':''}>
-      ${icon('spark')} 减少动效 <b>${SoulStage.prefers()?'跟随系统':SoulStage.reduced()?'已开启':'已关闭'}</b>
-    </button>
     <div class="save-actions">
       <button class="nav-btn compact primary" data-action="manual-save">${icon('save')}存档</button>
       <button class="nav-btn compact" data-action="manual-load" ${state.manualSave?'':'disabled'}>${icon('load')}读档</button>
@@ -1189,36 +1189,62 @@ function renderInfoSettingsPage() {
     ${state.notice ? `<div class="storage-notice" role="status">${icon('check')}${escapeHtml(state.notice)}</div>` : ''}
     ${slot('手动存档',state.manualSave,'点「存档」保存当前段落与觉醒顺序。')}
     ${slot('通关存档',loadAutoClearanceSave(),'赢下第九局后，自动保存这条路线。',true)}
-    <small>已完成的剧情棋谱随进度保存在当前浏览器。每手落定自动保存。自由对弈另存一盘。</small>
+    <small>每手自动保存。剧情、自由对弈和练习场分开存放在本浏览器。</small>
+  </div>`;
+}
+
+function renderInfoSettingsPage() {
+  return `<div class="game-info-page settings-page">
+    <section class="audio-settings">
+      <div class="save-card-head">
+        <h2>游戏声音</h2>
+        <button data-action="audio" aria-label="全部声音" class="nav-btn compact" aria-pressed="${soundOn}" title="${soundOn?'关闭全部声音':'打开全部声音'}">${icon(soundOn?'sound':'mute')}</button>
+      </div>
+      ${SceneSound.control()}
+    </section>
+    <button type="button" class="motion-option" data-action="motion" aria-pressed="${SoulStage.reduced()}" ${SoulStage.prefers()?'disabled':''}>
+      ${icon('spark')} 减少动效 <b>${SoulStage.prefers()?'跟随系统':SoulStage.reduced()?'已开启':'已关闭'}</b>
+    </button>
+    <small class="cast-credit">旁白、八冠王、大肥鱼（DeepSeek）和裁判豆包均为 AI 生成配音。</small>
+  </div>`;
+}
+
+function renderInfoRecordPage() {
+  const {playerWins, aiWins} = getScore();
+  const opener = getDayWinner(1);
+  // A first-game victory can temporarily hide a longer route kept for later.
+  const shortEnding = opener === 'player';
+  const draws = opener === 'draw' ? 1 : 0;
+  const result = playerWins + aiWins + draws
+    ? `${playerWins} 胜　${draws} 和　${aiWins} 负` : '尚未对局';
+  const best = getBestHandicapScore();
+  return `<div class="game-info-page record-page">
+    <div class="album-heading">
+      <img src="./assets/story-art/${!shortEnding&&isDayCompleted(9)?'victory.svg':'q-champion.webp'}" alt="">
+      <div><small>十五番棋 · 你对大肥鱼</small><h2>${result}</h2>
+        <p>只计当前路线，每局计一次。</p></div>
+    </div>
+    ${Chronicle.days().length ? Chronicle.shelfButton() : ''}
+    ${shortEnding ? '' : `<section class="game-info-card save-card">
+      <div class="save-card-head"><h2>觉醒顺序</h2><span>${state.selected.length} / 7</span></div>
+      ${renderSoulOrder(state.selected)}
+    </section>`}
+    ${!shortEnding && isDayCompleted(9)?`<section class="game-info-card save-card-head">
+      <h2>让魂挑战</h2><span>${best || isDayCompleted(10) ? '历史最佳 '+best+' 分' : '尚未过关'}</span>
+    </section>`:''}
   </div>`;
 }
 
 function renderInfoStatsPage() {
-  const score = getScore();
   const stats = state.globalStats;
-  const done = readDrills();
-  const chapter = getSnapshotProgressText(state);
-  const status = '十五番棋 · '+chapter;
   return `<div class="game-info-page stats-page">
-    <div class="album-heading">
-      <img src="./assets/story-art/${isDayCompleted(9)?'victory.svg':'q-champion.webp'}" alt="">
-      <div><small>${status}</small><h2>你 ${score.playerWins}　·　${score.aiWins} AI</h2><p>最佳让魂分　${getBestHandicapScore()}</p></div>
-    </div>
-    <section class="game-info-card save-card">
-      <div class="save-card-head"><h2>觉醒顺序</h2><span>${state.selected.length} / 7</span></div>
-      ${renderSoulOrder(state.selected)}
-      ${Chronicle.days().length?Chronicle.shelfButton():''}
-    </section>
-    <section class="game-info-card save-card">
-      <div class="save-card-head"><h2>图鉴演练</h2><span>${done.size} / 7</span></div>
-      <div class="drill-collection">${PIECES.map(piece=>`<figure class="${done.has(piece.key)?'earned':''}">
-        <img src="${piece.image}" alt=""><figcaption>${piece.name}</figcaption></figure>`).join('')}</div>
-      <p>${done.size===7?'七招集齐。带上它们，去下一盘七魂全开吧。':'在图鉴或觉醒页完成试走，就能点亮对应棋魂。'}</p>
-    </section>
-    ${stats?`<section class="game-info-card save-card"><h2>全站统计</h2><div class="stat-grid">
-       <span>访问 ${formatCompactCount(stats.totalPv)} · 今日 ${formatCompactCount(stats.todayPv)}</span>
-       <span>访客 ${formatCompactCount(stats.totalUv)} · 今日 ${formatCompactCount(stats.todayUv)}</span>
-    </div></section>`:`<small>${escapeHtml(state.globalStatsStatus)}</small>`}
+    ${stats ? `<div class="stat-grid">${[['访问次数',stats.totalPv,stats.todayPv],['访客人数',stats.totalUv,stats.todayUv]]
+      .map(([name,total,today])=>`<section class="game-info-card">
+        <h2>${name}</h2><strong>${formatCompactCount(total)}</strong>
+        <p>今日 <b>${formatCompactCount(today)}</b></p>
+      </section>`).join('')}</div>
+      <small>访问次数按页面打开次数记录。访客人数按浏览器去重。</small>`
+      : `<section class="game-info-card stats-note" role="status">${icon('stats')}<p>${escapeHtml(state.globalStatsStatus)}</p></section>`}
   </div>`;
 }
 
@@ -1564,7 +1590,7 @@ function gameRuleParams(config) {
 function buildGameSrc(scene) {
   const config = getMatchConfig(scene);
   const params = gameRuleParams(config);
-  params.set('ui','canvas3');
+  params.set('ui','training1');
   const guest = scene.practice && practiceGuest(practice);
   if (guest) params.set('guest',guest.id);
   params.set('levelId', String(config.levelId));
@@ -2037,7 +2063,7 @@ function explainEstimate(data, black) {
   if (data.signal === 'ending') return [text,'当前棋面已查到残局库中的取胜路线，仍要走到实际失将。'];
   if (data.signal === 'attack') return [text,'快算发现杀棋机会。只要将帅还在，就能继续应对。'];
   const source = data.depth ? '快算至 '+data.depth+' 手。' : '暂按盘面估计。';
-  return [text,source+'参考 AI 自对弈，未计入个人战绩。'];
+  return [text,source+'参考 AI 自对弈，不使用你的历史胜负。'];
 }
 
 function updateMatchProgressPanel(data) {
@@ -2341,7 +2367,10 @@ function handleStoryAction(button, event) {
   }
   if (action === 'choose-soul') previewSoulChoice(Number(button.dataset.slot), button.dataset.piece);
   if (action === 'toggle-handicap-soul') toggleHandicapSoul(button.dataset.piece);
-  if (action === 'toggle-info') { state.gameInfoTab='settings'; toggleGameInfoPanel(); }
+  if (action === 'toggle-info' || action === 'open-save') {
+    state.gameInfoTab = action === 'open-save' ? 'save' : 'settings';
+    toggleGameInfoPanel();
+  }
   if (action === 'directory') openDirectory();
   if (action === 'retry-challenge') goScene(buildScenes().findIndex(item=>item.id==='handicap-choice'));
   if (action === 'toggle-track') toggleStoryTrack(button);

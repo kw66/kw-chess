@@ -238,6 +238,10 @@
 
 /* 存档、战绩和作者页 */
 dialog.game-info-panel {
+  /* Keep the tab strip still as shorter pages replace a full save slot. */
+  --info-top: clamp(3dvh, 50dvh - 280px, 21dvh);
+  align-items: flex-start;
+  padding-block: var(--info-top) 3dvh;
   width: 100vw;
   height: 100dvh;
   max-width: none;
@@ -254,7 +258,7 @@ dialog.game-info-panel:not([open]) {
   gap: 15px;
   overflow: hidden;
   width: min(94vw, 556px);
-  max-height: 94dvh;
+  max-height: 100%;
 }
 .game-info-head .nav-btn {
   width: 35px;
@@ -262,7 +266,8 @@ dialog.game-info-panel:not([open]) {
   padding: 0;
 }
 .game-info-tabs {
-  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
 }
 .game-info-tab,
 .storage-notice,
@@ -275,6 +280,9 @@ dialog.game-info-panel:not([open]) {
 .game-info-tab {
   justify-content: center;
   font-size: 15px;
+  padding-inline: 4px;
+  gap: 5px;
+  white-space: nowrap;
 }
 .game-info-tab svg,
 .storage-notice svg,
@@ -289,6 +297,9 @@ dialog.game-info-panel:not([open]) {
 }
 .game-info-page {
   gap: 12px;
+}
+.game-info-page > small {
+  text-wrap: pretty;
 }
 .game-info-card {
   padding: 12px 14px;
@@ -338,12 +349,40 @@ dialog.game-info-panel:not([open]) {
   color: #865634;
   font-size: 13px;
 }
-.album-heading .nav-btn {
-  margin-left: auto;
-  padding: 0 10px;
+.audio-settings {
+  color: var(--pine);
+  background: #fff8e8;
+  border: 1px solid #d2af72;
+  padding: 12px 14px;
+  border-radius: 10px;
 }
-.album-heading .nav-btn[aria-pressed='true'] {
+.audio-settings h2 {
+  font: 700 18px var(--serif);
+}
+.audio-settings .nav-btn[data-action='audio'] {
+  padding: 5px 11px;
+  font-size: 14px;
+  min-height: 32px;
+}
+.audio-settings [data-action='audio']::after {
+  content: '已关闭';
+}
+.audio-settings [data-action='audio'][aria-pressed='true'] {
   --label: #126555;
+}
+.audio-settings [data-action='audio'][aria-pressed='true']::after {
+  content: '已开启';
+}
+.audio-settings .sound-mix {
+  padding: 13px 0 0;
+  border: 0;
+}
+.audio-settings .sound-mix .match-audio select {
+  min-width: 0;
+  max-width: 65%;
+}
+.game-info-page .cast-credit {
+  font-size: 13px;
 }
 .save-actions {
   gap: 10px;
@@ -379,6 +418,23 @@ dialog.game-info-panel:not([open]) {
 .drill-collection figure {
   margin: 0;
   text-align: center;
+  min-width: 0;
+  max-width: 66px;
+}
+.guide-collection {
+  margin-top: 16px;
+  border-top: 1px solid #dbbd88;
+  padding-top: 12px;
+}
+.sheet .drill-collection button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  margin-block: 4px;
 }
 .drill-collection img {
   display: block;
@@ -404,10 +460,53 @@ dialog.game-info-panel:not([open]) {
 }
 .stat-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2,minmax(0,1fr));
   font-size: 14px;
-  gap: 6px;
+  gap: 12px;
   color: #725533;
+}
+.stat-grid .game-info-card {
+  padding-block: 19px;
+  text-align: center;
+}
+.stat-grid strong {
+  display: block;
+  color: var(--jade);
+  font: 700 clamp(22px, 6vw, 34px)/1.25 var(--serif);
+  margin: 9px 0;
+}
+.stat-grid b {
+  margin-left: 4px;
+  color: #a14e21;
+}
+.stats-note {
+  padding: 24px 12px;
+  text-align: center;
+}
+.stats-note svg {
+  width: 32px;
+  height: 32px;
+  color: var(--jade);
+  margin-bottom: 8px;
+}
+.record-page .album-heading h2 {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1050px) {
+  .story-track .tools [data-action='open-save'] span,
+  .story-track .tools [data-action='toggle-info'] span {
+    display: none;
+  }
+}
+@media (max-width: 465px) {
+  .game-info-tab svg,
+  .hall .mast .tools :is([data-action='open-save'],[data-action='toggle-info']) span {
+    display: none;
+  }
+  .hall .mast .tools :is([data-action='open-save'],[data-action='toggle-info']) {
+    width: 33px;
+    padding: 0;
+  }
 }
 .about-link {
   text-decoration: none;
@@ -479,9 +578,8 @@ dialog.game-info-panel:not([open]) {
   .game-info-card h2 {
     font-size: 16px;
   }
-  .album-heading .nav-btn {
-    padding: 6px;
-    min-height: 32px;
+  .audio-settings {
+    padding: 10px;
   }
   .game-info-card p,
   .album-heading p,
@@ -502,9 +600,29 @@ dialog.game-info-panel:not([open]) {
   .soul-order {
     gap: 4px;
   }
-  .stat-grid {
-    grid-template-columns: 1fr;
+  .stat-grid, .game-info-tabs {
+    gap: 5px;
   }
+  .record-page .album-heading p {
+    font-size: 12px;
+  }
+}
+@media (max-width: 359px) {
+  .shell.campaign .story-track .mast,
+  .shell.campaign .story-track .tools {
+    gap: 3px;
+  }
+  .shell.campaign .story-track .mast .directory {
+    padding-inline: 4px;
+  }
+  .shell.campaign .story-track .back {
+    margin-right: 0;
+  }
+  .hall .mast .tools [data-action='guide'] span {display: none}
+  .hall .mast .tools [data-action='guide'] {width: 33px}
+  .game-info-panel .game-info-tabs {gap:4px}
+  .game-info-panel .game-info-tab {font-size:13px}
+  .save-card-head span {font-size:11px; padding-inline:6px}
 }
 
 /* 翻页时只让新一页的正文轻轻显现，页眉和操作栏保持原位。 */
@@ -799,6 +917,25 @@ dialog.game-info-panel:not([open]) {
 }
 .story-game-side .story-winrate {
   gap: 13px;
+}
+@media (max-width: 380px) {
+  .story-game-side .opponents {
+    gap: 3px;
+  }
+  .story-game-side .opponents > [data-player] {
+    gap: 5px;
+    font-size: 14px;
+  }
+  .story-game-side .opponents [data-player] > span {
+    white-space: nowrap;
+  }
+  .story-game-side .opponents small {
+    font-size: 12px;
+  }
+  .story-game-side .opponents .cast-face img {
+    width: 32px;
+    height: 32px;
+  }
 }
 .story-game-side .story-turn-meta {
   display: flex;

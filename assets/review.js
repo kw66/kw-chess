@@ -1,3 +1,12 @@
+// Playback, spectating and practice all show a position between two plies.
+function setReplayCursor(input, cursor, length) {
+  input.disabled = !length;
+  input.max = length;
+  input.value = cursor;
+  input.style.setProperty('--filled', (cursor / (length || 1)) * 100 + '%');
+  input.setAttribute('aria-valuetext', cursor ? `第 ${cursor} 手，共 ${length} 手` : '开局');
+}
+
 // Playback rate affects recorded moves only. Engine search time stays independent.
 function addReplayRate(container, before, onChange) {
   const rates = [1, 1.5, 2, .5];
@@ -24,7 +33,7 @@ document.addEventListener('keydown', event=>{
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.shiftKey || event.metaKey ||
       event.target.matches('input, select, textarea, [contenteditable=true]')) return;
   const modal = app.querySelector('dialog[open]');
-  const root = modal ? modal.querySelector('.replay') : app.querySelector('.arena.started');
+  const root = modal ? modal.querySelector('.replay') : app.querySelector('.arena.started:not([hidden])');
   if (!root || root.hidden) return;
   const input = root.querySelector('input[type=range]');
   const pos = Number(input.value), end=Number(input.max);
@@ -50,7 +59,7 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
   const x=i=>i*300/end, y=i=>104-values[i];
   const points=values.map((_,i)=>x(i)+','+y(i)).join(' ');
   const sheet=openSheet(keepsake?'成就 · '+keepsake:oldGame?'旧局复盘':archived&&day?'第 '+day+' 局 · 棋谱':'本局复盘',`<div class="replay">
-    <iframe data-sound-board title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=canvas3"></iframe>
+    <iframe data-sound-board title="复盘棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=${classic?'classic':'kw'}&view=${side}&ui=training1"></iframe>
     <div class="replay-tools">
       <div class="replay-turn">
         <img src="./assets/story-art/q-champion.webp" alt="">
@@ -144,7 +153,7 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
     rewrite.textContent='试走第 '+nearby+' 手';
     get('.rewrite-row').hidden=rewrite.hidden&&!critical;
     reader.hidden=!m||!soundOn||!SceneSound.levels.voice;
-    seek.value=cursor;
+    setReplayCursor(seek,cursor,end);
     get('.replay-index').textContent=`第 ${cursor} / ${end} 手`;
     const opponent = m && m.side!==side;
     const portrait = get('.replay-turn img');

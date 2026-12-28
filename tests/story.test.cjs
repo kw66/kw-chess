@@ -52,6 +52,46 @@ function storySession() {
   return (code) => vm.runInContext(code, context);
 }
 
+test('存读档、声音动效、当前剧情和网站访问数据各有独立页面', () => {
+  const run = storySession();
+  run(`
+    const SoulStage={prefers:()=>false,reduced:()=>false};
+    restoreProgress({selected:['rook'],completedDays:[1],
+      matchResults:{'match-1':{win:false,outcome:'loss',plies:1,reel:'7747m11e'}}});
+    state.globalStats={totalPv:148,todayPv:9,totalUv:75,todayUv:4};
+    localStorage.setItem(DRILL_KEY,'["rook"]');
+  `);
+  assert.equal(run('infoTabs.map(t=>t[1]).join()'),'存档,设置,剧情,统计,作者');
+  const save=run('renderInfoSavePage()');
+  assert.match(save,/manual-save[\s\S]*manual-load[\s\S]*通关存档/);
+  assert.doesNotMatch(save,/data-volume|data-action="(?:motion|audio)"|图鉴演练|访问次数/);
+  const settings=run('renderInfoSettingsPage()');
+  assert.match(settings,/data-volume="music"[\s\S]*data-match-audio[\s\S]*data-action="motion"/);
+  assert.doesNotMatch(settings,/存档|读档|重开|manual-save|觉醒顺序|访客/);
+  const record=run('renderInfoRecordPage()');
+  assert.match(record,/0 胜\s+0 和\s+1 负[\s\S]*棋谱册[\s\S]*觉醒顺序/);
+  assert.doesNotMatch(record,/访问|访客|图鉴演练|让魂|handicap|data-volume/);
+  const visits=run('renderInfoStatsPage()');
+  assert.match(visits,/访问次数[\s\S]*148[\s\S]*访客人数[\s\S]*75/);
+  assert.doesNotMatch(visits,/胜|负|战绩|大肥鱼|觉醒|棋谱|演练/);
+  assert.match(run('basics(readDrills())'),/图鉴演练[\s\S]*试走车魂，已完成/);
+  assert.doesNotMatch(run('basics(readDrills(),true)'),/图鉴演练|觉醒|合体/);
+  run('saveManualProgress()');
+  assert.doesNotMatch(run('JSON.stringify(loadManualSave())'),/globalStats|kw_vol_|gameInfoTab|totalPv/);
+});
+
+test('剧情记录区分未对局与和棋，只计算当前路线，挑战成绩单列', () => {
+  const run=storySession();
+  assert.match(run('renderInfoRecordPage()'),/尚未对局/);
+  run(`restoreProgress({completedDays:[1],matchResults:{'match-1':{outcome:'draw',win:false}}})`);
+  assert.match(run('renderInfoRecordPage()'),/0 胜\s+1 和\s+0 负/);
+  run(`state.completedDays=[1,2,3,4,5,6,7,8,9,10];state.achievements.handicapBestScore=53`);
+  assert.match(run('renderInfoRecordPage()'),/8 胜\s+1 和\s+0 负[\s\S]*历史最佳 53 分/);
+  run("restoreProgress({completedDays:[1],matchResults:{'match-1':{outcome:'win',win:true}}})");
+  assert.match(run('renderInfoRecordPage()'),/1 胜\s+0 和\s+0 负/);
+  assert.doesNotMatch(run('renderInfoRecordPage()'),/让魂挑战/);
+});
+
 test('试走与选牌分开，初始练习不改变觉醒顺序', () => {
   const run = storySession();
   const markup = run(`
@@ -184,7 +224,9 @@ test('重载时返回赛后剧情；重新赢下首局可回到原路线，改�
   assert.equal(run('buildScenes().at(-1).id'), 'first-win-ending');
   assert.equal(run('Chronicle.days().join()'), '1');
   assert.equal(run('getScore().playerWins'), 1);
+  assert.doesNotMatch(run('renderInfoRecordPage()'), /觉醒顺序|让魂挑战/);
   run('moveToScene=i=>state.currentScene=i; resumeRoute()');
+  assert.match(run('renderInfoRecordPage()'), /1 胜\s+0 和\s+1 负[\s\S]*觉醒顺序/);
   assert.equal(run('Chronicle.days().join()'), '1,2');
   assert.equal(run('state.currentScene'), 13);
   assert.equal(run('getMatchResultForDay(1).playerLabel'), undefined);

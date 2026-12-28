@@ -206,6 +206,7 @@ function createTracePainter(ctx, px, py, cell) {
 // A quick tap still plays. Holding a legal destination pins the preview. When
 // the optional tap-to-preview mode is on, the first tap does the same thing.
 function boardInspection(surface) {
+  const training = _urlParams.has('spectate') && _urlParams.has('training') && parent !== window;
   let pinned = null,
     timer = 0,
     held,
@@ -221,11 +222,12 @@ function boardInspection(surface) {
     if (trace === last && isPinned === wasPinned) return;
     last = trace;
     wasPinned = isPinned;
-    if (!_LEVEL_ID || parent === window) return;
+    if ((!_LEVEL_ID && !training) || parent === window) return;
     const { label, title, text, changes, verdict, result, danger, origin, action, links } = trace || {};
     parent.postMessage(
       {
         type: 'move-preview',
+        ...(training ? {ticket:trainingTicket} : {}),
         preview: trace
           ? { label, title, text, changes, verdict, result, danger, origin, action, links, pinned: isPinned }
           : null,
@@ -234,7 +236,7 @@ function boardInspection(surface) {
     );
   }
   function current() {
-    if (_urlParams.has('spectate')) return replay;
+    if (_urlParams.has('spectate') && !(training && game.selected)) return replay;
     if (pinned && !game.legalMoves.includes(pinned)) pinned = null;
     const trace = here() ? (pinned || game.legalMoves[game.hoveredMoveIdx])?.trace : null;
     send(trace || null, !!pinned);
@@ -367,6 +369,11 @@ function boardInspection(surface) {
   );
   return {
     current,
+    releaseSelection() {
+      release();
+      suppress = wasPinned = false;
+      pinned = last = replay = null;
+    },
     example,
     play,
     confirm,

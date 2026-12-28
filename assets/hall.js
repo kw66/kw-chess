@@ -67,6 +67,8 @@ const icons = {
   story:'M5 4h14v15H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm2 0v15m4-11h5m-5 4h4M5 19v2h15',
   practice:'M4 4h16v16H4zM4 9h16M4 15h16M9 4v16m6-16v16M4 4l5 5m6 6 5 5M15 9l5-5M4 20l5-5',
   arena:'M3 3l4 1 12 13-2 2L4 7zM14 20l6-6m-2 4 3 3M14 8l4-4 3-1-1 4-4 4m-6 5-5 5M4 14l6 6',
+  training:'M2 12h20M17 7l5 5-5 5M7 7l-5 5 5 5M9 4h6m-6 16h6',
+  swap:'M3 8h17l-4-4M21 16H4l4 4',
   sound:'M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6M19 6q6 6 0 12',
   mute:'M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6',
   settings:'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm6 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
@@ -89,7 +91,8 @@ function toolsBar(match=false) {
   return `<nav class="tools">
     <button data-action="audio" aria-label="切换全部声音" title="${soundOn?'关闭全部声音':'打开全部声音'}" aria-pressed="${soundOn}">${icon(soundOn?'sound':'mute')}</button>
     <button data-action="guide" aria-label="${guideLabel}" title="${guideLabel}">${icon('book')}<span>${guideLabel}</span></button>
-    ${match?'':`<button data-action="toggle-info" aria-label="设置" title="设置">${icon('settings')}<span>设置</span></button>`}
+    ${match?'':`<button data-action="open-save" aria-label="存档" title="存档">${icon('save')}<span>存档</span></button>
+      <button data-action="toggle-info" aria-label="设置" title="设置">${icon('settings')}<span>设置</span></button>`}
   </nav>`;
 }
 function masthead(title,match=false) {
@@ -189,7 +192,8 @@ function renderHome() {
   const entries = [
     ['story',saved?'继续对局':continued?'继续剧情':'剧情模式',saved?scene.title+' · '+saved.line.length/8+' 手':continued ? scene.act+' · '+scene.title:'从八冠王到棋魂觉醒'],
     ['practice','自由对弈',free?'待续 · '+free.line.length/8+' 手':'传统象棋 · 七魂全开'],
-    ['arena','AI 棋圣争霸赛','自选对阵 · 现场解说']
+    ['arena','AI 棋圣争霸赛','自选对阵 · 现场解说'],
+    ['training','练习场','玩家和 AI 随时换手']
   ];
   app.innerHTML = `<main class="hall">
     <div class="hero"><img src="${soul.image}" alt="${soul.imageAlt}"></div>
@@ -340,12 +344,13 @@ function handleHallAction(button) {
       break;
     case 'story': {const scene=buildScenes()[state.currentScene];if(GameSeat.get(scene))state.activeMatch=scene.id;atHome=false; playStone(); render(); return true;}
     case 'guide':
-      if (!piece && app.querySelector('.story-game-side[data-classic="true"]')) openSheet('传统象棋 · 走法与规则',basics(readDrills(),true));
+      if (!piece && app.querySelector('.story-game-side[data-classic="true"],.training[data-mode="classic"]')) openSheet('传统象棋 · 走法与规则',basics(readDrills(),true));
       else guide(piece);
       break;
     case 'last-letter': showLetter(); break;
     case 'practice': setupPractice(); break;
     case 'arena': showArena(); break;
+    case 'training': TrainingRoom.open(); break;
     case 'close-sheet': button.closest('dialog').close(); break;
     default: return false;
   }
