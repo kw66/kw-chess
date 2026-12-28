@@ -28,7 +28,9 @@ files['assets/engine.js'] = rules()
 files['assets/referee.js'] = read('assets/referee.js')
 assert all(token not in source for source in files.values() for token in
            ('original.cjs', 'createBoardSearch', 'chooseBaseline', 'gameSearchData', 'chooseAstra',
-            'chooseDeepSeek', 'chooseDoubao', 'ChessRoster'))
+            'chooseDeepSeek', 'chooseDoubao', 'ChessRoster', 'kwAstraS2', 'kwDeepSeekS2',
+            'kwDoubaoS2', 'kwOpusS2', 'createCampaignPilot', 'organizer/', 'season.lock.json'))
+assert len(files) == 15
 target = root / 'assets/ai-chess-challenge.zip'
 with ZipFile(target, 'w') as archive:
     for name, content in sorted(files.items()):

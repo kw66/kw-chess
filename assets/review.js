@@ -24,7 +24,7 @@ document.addEventListener('keydown', event=>{
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.shiftKey || event.metaKey ||
       event.target.matches('input, select, textarea, [contenteditable=true]')) return;
   const modal = app.querySelector('dialog[open]');
-  const root = modal?.querySelector('.replay');
+  const root = modal ? modal.querySelector('.replay') : app.querySelector('.arena.started');
   if (!root || root.hidden) return;
   const input = root.querySelector('input[type=range]');
   const pos = Number(input.value), end=Number(input.max);
@@ -37,8 +37,9 @@ document.addEventListener('keydown', event=>{
 
 // A read-only snapshot of one game. The live board stays mounted while reviewing.
 function showReview({frames,moves,side,classic,over,archived=false,highlight,day,startPly,keepsake,guest,practiceGame}) {
-  const oldGame=practiceGame&&!!guest;
-  const player=practiceGame&&(oldGame?{name:'旧局对手',avatar:'./assets/story-art/q-jade-rook.webp'}:ChessRoster.house);
+  const oldGame=practiceGame&&guest===true;
+  const player=practiceGame&&(oldGame?{name:'旧局对手',avatar:'./assets/story-art/q-jade-rook.webp'}:
+    (!classic && ChessRoster.get(guest)) || ChessRoster.house);
   const end=moves.length;
   if (!end || frames.length!==end+1 || app.querySelector('dialog[open]')) return;
   const values=frames.map(f=>side==='red'?f.lastRedPct:100-f.lastRedPct);

@@ -4,12 +4,11 @@ const fs = require('node:fs'),
   path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+const fixtureWork = require('./fixture-work.cjs');
 
 test('独立挑战包预检、交卷、私发 ZIP 和棋谱核验', async () => {
   const root = path.resolve(__dirname, '..');
-  const work = path.join(root, 'work');
-  fs.mkdirSync(work, { recursive: true });
-  const tmp = fs.mkdtempSync(path.join(work, 'kit-test-'));
+  const tmp = fixtureWork('kit-test-');
   const zip = path.join(root, 'assets/ai-chess-challenge.zip');
   execFileSync('python', ['-m', 'zipfile', '-e', zip, tmp]);
   const {

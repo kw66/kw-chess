@@ -1,15 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const fs = require('node:fs'),
-  path = require('node:path');
+const path = require('node:path');
+const fixtureWork = require('./fixture-work.cjs');
 const game = require('../assets/engine.js');
 const ref = require('../assets/referee.js');
 
 function fixture() {
   const root = path.resolve(__dirname, '..');
-  fs.mkdirSync(path.join(root, 'work'), { recursive: true });
-  const tmp = fs.mkdtempSync(path.join(root, 'work', 'limits-'));
+  const tmp = fixtureWork('limits-');
   execFileSync('python', ['-m', 'zipfile', '-e', path.join(root, 'assets/ai-chess-challenge.zip'), tmp]);
   return {
     rules: require(path.join(tmp, 'assets/engine.js')),

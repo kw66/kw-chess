@@ -15,6 +15,7 @@ import {
   spar,
   compareVersions,
   files,
+  clockLine,
 } from './match.mjs';
 
 export function practiceFile(root, name) {
@@ -140,4 +141,15 @@ try {
 } catch (e) {
   console.error(e.message);
   process.exitCode = 1;
+} finally {
+  // A long experiment can end in a different phase from the one it began in.
+  const meta = path.join(contest, 'round.json');
+  if (fs.existsSync(meta) && !fs.existsSync(path.join(contest, 'sealed.json'))) {
+    try {
+      console.log(clockLine(read(meta)));
+    } catch {
+      console.error('无法核对本场时间，请检查开赛记录。');
+      process.exitCode = 1;
+    }
+  }
 }

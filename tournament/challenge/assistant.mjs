@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { contest, digest, read, version } from './match.mjs';
+import { contest, digest, read, version, clockLine, developmentClock } from './match.mjs';
 
 const root = import.meta.dirname;
 const meta = path.join(contest, 'round.json');
@@ -22,7 +22,10 @@ function clock(...args) {
   if (result.error) throw result.error;
   if (result.status !== 0) throw Error(result.stderr.trim() || '助手未能完成检查，请重新打开。');
   if (args[0] === 'doctor') console.log('环境检查通过。尚未开始计时。');
-  if (args[0] === 'status' && read(finish).recovered) console.log('已使用截止前最后一份有效快照。');
+  if (args[0] === 'status') {
+    if (!fs.existsSync(finish)) console.log(result.stdout.trim());
+    else if (read(finish).recovered) console.log('已使用截止前最后一份有效快照。');
+  }
 }
 
 // Two small fixed-path entries. No OS-specific archiver or third-party module.
@@ -130,13 +133,9 @@ function collect() {
 
 async function monitor(visible) {
   const round = read(meta);
-  if (
-    round.version !== version ||
-    !Number.isSafeInteger(round.deadline) ||
-    round.deadline - round.start !== 3600000
-  )
-    throw Error('计时记录与挑战包不符。');
+  developmentClock(round);
   let warned = false;
+  let previousPhase;
   while (!fs.existsSync(finish)) {
     if (fs.existsSync(violation)) throw Error('计时期间发现外部网卡记录，无法交卷。');
     const left = round.deadline - Date.now();
@@ -148,8 +147,10 @@ async function monitor(visible) {
       break;
     }
     if (visible) {
-      const seconds = Math.ceil(left / 1000),
-        tick = path.join(contest, 'timer.tick');
+      const { remainingSeconds: seconds, phase, note } = developmentClock(round);
+      if (previousPhase !== phase) console.log('\n' + note);
+      previousPhase = phase;
+      const tick = path.join(contest, 'timer.tick');
       const active = Date.now() - (fs.existsSync(tick) ? fs.statSync(tick).mtimeMs : round.start) < 7500;
       if (!active && !warned) console.log('\n计时进程未更新，请联系主办方检查。截止时间不变。');
       warned = !active;
@@ -174,10 +175,14 @@ async function main([action, ...args]) {
   console.log('\n科王象棋   AI 棋圣争霸赛  ·  60 分钟\n');
   if (fs.existsSync(meta)) {
     if (fs.existsSync(finish)) return collect();
-    if (action === 'start') throw Error('已有场次，不能重复开赛。');
+    if (action === 'status' || action === 'start') {
+      console.log('已有场次，沿用原始截止时间。请继续本场，勿重新开赛。');
+      return clock('status');
+    }
     console.log('已恢复本场，截止时间不变。请保持电脑唤醒。');
     return monitor(true);
   }
+  if (action === 'status') return console.log('未开赛。');
   if (action && action !== 'start') throw Error('请打开参赛助手。');
   clock('doctor');
   let identity = args;
@@ -201,6 +206,9 @@ async function main([action, ...args]) {
   console.log('\n计时已开始。请立即阅读 CONTESTANT.md、RULES.md 和 XIANGQI.md。');
   console.log('在 60 分钟内从零开发尽可能强且稳健的七魂全开棋手，争取换边实战最高得分。');
   console.log('尽早跑通第一版，再用剩余时间做实验、复盘失分、比较版本。根据 timeout 与 deadline 分配每手用时。');
+  console.log('至少持续开发 55 分钟。剩余超过 300 秒不得交卷、结束会话或给最终答复。禁止空等或重复查时消耗时间。');
+  console.log('结束前必须运行 node challenge.mjs status。还有超过 300 秒就继续有效实验。');
+  console.log(clockLine(read(meta)));
   console.log('及时保存 contest/submission/strategy.cjs。请勿重开、联网、访问包外文件或其他棋手。');
   console.log('封卷后只需私发同目录下的「交卷-…zip」。');
   // The official timer stays independent. The second process merely watches

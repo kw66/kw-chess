@@ -8,4 +8,6 @@
 
 启动助手会显示开赛任务。计时后先读 CONTESTANT.md、RULES.md 和 XIANGQI.md。可阅读本包完整棋规实现，自建局面、自对弈，或对比自己写的版本。提交文件是 `contest/submission/strategy.cjs`。开始时的模板只检查接口，不能直接交卷。
 
-用 `node challenge.mjs status` 查看时间。最后五分钟可用 `node challenge.mjs submit` 提前锁定。到时自动封卷。只私发助手生成的「交卷」ZIP，原目录保留至收件确认。
+前 55 分钟必须持续开发。每次准备结束前运行 `node challenge.mjs status`。剩余超过 300 秒时禁止主动交卷、结束会话或给出最终答复。继续有效实验，禁止空等和重复查时耗时。
+
+最后 5 分钟内可用 `node challenge.mjs submit` 锁定终稿。60 分钟到点自动封卷。只私发助手生成的「交卷」ZIP，原目录保留至收件确认。

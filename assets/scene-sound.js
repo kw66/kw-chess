@@ -78,11 +78,14 @@ const SceneSound = (() => {
     ['talk', '只听对白'],
     ['off', '关闭局内语音'],
   ];
-  function preference() {
-    const value = localStorage.getItem('kw_match_voice');
-    return options.some(([key])=>key===value)?value:'mix';
+  const guestOptions = [['mix','间隔报棋'], ['all','逐手报棋'], ['off','关闭局内语音']];
+  function preference(guest) {
+    const normal = localStorage.getItem('kw_match_voice');
+    const value = guest ? localStorage.getItem('kw_guest_voice') : normal;
+    if ((guest ? guestOptions : options).some(([key])=>key===value)) return value;
+    return normal==='off'||normal==='talk'?'off':normal==='all'?'all':'mix';
   }
-  let setting=preference();
+  let guestActive=false, setting=preference(false);
   const calls = () => setting === 'mix' || setting === 'all';
   const canHear = () => soundOn && activated && levels.voice && !document.hidden;
   const reading = () => typeof MoveReader !== 'undefined' && MoveReader.busy();
@@ -232,7 +235,8 @@ const SceneSound = (() => {
     stop();
     clearTimeout(pendingEnd);
     chapter = match ? scene : null;
-    setting=preference();
+    guestActive=!!(chapter?.practice && document.querySelector('.story-game-side')?.dataset.guest);
+    setting=preference(guestActive);
     director = chapter && MatchCues.create(Chronicle.notebook(chapter).memory);
     lastPly = -1;
     lastLine = 0;
@@ -251,7 +255,7 @@ const SceneSound = (() => {
     card.dataset.mood = mood;
     card.dataset.mark = marks[mood];
     card.dataset.ply = didMove;
-    const houseLine = chapter.practice && role === '机';
+    const houseLine = chapter.practice && !guestActive && role === '机';
     const actor = card.querySelector('picture');
     if (houseLine) actor.outerHTML = ChessRoster.face(ChessRoster.house);
     else {
@@ -288,6 +292,7 @@ const SceneSound = (() => {
   function opening() {
     if (!chapter || lastPly > 0 || setting === 'all' || setting === 'off') return;
     const side = document.querySelector('.story-game-side');
+    if (side?.dataset.guest) return;
     const red = side?.dataset.side === 'red';
     const id =
       chapter.day === 1
@@ -382,7 +387,8 @@ const SceneSound = (() => {
       }
       return;
     }
-    const cue = director.next(d, value);
+    const guest = document.querySelector('.story-game-side')?.dataset.guest;
+    const cue = guest ? null : director.next(d, value);
     const since = Date.now() - lastLine;
     if (cue) {
       if (cue.priority < 3 && since < 2050 && cue.kind !== 'capture') return;
@@ -468,11 +474,11 @@ const SceneSound = (() => {
     director?.reset(50);
     react(true, 'grit', 'grit');
   }
-  function picker() {
-    const value=preference();
+  function picker(guest=guestActive) {
+    const value=preference(guest);
     return (
-      `<label class="match-audio">局内语音<select data-match-audio>` +
-      options
+      `<label class="match-audio">局内语音<select data-match-audio${guest?' data-guest-voice':''}>` +
+      (guest?guestOptions:options)
         .map(
           ([key, label]) =>
             '<option value="' + key + '"' + (key === value ? ' selected' : '') + '>' + label + '</option>',
@@ -484,8 +490,10 @@ const SceneSound = (() => {
   document.addEventListener('change', (e) => {
     const el = e.target;
     if (!el.matches?.('[data-match-audio]')) return;
-    if (!options.some(([k]) => k === el.value)) return;
-    localStorage.setItem('kw_match_voice', el.value);
+    const guest=el.hasAttribute('data-guest-voice');
+    if (!(guest?guestOptions:options).some(([k]) => k === el.value)) return;
+    localStorage.setItem(guest?'kw_guest_voice':'kw_match_voice', el.value);
+    if(guest!==guestActive)return;
     setting = el.value;
     if (chapter && !finished) {
       stop();
@@ -506,6 +514,8 @@ const SceneSound = (() => {
       .join('')}${picker()}</div>`;
   }
   function updateButton() {
+    const desk = document.querySelector('.arena #repeat-booth');
+    if (desk) desk.disabled = !desk.closest('.started') || !soundOn || !levels.voice;
     const replay = document.querySelector('.soul-voice[data-cue] button');
     if (replay) replay.hidden = finished || !soundOn || !levels.voice;
   }

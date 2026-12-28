@@ -43,6 +43,26 @@ export const version = digest(
 export const contest = path.join(dir, 'contest');
 export const strategy = path.join(contest, 'submission', 'strategy.cjs');
 
+// One boundary for the clock, the hand-in gate and the feedback after practice.
+export const developmentMs = 60 * 60 * 1000;
+export const submitWindowMs = 5 * 60 * 1000;
+export function developmentClock(round, now = Date.now()) {
+  if (!Number.isSafeInteger(round?.start) || !Number.isSafeInteger(round?.deadline) ||
+      round.deadline - round.start !== developmentMs || round.version !== version)
+    throw Error('计时记录与挑战包不符。');
+  const ms = round.deadline - now;
+  const remainingSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const phase = ms <= 0 ? 'closed' : ms <= submitWindowMs ? 'submit' : 'develop';
+  const note = phase === 'develop' ? '前 55 分钟禁止提前结束。请继续开发、实验和验证。'
+    : phase === 'submit' ? '最后 5 分钟。核实终稿，查时后可以交卷。'
+    : '时间已到，停止开发。';
+  return { remainingSeconds, phase, note };
+}
+export function clockLine(round, now = Date.now()) {
+  const { remainingSeconds, note } = developmentClock(round, now);
+  return '【裁判计时】剩余 ' + remainingSeconds + ' 秒。' + note;
+}
+
 // A preflight and a monitor, not an OS network barrier. Provision an isolated guest first.
 export function hasExternalInterface(interfaces = os.networkInterfaces()) {
   return Object.values(interfaces).some((items) => items?.some((x) => !x.internal));

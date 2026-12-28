@@ -63,6 +63,8 @@ test('炮二平一后的我方局势直接取黑方估值，换手、悔棋和�
   const ctx = vm.createContext({
     game: { board: start, turn: 'red', history: [] },
     getAI: () => ai,
+    _MODE: e._MODE,
+    rookEndings: null,
     PositionMeter: load('position-meter', 'PositionMeter'),
     enemy: e.enemy,
     RED: 'red',
@@ -243,4 +245,16 @@ test('图鉴的六种伤害预览与正式结算一致，展示实际命中数',
       assert.equal(html.match(/<i>−[12]<\/i>/g).length, n);
       assert.equal(html.includes('−2'), n === 2 && type !== 'P');
     }
+});
+
+test('局势文字与得分条同向，终局用实际结果', () => {
+  const html = read('index-legacy.html');
+  const describe = vm.runInNewContext(html.slice(html.indexOf('function advantageText('),
+    html.indexOf('function updateScoreDisplay('))+'\nadvantageText');
+  for (const [pct,label] of [[100,'红方胜'],[98,'红方大优'],[70,'红方优势'],[57,'红方微优'],
+    [53,'均势'],[46,'均势'],[41,'黑方微优'],[31,'黑方优势'],[8,'黑方大优'],[0,'黑方胜']]) {
+    assert.equal(describe(pct,{draw:0}),label);
+  }
+  assert.equal(describe(50,{draw:100}),'可守和');
+  assert.equal(describe(50,{draw:100},true),'和棋');
 });

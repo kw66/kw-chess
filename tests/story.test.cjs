@@ -30,6 +30,7 @@ function storySession() {
     'match-cues',
     'move-reader',
     'scene-sound',
+    'players/roster',
     'hall',
     'lessons',
     'album',
@@ -435,4 +436,84 @@ test('旧棋手存档保留原文，只读复盘与新存档互不覆盖，损�
   run("localStorage.setItem(slot,'{');GameSeat.set(PRACTICE_MATCH_SCENE,{line,opening:45})");
   assert.equal(run("GameSeat.free().opening"),45);
   assert.equal(run("localStorage.getItem(slot)"),'{');
+});
+
+test('续局沿用最后一手的胜和负估计，旧档与异常读数回到实时估算', () => {
+  const run=storySession();
+  run(`
+    practice={mode:'kw',side:'black',guest:'opus'};
+    GameSeat.set(PRACTICE_MATCH_SCENE,{line:'7770e11q',opening:61,
+      wdl:{red:39,draw:46,black:15},depth:5,signal:'search'});
+  `);
+  assert.equal(run('GameSeat.free().meter'),'39,46,15,5,search');
+  assert.equal(run('MatchAlbum.resumeMeter(GameSeat.free().meter,62).wdl.draw'),46);
+  assert.equal(run('MatchAlbum.resumeMeter(undefined,62)'),undefined);
+  assert.equal(run('MatchAlbum.resumeMeter(GameSeat.free().meter,30)'),undefined);
+  assert.equal(run("MatchAlbum.resumeMeter('39,50,15,5,search',62)"),undefined);
+  assert.equal(run("MatchAlbum.resumeMeter('39,46,15,5,search&guest=other',62)"),undefined);
+});
+
+test('同名旧赛对手只供回看，第二季续局不串人且不覆盖旧谱', () => {
+  const run=storySession();
+  run(`
+    const line='7770e11q',slot='kw.practice.v1';
+    const former=JSON.stringify({mode:'kw',side:'black',line,guest:'opus',opening:51});
+    localStorage.setItem(slot,former);
+    practice={mode:'kw',side:'black',guest:'opus'};
+    GameSeat.set(PRACTICE_MATCH_SCENE,{line,opening:61});
+  `);
+  assert.equal(run('GameSeat.archive().opening'),51);
+  assert.equal(run('GameSeat.free().season'),2);
+  assert.equal(run('GameSeat.get(PRACTICE_MATCH_SCENE).guest'),'opus');
+  assert.equal(run("practice.guest='astra';GameSeat.get(PRACTICE_MATCH_SCENE)"),undefined);
+  assert.equal(run("practice.mode='classic';practiceGuest(practice)"),undefined);
+  run('GameSeat.set(PRACTICE_MATCH_SCENE,null)');
+  assert.equal(run('localStorage.getItem(slot)===former'),true);
+  run("localStorage.removeItem(slot);practice={mode:'kw',side:'red',guest:'doubao'};GameSeat.set(PRACTICE_MATCH_SCENE,{line,opening:50})");
+  assert.equal(run("GameSeat.free().guest"),'doubao');
+  assert.equal(run("GameSeat.archive()"),undefined);
+  assert.equal(run("GameSeat.get(PRACTICE_MATCH_SCENE).opening"),50);
+});
+
+test('加赛未让魂与第九局共用全开评估，逐枚让魂才进入混合模式，旧断点仍可续弈', () => {
+  const run=storySession();
+  const data=run(`
+    const extra={kind:'match',day:10,id:'match-handicap',handicapDisabled:[]};
+    const a=getMatchConfig(extra), b=getMatchConfig({day:9});
+    const prev={...a,mode:'mixed'};
+    const params=cfg=>'?' + gameRuleParams(cfg).toString();
+    const e=createXiangqi(params(a)), old=createXiangqi(params(prev));
+    const start=e.initBoard(), step=e.genAll(start,'red')[0];
+    const line=MatchAlbum.encode([{board:start,played:step}],48);
+    const key=gameRuleParams(prev).toString()+'|red|';
+    state.pendingGames[extra.id]={line,key,opening:56};
+    const saved=GameSeat.get(extra);
+    const changes=HANDICAP_START_PIECES.map(z=>{
+      const cfg=getMatchConfig({...extra,handicapDisabled:[z.id]});
+      const rules=createXiangqi(params(cfg));
+      return cfg.mode==='mixed'&&rules.initBoard().flat().filter(p=>p?.upgraded===false).length===1;
+    });
+    [a.mode,b.mode,JSON.stringify(old.initBoard())===JSON.stringify(start),saved?.line===line,
+     saved?.opening,!!MatchAlbum.rebuild(e,line,'red'),changes.length,changes.every(Boolean),
+     !!GameSeat.get({...extra,handicapDisabled:['horse-left']})]
+  `);
+  assert.deepEqual(Array.from(data), ['kw','kw',true,true,56,true,16,true,false]);
+});
+
+
+test('点开得分率看本手变化，黑方视角反向，刚开局和悔棋不显示虚构涨跌', () => {
+  const run = storySession();
+  const spec = { former: 53, redPct: 36, plies: 4, depth: 6, signal: 'search' };
+  const explain = (opt, black=false) => Array.from(run('explainEstimate(' + JSON.stringify(opt) + ',' + black + ')'));
+  assert.match(explain(spec)[0], /下降 17/);
+  assert.match(explain(spec,true)[0], /上升 17/);
+  assert.match(explain(spec)[1], /快算至 6 手/);
+  assert.equal(explain({...spec, plies:0})[0], '当前局势');
+  assert.equal(explain({...spec, former:undefined})[0], '当前局势');
+  assert.match(explain({...spec, signal:'draw'})[1],/守和/);
+  assert.match(explain({...spec, signal:'attack'})[1],/杀棋机会/);
+  assert.match(explain({...spec, signal:'ending'})[1],/残局库/);
+  assert.match(explain({...spec, redPct:99, signal:'ending', finishIn:25},true)[1],/红方.*25 手/);
+  assert.match(explain({...spec, redPct:1, signal:'ending', finishIn:8})[1],/黑方.*8 手/);
+  assert.match(explain({...spec, signal:'static',depth:0})[1],/暂按盘面/);
 });

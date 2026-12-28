@@ -392,16 +392,24 @@ body.in-iframe #board-canvas{display:block;width:100%;height:auto;border:0;borde
 </style>
 </head>
 <body>
-<script src="./assets/engine.js?v=wdl2"></script>
+<script src="./assets/engine.js?v=season2"></script>
+<script src="./assets/players/roster.js?v=season2"></script>
 <script>
 // Spectating, reviewing and studying a position never need a second AI.
 const boardParams = new URLSearchParams(location.search);
+const boardMode = boardParams.get('mode') || (boardParams.get('classic')==='1' ? 'classic' : 'kw');
+const guestSeat = !boardParams.has('spectate') && boardMode==='kw' && boardParams.get('aiStrength')==='practice'
+  ? boardParams.get('guest') : null;
+// A local file worker bundles all its dependencies. A restored game may
+// already be an ending, so that path loads its tables from the outset too.
+const deferTables = /^https?:$/.test(location.protocol) && !location.hash && typeof Worker !== 'undefined';
 const boardAssets = boardParams.has('spectate') ? null
-  : loadSearchAssets(boardParams.get('mode') || (boardParams.get('classic')==='1' ? 'classic' : 'kw'))
+  : Promise.all([loadSearchAssets(boardMode, !!guestSeat, deferTables),
+      guestSeat ? ChessRoster.prepare(guestSeat) : loadCampaignParts(boardMode)])
     .then(() => true, () => false);
 </script>
-<script src="./assets/position-meter.js?v=wdl2"></script>
-<script src="./assets/album.js?v=voices2"></script>
+<script src="./assets/position-meter.js?v=wdl3"></script>
+<script src="./assets/album.js?v=season2"></script>
 <script src="./assets/move-trace.js?v=voices2"></script>
 <script src="./assets/move-audio.js?v=voices2"></script>
 <script src="./assets/board-trace.js?v=jade1"></script>
@@ -437,7 +445,7 @@ const boardAssets = boardParams.has('spectate') ? null
   <!-- 日志面板 -->
   <div id="log-panel">
     <!-- 评分栏 -->
-    <div id="score-header">
+    <div id="score-header" title="双方预计得分率等于各自胜率加一半和棋率">
       <div class="score-row">
         <span class="wr-pct red" id="red-wr-pct">50%</span>
         <span class="wr-label red">红</span>
@@ -449,7 +457,7 @@ const boardAssets = boardParams.has('spectate') ? null
         <span class="wr-pct blk" id="blk-wr-pct">50%</span>
       </div>
       <div id="score-advantage">均势</div>
-      <!-- 胜率折线图 -->
+      <!-- 预计得分率折线图 -->
       <canvas id="winrate-canvas" width="220" height="72"></canvas>
     </div>
     <!-- 历史记录 -->
@@ -464,6 +472,24 @@ const boardAssets = boardParams.has('spectate') ? null
 <script>
 // ─────────────────────────────────────────────
 const { _urlParams, _LEVEL_ID, _AI_ON, _AI_TIME, _AI_STRENGTH, _MODE, _CLASSIC, COLS, CELL, W, H, TYPE, RED, enemy, _AI_SIDE, emptyBoard, initBoard, inBoard, inPalace, cloneBoard, generateMoves, genAll, canSplitPiece, canMergePiece, getDefaultMoveLayers, applyMove, findKing, assessKingDanger, wouldLeaveOwnerUnsafe, createAI, BLACK, ROWS, PAD, R } = createXiangqi(location.search);
+
+// Only a played game may fetch a displaced-king ending. The challenge,
+// historical replays and ordinary games do not depend on these assets.
+const rookEndings = !guestSeat && _MODE === 'kw' && !_urlParams.has('spectate') &&
+    !_urlParams.has('exhibition') && typeof createRookEndings === 'function'
+  ? createRookEndings({ genAll, applyMove, enemy, inPalace }) : null;
+
+async function readyRookEnding(board) {
+  if (!rookEndings) return;
+  const pending = rookEndings.prepare(board);
+  if (!pending) return;
+  let timer;
+  try {
+    await Promise.race([pending, new Promise(resolve => { timer = setTimeout(resolve, 150); })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 // ─────────────────────────────────────────────
 
 // ─────────────────────────────────────────────
@@ -969,6 +995,7 @@ function postGameStatus() {
       winner: game.winner,
       playerWon: game.gameOver && !game.isDraw && game.winner === getPlayerSide(),
       aiThinking: !!aiState.thinking,
+      guestError: !!aiState.guestError,
       aiTurn: isAITurn(),
       aiTime: aiState.timeLimit,
       aiStrength: aiState.strength || '',
@@ -1074,7 +1101,11 @@ async function executeMove(move) {
     parent.postMessage({type:'soul-play',...impact,skill:trace.action},'*');
   }
 
+  // Warm the same URLs as the playing worker well before the small-ending threshold.
+  if (deferTables && !kingCaptured && impact.left <= 20) warmEndgames();
   // Load the relevant endgame tables while the pieces are in motion.
+  const rookReady = rookEndings && !kingCaptured && impact.left <= 4
+    ? readyRookEnding(newBoard) : null;
   const endgameReady = (_CLASSIC || _MODE==='kw') && impact.left<=5 && !kingCaptured
     ? getAI().prepareEndgames(newBoard,enemy(game.turn),Date.now()+180) : null;
   const sound = MoveAudio.track(trace, MoveAudio.board, quietMotion());
@@ -1266,7 +1297,8 @@ async function executeMove(move) {
       await animGlow(srcCol, srcRow, '#e74c3c', 400);
     }
 
-    if(endgameReady)await endgameReady;
+    if (endgameReady) await endgameReady;
+    if (rookReady) await rookReady;
   } finally {
     // 确保动画状态被清理
     anim.playing = false;
@@ -2243,21 +2275,37 @@ function logReset() {
 // ── 局势估计与图表 ──
 function scoreToWR(s,board=game.board) { return PositionMeter.fraction(s,board,_CLASSIC); }
 
-function advantageText(score) {
-  const a = Math.abs(score);
-  const side = score > 0 ? '红方' : '黑方';
-  if (a < 60)   return '均势';
-  if (a < 400)  return side + '微优';
-  if (a < 1500) return side + '优势';
-  return side + '大优';
+// The chart, dialogue and description must agree. The raw search
+// score can point the other way when one side has more awakened skills.
+function advantageText(redPct, wdl, finished = false) {
+  if (redPct === 100) return '红方胜';
+  if (redPct === 0) return '黑方胜';
+  if (wdl?.draw === 100) return finished ? '和棋' : '可守和';
+  const gap = Math.abs(redPct - 50);
+  if (gap <= 4) return '均势';
+  const side = redPct > 50 ? '红方' : '黑方';
+  return side + (gap <= 12 ? '微优' : gap <= 25 ? '优势' : '大优');
 }
 
-function updateScoreDisplay(push, nextMover, kingCaptured = null) {
+function updateScoreDisplay(push, nextMover, kingCaptured = null, savedMeter = null) {
   // 开局也从轮走方开始搜索。用当前局面和棋谱判断重复，不混入上一手的百分比。
   const result = kingCaptured ? {winner:kingCaptured === 'draw' ? null : enemy(kingCaptured)} : null;
-  const {score:rawScore,redPct,depth,wdl} = PositionMeter.measure(getAI(),game.board,nextMover || game.turn,
-    _CLASSIC,!game.history.length,result,{history:game.history,mode:typeof _MODE==='undefined'?undefined:_MODE});
-  if (push !== false || !game.history.length) wrHistory[game.history.length] = redPct / 100;
+  const side = nextMover || game.turn;
+  const context = {history: game.history, mode: _MODE};
+  const known = !result && rookEndings?.pick(game.board, side, game.history);
+  if (!result && !known && rookEndings && !game.gameOver) {
+    const position = game.board;
+    // Saved games and undo can bypass the move animation that starts loading.
+    // Never send a second update for a board the player has already left.
+    rookEndings.prepare(position)?.then(() => {
+      if (position === game.board && side === game.turn && !anim.playing && !game.gameOver &&
+          rookEndings.pick(position, side, game.history)) updateScoreDisplay(false, side);
+    });
+  }
+  const {redPct,depth,wdl,reason,score} = known
+    ? PositionMeter.fromSearch(game.board, side, false, known.move, known.stats, context)
+    : savedMeter || PositionMeter.measure(getAI(), game.board, side, _CLASSIC, !game.history.length, result, context);
+  if (known || push !== false || !game.history.length) wrHistory[game.history.length] = redPct / 100;
 
   const blkPct = 100 - redPct;
   const redEl = document.getElementById('red-wr-pct');
@@ -2269,11 +2317,14 @@ function updateScoreDisplay(push, nextMover, kingCaptured = null) {
   if (blkEl)  blkEl.textContent  = blkPct + '%';
   if (fillRed) fillRed.style.width = redPct + '%';
   if (fillBlk) fillBlk.style.width = blkPct + '%';
-  if (advEl)  advEl.textContent  = advantageText(rawScore);
+  lastAdvantage = advantageText(redPct, wdl, !!result);
+  if (advEl) {
+    advEl.textContent = lastAdvantage;
+    advEl.title = '红胜 ' + wdl.red + '%，和棋 ' + wdl.draw + '%，黑胜 ' + wdl.black + '%';
+  }
 
   drawWinRateChart();
   lastRedPct = redPct;
-  lastAdvantage = advantageText(rawScore);
   if (_LEVEL_ID && window.self !== window.top) {
     try {
       window.parent.postMessage({
@@ -2281,7 +2332,10 @@ function updateScoreDisplay(push, nextMover, kingCaptured = null) {
         stats: { ...gameStats },
         line: !kingCaptured && !game.gameOver ? MatchAlbum.encode(game.history,redPct) : '',
         opening:game.history[0]?.lastRedPct,
-        redPct, depth, wdl,
+        redPct, depth, wdl, finishIn: known?.stats?.distance,
+        former: push && game.history.length ? game.history.at(-1).lastRedPct : undefined,
+        signal: savedMeter && !known ? savedMeter.signal : reason==='hold' || reason==='limit' ? 'draw' : reason==='endgame' ? 'ending' :
+          Math.abs(score)>=29000 ? 'attack' : depth ? 'search' : 'static',
         advantage: lastAdvantage,
         capturedRed: game.captured.filter(c => c.owner === RED).map(c => CHARS[RED][c.type]),
         capturedBlack: game.captured.filter(c => c.owner === BLACK).map(c => CHARS[BLACK][c.type]),
@@ -2579,6 +2633,13 @@ const aiState = { enabled: false, side: _AI_SIDE, thinking: false, timeLimit: 30
 
 
 let AI_INSTANCE = null;
+let endingLoad = null;
+function warmEndgames() {
+  endingLoad ??= loadSearchAssets(boardMode).then(() => {
+    AI_INSTANCE?.attachEndgames?.();
+  }).catch(() => { endingLoad = null; });
+  return endingLoad;
+}
 function getAI() {
   if (!AI_INSTANCE) AI_INSTANCE = createAI();
   return AI_INSTANCE;
@@ -2647,12 +2708,12 @@ function searchInput(kind,time) {
           history:game.history.slice(-360).map(({board,turn})=>({board,turn}))};
 }
 function canPredict() {
-  return window.Worker && !document.hidden && aiState.enabled && !aiState.thinking &&
+  return !guestSeat && window.Worker && !document.hidden && aiState.enabled && !aiState.thinking &&
     !game.gameOver && !awaitingEntry && !anim.playing && game.turn!==aiState.side &&
     !_urlParams.has('spectate');
 }
 function predictReply() {
-  if (!canPredict()) return;
+  if (!canPredict() || rookEndings?.pick(game.board, game.turn)) return;
   const input=searchInput('predict',0);
   forecast=expectedMove=null;
   try {
@@ -2683,9 +2744,26 @@ function emergencyMove() {
   }
   return save||survive||options[0]||null;
 }
-function searchInBackground(isCurrent) {
-  const budget=Math.min(3000,aiState.timeLimit);
+async function searchInBackground(isCurrent) {
+  const start = Date.now();
+  if (rookEndings && game.board.flat().filter(Boolean).length <= 4) {
+    // A resumed game can start directly in a four-piece ending. Include
+    // the wait in this turn's allowance and discard a stale reply after undo.
+    await readyRookEnding(game.board);
+    if (!isCurrent()) return null;
+    const exact = rookEndings.pick(game.board, game.turn, game.history);
+    if (exact) {
+      clearPrediction(true);
+      aiState.lastSearch = { ...exact.stats, hit: false, elapsed: Date.now() - start };
+      return exact.move;
+    }
+  }
+  const budget = Math.max(100, Math.min(3000, aiState.timeLimit) - (Date.now() - start));
   const until=Date.now()+budget-60;
+  const interrupted=()=>{
+    if(isCurrent())aiState.guestError=true;
+    return null;
+  };
   const fallback=async()=>{
     const left=until-Date.now();
     if(!isCurrent())return null;
@@ -2694,9 +2772,13 @@ function searchInBackground(isCurrent) {
     if(isCurrent())aiState.lastSearch={...getAI().searchStats(),hit:false,hadPrediction:false};
     return move;
   };
-  if (!window.Worker) return fallback();
+  if (!window.Worker) return guestSeat ? interrupted() : fallback();
   const input=searchInput('play',Math.max(45,budget-172));
   input.until=Date.now()+input.time;
+  if(guestSeat){
+    delete input.history;
+    input.played=game.history.map(s=>s.played);
+  }
   return new Promise(resolve=>{
     let finished=false,completed=null;
     const settle=(move,terminate)=>{
@@ -2709,6 +2791,7 @@ function searchInBackground(isCurrent) {
     };
     const resume=()=>{
       if(!isCurrent())return null;
+      if(guestSeat)return interrupted();
       if(completed){
         aiState.lastSearch={...completed.stats,hit:!!completed.hit,hadPrediction:!!forecast,reason:'deadline'};
         return completed.move;
@@ -2720,17 +2803,20 @@ function searchInBackground(isCurrent) {
     cancelSearch=()=>settle(null,true);
     const failed=()=>{
       if(finished)return;
+      if(guestSeat)return settle(interrupted(),true);
       settle(completed || Date.now()>=input.until-240 ? resume() : isCurrent()?fallback():null,true);
     };
     try {
-      const w=searchWorker??=startSearchWorker(location.search);
+      const w=searchWorker??=(guestSeat ? ChessRoster.worker(guestSeat) : startSearchWorker(location.search));
       const available=genAll(game.board,game.turn);
       w.onerror=failed;
       w.onmessage=({data})=>{
         if(finished||w!==searchWorker||data?.id!==input.id)return;
+        if(guestSeat&&(data.kind!=='play'||data.stats?.player!==guestSeat))return failed();
         if(!['iteration','play'].includes(data.kind))return;
         if(!isCurrent())return settle(null,true);
         const move=available.find(z=>['srcRow','srcCol','row','col','kind','layers'].every(k=>z[k]===data.move?.[k]));
+        if(guestSeat&&!move)return failed();
         if(data.kind==='iteration'){
           if(move&&(!completed||data.stats.depth>=completed.stats.depth))completed={...data,move};
           return;
@@ -2749,6 +2835,7 @@ function abortAIThinking() {
   cancelSearch?.();
   clearPrediction(true);
   aiState.searchToken++;
+  aiState.guestError=false;
   aiState.thinking=false;
 }
 function scheduleAIIfNeeded(delay=110) {
@@ -2791,6 +2878,7 @@ async function triggerAI() {
   if(awaitingEntry || document.hidden || !aiState.enabled || game.gameOver || anim.playing ||
     aiState.thinking || game.turn!==aiState.side)return;
   clearPrediction();
+  aiState.guestError = false;
   aiState.thinking = true;
   const searchToken = ++aiState.searchToken;
   updateAIUI();
@@ -2804,6 +2892,7 @@ async function triggerAI() {
   if (aiState.searchToken !== searchToken || !aiState.enabled || game.gameOver) return;
   aiState.thinking = false;
   updateAIUI();
+  if (aiState.guestError) return postGameStatus();
   if (!move || game.gameOver || !aiState.enabled) return;
 
   game.selected = { col: move.srcCol, row: move.srcRow };
@@ -2901,7 +2990,7 @@ window.addEventListener('message', (e) => {
     // snapshot already contains the last completed position in that case.
     const frames = game.history.map(({board,lastMove,lastRedPct}) => ({board,lastMove,lastRedPct}));
     if (!anim.playing) frames.push({board:game.board,lastMove:game.lastMove,lastRedPct});
-    parent.postMessage({type:'game-review', frames, side:getPlayerSide(),startPly:e.data.ply,
+    parent.postMessage({type:'game-review', guest:guestSeat, frames, side:getPlayerSide(),startPly:e.data.ply,
       moves:moveLogSimple.map((m,i)=>({...m,played:game.history[i]?.played})), classic:_CLASSIC, over:game.gameOver}, '*');
     return;
   }
@@ -2911,6 +3000,7 @@ window.addEventListener('message', (e) => {
     return;
   }
   if (e.data.command === 'restart') restartGame();
+  if (e.data.command === 'retry-guest' && aiState.guestError) scheduleAIIfNeeded(0);
   if (e.data.command === 'draw') requestDraw();
   if (e.data.command === 'resign') resignGame();
   if (e.data.command === 'undo') undoCommand();
@@ -2959,7 +3049,10 @@ function openBoard() {
   const continuedGame = continueLine();
   updateUI();
   render();
-  if (!_urlParams.has('spectate')) updateScoreDisplay(false);
+  if (!_urlParams.has('spectate')) {
+    const meter = continuedGame && MatchAlbum.resumeMeter(new URLSearchParams(location.hash.slice(1)).get('meter'),lastRedPct);
+    updateScoreDisplay(false,game.turn,null,meter);
+  }
   document.body.inert=false;
   document.documentElement.dataset.boardReady="yes";
   try { window.parent.postMessage({ type: 'game-ready', mode:_MODE, continued:continuedGame, plies:game.history.length }, '*'); } catch(e) {}

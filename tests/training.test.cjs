@@ -4,12 +4,11 @@ const fs = require('node:fs'),
 const { pathToFileURL } = require('node:url');
 const { execFileSync, spawnSync } = require('node:child_process');
 const assert = require('node:assert/strict');
+const fixtureWork = require('./fixture-work.cjs');
 
 async function kit() {
-  const root = path.resolve(__dirname, '..'),
-    top = path.join(root, 'work');
-  fs.mkdirSync(top, { recursive: true });
-  const dir = fs.mkdtempSync(path.join(top, 'paired-kit-'));
+  const root = path.resolve(__dirname, '..');
+  const dir = fixtureWork('paired-kit-');
   execFileSync('python', ['-m', 'zipfile', '-e', path.join(root, 'assets', 'ai-chess-challenge.zip'), dir]);
   const read = (name) => fs.readFileSync(path.join(dir, name), 'utf8');
   const cli = (...args) =>
@@ -185,6 +184,9 @@ test('预检版本覆盖助手及开赛提示，选手包不含精确赛程和�
   for(const file of ['README.md','CONTESTANT.md','先读我.txt','assistant.mjs']){
     assert.doesNotMatch(read(file), /每手\s*[23]\s*秒|双方叠马|双方飞相|verify-league|[a-f0-9]{64}/);
     assert.match(read(file),/实验/);
+    assert.match(read(file),/55 分钟/);
+    assert.match(read(file),/300 秒/);
+    assert.match(read(file),/challenge\.mjs status/);
   }
   for(const file of ['assistant.mjs','先读我.txt','参赛助手.cmd','参赛助手.command']){
     const target=path.join(dir,file), original=fs.readFileSync(target);

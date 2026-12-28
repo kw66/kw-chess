@@ -23,6 +23,7 @@ const SoulStage = (() => {
     </div>`;
   }
   function stageLine(scene) {
+    if (scene.practice && practiceGuest(practice)) return '';
     const mode = SceneSound.setting;
     if (mode === 'off' || mode === 'all') return '';
     return `<div class="soul-voice">

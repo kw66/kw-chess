@@ -39,8 +39,8 @@ test('车九进二冲撞：冻结模型红胜、和棋和得分率分别计算�
   const stats = { score: 376, depth: 4, reason: 'search' };
   const a = P.fromSearch(m.board, 'black', false, take, stats, ctx);
   check(a);
-  assert.deepEqual({ ...a.wdl }, { red: 27, draw: 30, black: 43 });
-  assert.equal(a.redPct, 42);
+  assert.deepEqual({ ...a.wdl }, { red: 21, draw: 38, black: 41 });
+  assert.equal(a.redPct, 40);
   const quick = P.measure(
     { bestMove: () => take, searchStats: () => stats },
     m.board,
@@ -54,8 +54,8 @@ test('车九进二冲撞：冻结模型红胜、和棋和得分率分别计算�
   const deep = P.fromSearch(m.board, 'black', false, take, { ...stats, depth: 16 }, ctx);
   assert.deepEqual(deep.wdl, a.wdl);
   const p = P.predict(m.board, 'black', false, -376, take, ctx);
-  assert.ok(Math.abs(p.red - 0.2686060217319592) < 1e-8);
-  assert.ok(Math.abs(p.draw - 0.3048705813784384) < 1e-8);
+  assert.ok(Math.abs(p.red - 0.2084020116732393) < 1e-8);
+  assert.ok(Math.abs(p.draw - 0.3838395493293123) < 1e-8);
   assert.equal(a.redPct, Math.round((p.red + p.draw / 2) * 100));
 });
 test('同一棋面红黑翻转只交换胜负，历史数组、棋子层数和预测输入保持原样', () => {
@@ -158,4 +158,29 @@ test('分轮终局、和棋及杀棋提示优先于预测，缺少搜索或首�
   );
   check(fallback);
   assert.equal(fallback.depth, 0);
+});
+
+test('普通、全开与混合局连续走子后，分数翻转、阵营交换保持一致', () => {
+  for (const query of ['?mode=kw', '?mode=classic', '?mode=mixed&pu=rook,horse&au=rook']) {
+    const e = make(query), m = createMatch(e);
+    for (let ply = 0; ply < 9 && !m.result; ply++) {
+      const list = m.choices();
+      const move = list.find((z) => z.kind === 'stack') ||
+        list.find((z) => z.kind === 'merge') || list[(31 * ply + 19) % list.length];
+      const cfg = { mode: e._MODE, history: m.history, limit: 200 };
+      const history = m.history.map(({ board, turn }) => ({ board: rotate(board), turn: flipSide(turn) }));
+      let prev = -1;
+      for (const score of [-4000,-900,-10,0,10,900,4000]) {
+        const a = P.predict(m.board, m.turn, e._CLASSIC, score, move, cfg);
+        const b = P.predict(rotate(m.board), flipSide(m.turn), e._CLASSIC, -score, reverse(move), { ...cfg, history });
+        assert.ok(Math.abs(a.black-b.red)<1e-9 && Math.abs(a.red-b.black)<1e-9 && Math.abs(a.draw-b.draw)<1e-9);
+        const pts = a.red + a.draw / 2;
+        assert.ok(pts >= prev && pts >= 0 && pts <= 1);
+        assert.ok(Math.abs(a.red+a.black+a.draw-1)<1e-10);
+        assert.ok(Object.values(a).every(x=>Number.isFinite(x) && x>=0 && x<=1));
+        prev = pts;
+      }
+      m.play(list.indexOf(move));
+    }
+  }
 });

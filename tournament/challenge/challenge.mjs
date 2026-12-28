@@ -14,6 +14,10 @@ import {
   stage,
   check,
   version,
+  developmentMs,
+  submitWindowMs,
+  developmentClock,
+  clockLine,
   offline,
   hasExternalInterface,
 } from './match.mjs';
@@ -21,7 +25,7 @@ import {
 const file = (name) => path.join(contest, name);
 const meta = file('round.json'),
   finish = file('sealed.json');
-const limit = 3600000;
+const limit = developmentMs;
 const validRound = (round) =>
   round.version === version &&
   Number.isSafeInteger(round.start) &&
@@ -138,7 +142,7 @@ function sealed(dir) {
     entry.submitted > Date.now() + 1000 ||
     typeof entry.recovered !== 'boolean' ||
     (entry.recovered && entry.submitted < round.deadline) ||
-    entry.submitted < round.deadline - 300000 ||
+    entry.submitted < round.deadline - submitWindowMs ||
     entry.stamp > entry.submitted + 1 ||
     !isDeepStrictEqual(round.identity, entry.identity) ||
     entry.version !== version ||
@@ -207,18 +211,15 @@ function status() {
       console.log(
         '收卷进程未更新。截止时间不变，请主办方检查进程，确认已停止后运行 node challenge.mjs timer。',
       );
+    console.log(round.identity, '截止', new Date(round.deadline).toISOString());
     console.log(
-      round.identity,
-      '剩余秒数',
-      Math.max(0, Math.ceil(left / 1000)),
-      '截止',
-      new Date(round.deadline).toISOString(),
       left <= 0
         ? '请运行 node challenge.mjs submit 补封截止前版本'
         : snapshot(round)
-          ? '交卷文件已更新'
+          ? '已有有效草稿，尚未封卷。'
           : '当前未检测到有效新稿，请检查模板、大小、编码与语法',
     );
+    console.log(clockLine(round));
   }
 }
 
@@ -226,7 +227,8 @@ function checkPackage() {
   if (Number(process.versions.node.split('.')[0]) < 24) throw Error('需要 Node.js 24 或更新版本');
   if (
     !fs.existsSync(path.join(import.meta.dirname, 'assets', 'engine.js')) ||
-    ['index.html', 'assets/search-core.js', 'assets/search-data.js'].some((name) =>
+    ['index.html', 'assets/players', 'assets/arena.js', 'assets/campaign-pilot.js',
+      'assets/search-core.js', 'assets/search-data.js'].some((name) =>
       fs.existsSync(path.join(import.meta.dirname, name)),
     )
   )
@@ -288,8 +290,8 @@ async function main([cmd, ...args]) {
   if (cmd === 'submit' || cmd === 'stop') {
     const round = readRound();
     const remaining = round.deadline - Date.now();
-    if (remaining > 300000 && cmd === 'submit')
-      throw Error('最后 5 分钟才能交卷，剩余秒数 ' + Math.ceil(remaining / 1000));
+    if (cmd === 'submit' && !fs.existsSync(finish) && developmentClock(round).phase === 'develop')
+      throw Error('最后 5 分钟才能交卷。' + clockLine(round));
     if (cmd === 'submit' && remaining > 0) offline();
     finalize(round, cmd === 'stop' && remaining > 0);
     return status();

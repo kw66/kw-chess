@@ -4,11 +4,47 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {execFileSync,spawnSync}=require('node:child_process');
 const {pathToFileURL}=require('node:url');
+const fixtureWork = require('./fixture-work.cjs');
+
+test('公开包计时边界和提示一致，提前结束须继续原场，重开助手不重置时间', async () => {
+  const root=path.resolve(__dirname,'..'),dir=fixtureWork('clock-test-');
+  execFileSync('python',['-m','zipfile','-e',path.join(root,'assets/ai-chess-challenge.zip'),dir]);
+  const m=await import(pathToFileURL(path.join(dir,'match.mjs')));
+  const start=Date.now()-1996000;
+  const round={start,deadline:start+3600000,identity:['clock','test','fixture'],version:m.version};
+  assert.equal(m.developmentMs,3600000);
+  assert.equal(m.submitWindowMs,300000);
+  for (const [elapsed,phase,left] of [
+    [0,'develop',3600],[1996000,'develop',1604],[3299999,'develop',301],
+    [3300000,'submit',300],[3599999,'submit',1],[3600000,'closed',0],
+  ]) {
+    const time=m.developmentClock(round,start+elapsed);
+    assert.equal(time.phase,phase);
+    assert.equal(time.remainingSeconds,left);
+    assert.match(m.clockLine(round,start+elapsed),phase==='develop'?/禁止提前结束/:phase==='submit'?/可以交卷/:/停止开发/);
+  }
+  assert.throws(()=>m.developmentClock({...round,deadline:round.deadline+1}),/计时记录/);
+  const run=(...args)=>spawnSync(process.execPath,args,{cwd:dir,encoding:'utf8',timeout:6000});
+  assert.match(run('assistant.mjs','status').stdout,/未开赛/);
+  assert.ok(!fs.existsSync(m.contest));
+  fs.mkdirSync(m.contest);
+  const file=path.join(m.contest,'round.json');
+  m.write(file,round);
+  const again=run('assistant.mjs','start','new','new','new');
+  assert.equal(again.status,0);
+  assert.match(again.stdout,/原始截止时间/);
+  assert.match(again.stdout,/禁止提前结束/);
+  assert.deepEqual(m.read(file),round);
+  const early=run('challenge.mjs','submit');
+  assert.notEqual(early.status,0);
+  assert.match(early.stderr,/最后 5 分钟/);
+  assert.match(run('practice.mjs','--check').stdout,/裁判计时/);
+  assert.ok(!fs.existsSync(path.join(m.contest,'sealed.json')));
+});
 
 test('只封截止前快照，取消和联网拒绝打包，选手包不提供赛程',async()=>{
-  const root=path.resolve(__dirname,'..'),work=path.join(root,'work');
-  fs.mkdirSync(work,{recursive:true});
-  const dir=fs.mkdtempSync(path.join(work,'clock-test-'));
+  const root=path.resolve(__dirname,'..');
+  const dir=fixtureWork('clock-test-');
   execFileSync('python',['-m','zipfile','-e',path.join(root,'assets/ai-chess-challenge.zip'),dir]);
   const {version,contest,write,read,digest,stage}=await import(pathToFileURL(path.join(dir,'match.mjs')));
   const run=(args,code)=>{
@@ -45,9 +81,8 @@ test('只封截止前快照，取消和联网拒绝打包，选手包不提供�
 
 
 test('截止前写到一半的文件不覆盖上一份完整快照，检查语法时不会执行代码', async()=>{
-  const root=path.resolve(__dirname,'..'),work=path.join(root,'work');
-  fs.mkdirSync(work,{recursive:true});
-  const dir=fs.mkdtempSync(path.join(work,'snapshot-test-'));
+  const root=path.resolve(__dirname,'..');
+  const dir=fixtureWork('snapshot-test-');
   execFileSync('python',['-m','zipfile','-e',path.join(root,'assets/ai-chess-challenge.zip'),dir]);
   const {version,contest,stage,read,write}=await import(pathToFileURL(path.join(dir,'match.mjs')));
   const run=(...args)=>execFileSync(process.execPath,['challenge.mjs',...args],{cwd:dir,encoding:'utf8',timeout:8000});

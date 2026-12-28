@@ -1443,6 +1443,7 @@ function renderEmbeddedMatch(scene) {
   const liveHint = getDefaultLiveHint(scene);
   const classic = getMatchConfig(scene).mode === 'classic';
   const side = scene.practice ? practice.side : getPlayerSideForDay(scene.day);
+  const opponent = scene.practice && practiceGuest(practice);
   const meRed = side==='red';
 
   return `
@@ -1469,7 +1470,7 @@ function renderEmbeddedMatch(scene) {
           <button type="button" class="nav-btn secondary compact" data-action="exit-match" data-idle-label="${exitLabel}">${icon(scene.practice ? 'home' : 'story')}${exitLabel}</button>
         </div>
       </div>
-      <div class="story-game-side" data-classic="${classic}" data-side="${side}" data-turn="red" data-soul="${scene.pieceKey||''}">
+      <div class="story-game-side" data-classic="${classic}" data-side="${side}" data-turn="red" data-soul="${scene.pieceKey||''}" data-guest="${opponent?.id||''}">
         <div class="story-game-meta">
           <span>${scene.matchTitle}</span>
           <strong>${metaLabel}</strong>
@@ -1478,16 +1479,18 @@ function renderEmbeddedMatch(scene) {
         <section class="story-side-card story-winrate" aria-label="局势估计 · 我方">
           <div class="opponents">
             <div data-player="${side}">${SceneSound.face('我','grit')}<span>你<small>${meRed?'红':'黑'}方</small></span></div>
-            <div class="estimate" title="预计得分按我方胜率加一半和棋率计算。"><strong id="story-player-pct">${DEFAULT_MATCH_PROGRESS.playerPct}%</strong><span>我方得分率</span><b class="result-seal"></b></div>
-            <div data-player="${meRed?'black':'red'}">${scene.practice?ChessRoster.face(ChessRoster.house):SceneSound.face('机','grit')}<span>${scene.practice?'弈衡':'大肥鱼'}<small>${meRed?'黑':'红'}方</small></span></div>
+            <div class="estimate" title="预计得分按我方胜率加一半和棋率计算。"><button type="button" class="explain-score" aria-controls="score-notes" aria-expanded="false" data-action="explain-score" disabled><strong id="story-player-pct">—</strong><span>我方得分率<em aria-hidden="true">i</em></span></button><b class="result-seal"></b></div>
+            <div data-player="${meRed?'black':'red'}">${scene.practice?ChessRoster.face(opponent||ChessRoster.house):SceneSound.face('机','grit')}<span>${scene.practice?(opponent||ChessRoster.house).name:'大肥鱼'}<small>${meRed?'黑':'红'}方</small></span></div>
           </div>
           <div class="story-winrate-track" aria-hidden="true">
             <div id="story-player-fill" class="story-player-fill" style="width:${DEFAULT_MATCH_PROGRESS.playerPct}%"></div>
           </div>
           <div class="story-outcome" hidden title="按当前棋面预测，未计入个人棋力。"><span>我胜 <b></b></span><span>和棋 <b></b></span><span>对手胜 <b></b></span></div>
+          <div class="score-notes" id="score-notes" hidden><b></b><p>胜率加一半和棋率，用取整前的数值计算。</p><p></p></div>
           ${SoulStage.rosterButton(scene)}
         </section>
 
+        ${opponent?`<div class="guest-error" role="status" hidden>${opponent.name} 计算中断<button data-game-command="retry-guest">重试</button></div>`:''}
         ${SoulStage.stageLine(scene)}
         <div class="recent-plies" hidden><span>${icon('review')}回看</span>
           ${[0,1].map(()=>'<button type="button" data-action="recent-move" hidden><small></small><b></b></button>').join('')}
@@ -1561,7 +1564,9 @@ function gameRuleParams(config) {
 function buildGameSrc(scene) {
   const config = getMatchConfig(scene);
   const params = gameRuleParams(config);
-  params.set('ui','review3');
+  params.set('ui','season2');
+  const guest = scene.practice && practiceGuest(practice);
+  if (guest) params.set('guest',guest.id);
   params.set('levelId', String(config.levelId));
   params.set('ai', '1');
   params.set('aiSide', config.aiSide);
@@ -1573,7 +1578,8 @@ function buildGameSrc(scene) {
   }
   params.set('aiStrength', config.aiStrength || 'story');
   const saved=GameSeat.get(scene);
-  const tail=saved?'#seat='+saved.line+'&open='+saved.opening:'';
+  const tail=saved?'#seat='+saved.line+'&open='+saved.opening+
+    (MatchAlbum.resumeMeter(saved.meter,parseInt(saved.line.slice(-2),36))?'&meter='+encodeURIComponent(saved.meter):''):'';
   return `./index-legacy.html?${params.toString()}${tail}`;
 }
 
@@ -1613,7 +1619,7 @@ function getMatchConfig(scene) {
     const playerUpgrades = getHandicapEnabledKeys(disabled);
     return {
       levelId: 110,
-      mode: 'mixed',
+      mode: disabled.length ? 'mixed' : 'kw',
       aiStrength: 'story',
       playerSide: 'red',
       aiSide: 'black',
@@ -2010,9 +2016,28 @@ function updateMatchStatusPanel(data) {
     warning.querySelector('button').textContent=!t?'看威胁':t.number<t.total?'下一条':'收起';
     warning.classList.toggle('urgent',data.danger==='fatal');
   }
-  if (data.turnText) setText('#story-turn-text', data.aiThinking && !data.gameOver ? 'AI 思考中' : data.turnText);
+  const retry=side.querySelector('.guest-error');
+  if(retry)retry.hidden=!data.guestError||data.gameOver;
+  const guest=side.dataset.guest&&ChessRoster.get(side.dataset.guest);
+  if (data.turnText) setText('#story-turn-text', data.aiThinking && !data.gameOver ? (guest?.name||'AI')+' 思考中' : data.turnText);
   if (data.roundText) setText('#story-round-text', data.gameOver ? `共 ${data.plies} 手` : data.roundText);
   if (data.gameOver) setText('.hint-caption','本局小结');
+}
+
+function explainEstimate(data, black) {
+  const delta = Number.isFinite(data.former) && data.plies ?
+    (data.redPct - data.former) * (black ? -1 : 1) : null;
+  const text = delta === null ? '当前局势' : !delta ? '这一手后，我方得分率不变' :
+    '这一手后，我方得分率' + (delta > 0 ? '上升 ' : '下降 ') + Math.abs(delta) + ' 个百分点';
+  if (data.signal === 'draw') return [text,'这条变化可以守和。棋局仍按实际落子结算。'];
+  if (data.signal === 'ending' && Number.isInteger(data.finishIn) && data.finishIn > 0) {
+    const side = data.redPct > 50 ? '红方' : '黑方';
+    return [text,'残局库显示，'+side+'有望在 '+data.finishIn+' 手内取胜。双方每次落子都算一手。'];
+  }
+  if (data.signal === 'ending') return [text,'当前棋面已查到残局库中的取胜路线，仍要走到实际失将。'];
+  if (data.signal === 'attack') return [text,'快算发现杀棋机会。只要将帅还在，就能继续应对。'];
+  const source = data.depth ? '快算至 '+data.depth+' 手。' : '暂按盘面估计。';
+  return [text,source+'参考 AI 自对弈，未计入个人战绩。'];
 }
 
 function updateMatchProgressPanel(data) {
@@ -2034,7 +2059,22 @@ function updateMatchProgressPanel(data) {
   SceneSound.swing(playerPct,data.plies||0,data.moves?.at(-1),data.ended);
   setText('#story-player-pct', `${playerPct}%`);
   const meter=app.querySelector('.opponents .estimate');
-  if(meter)meter.title = (data.depth ? '快算 '+data.depth+' 手。' : '')+'我方胜率加一半和棋率，按未取整的预测计算。';
+  if (meter) {
+    meter.title = (data.depth ? '快算至 '+data.depth+' 手。' : '')+'预计得分率等于我方胜率加一半和棋率，用取整前的数值计算。';
+    const trigger = meter.querySelector('.explain-score');
+    if (trigger) {
+      trigger.disabled = !!data.ended;
+      trigger.setAttribute('aria-label','我方预计得分率 '+playerPct+'%，查看估算依据');
+      const box = app.querySelector('#score-notes');
+      const [change, detail] = explainEstimate(data, black);
+      box.querySelector('b').textContent = change;
+      box.querySelector('p:last-child').textContent = detail;
+      if (data.ended) {
+        box.hidden = true;
+        trigger.setAttribute('aria-expanded','false');
+      }
+    }
+  }
   const fill = document.querySelector('#story-player-fill');
   if (fill) fill.style.width = `${playerPct}%`;
 }
@@ -2212,6 +2252,12 @@ function bindEvents() {
       const button = event.target.closest('[data-action], [data-game-command]');
       if (!button || !app.contains(button)) return;
       if (button.disabled) return;
+      if (button.dataset.action === 'explain-score') {
+        const box = app.querySelector('#score-notes');
+        box.hidden = !box.hidden;
+        button.setAttribute('aria-expanded', String(!box.hidden));
+        return;
+      }
       if (button.dataset.gameCommand) {
         if(['undo','restart'].includes(button.dataset.gameCommand)){
           BoardAudio.stop();

@@ -495,3 +495,62 @@
     font-size: 15px;
   }
 }
+
+
+/* On a phone keep the three probabilities beside the dialogue. Give
+   actionable hints and check warnings priority while choosing a move. */
+@media (max-width: 760px) {
+  .story-game-side .story-side-card.story-winrate {
+    order: -1;
+    gap: 8px;
+  }
+  .story-game-side .soul-voice {
+    order: -2;
+  }
+  .story-game-side .check-warning,
+  .story-game-side .game-verdict {
+    order: -3;
+  }
+  .story-game-side.piece-picked .story-hint-card {
+    order: -4;
+  }
+}
+
+.story-winrate .explain-score {
+  display: block;
+  min-width: 86px;
+  padding: 0 2px;
+  background: transparent;
+  border: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.story-winrate .explain-score em {
+  display: inline-grid;
+  place-items: center;
+  margin-inline-start: 3px;
+  font: 700 11px/1 Georgia, serif;
+  width: 13px;
+  height: 13px;
+  border: 1px solid #a78552;
+  border-radius: 50%;
+  color: #856336;
+}
+.story-winrate .explain-score:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: #b4771610;
+  outline: 1px solid #d8b26e;
+}
+.story-winrate .score-notes {
+  border-top: 1px solid #e2c799;
+  padding-top: 7px;
+  color: #6e4c2c;
+  font: 500 13px/1.6 var(--body);
+}
+.story-winrate .score-notes p { margin: 4px 0 0; }
+.story-game-side[data-turn="over"] .score-notes { display: none; }
+@media (max-width: 380px) {
+  .story-winrate .explain-score { min-width: 74px; padding: 0; }
+  .story-winrate .explain-score span { font-size: 11px; }
+}

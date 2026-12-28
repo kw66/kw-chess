@@ -240,6 +240,16 @@ const MatchAlbum = (() => {
     const highlight = moments.sort((a, b) => b.priority - a.priority || b.ply - a.ply)[0] || null;
     return { frames, moves, side, classic: rules._CLASSIC, over: true, archived: true, highlight };
   }
-  return { encode, rebuild, caption, trail, skill, endpoints, glyph, lostLayers };
+  // A restored move already has a rounded score in its final two characters.
+  // Keep its breakdown for display only. No board or search state is restored.
+  function resumeMeter(value, redPct) {
+    if (typeof value !== 'string' || !Number.isInteger(redPct) || redPct<1 || redPct>99 ||
+        !/^(?:\d{1,3},){4}(?:search|static|attack|draw)$/.test(value)) return;
+    const parts=value.split(',');
+    const [red,draw,black,depth]=parts.slice(0,4).map(Number);
+    if (red+draw+black!==100 || depth>200 || Math.abs(red+draw/2-redPct)>1) return;
+    return {redPct,wdl:{red,draw,black},depth,signal:parts[4]};
+  }
+  return { encode, rebuild, caption, trail, skill, endpoints, glyph, lostLayers, resumeMeter };
 })();
 if (typeof module !== 'undefined') module.exports = MatchAlbum;

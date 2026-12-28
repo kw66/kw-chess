@@ -1155,7 +1155,23 @@ function createAI(exhibition) {
   // Two self-play profiles for the exhibition board only. Both search the same rules.
   const config=_KW && exhibition==='attack' ? {mix:1.23,tempo:46,awake:[0,0,1130,1170,835,550,380,135],pressure:25,major:8}
     : _KW && exhibition==='center' ? {mix:1.24,tempo:38,awake:[0,0,1130,1170,835,590,402,226],pressure:9,major:6} : undefined;
-  return create({genAll,applyMove,initBoard,enemy,wouldLeaveOwnerUnsafe,assessKingDanger,_CLASSIC,_MODE},data(),config);
+  // HTTP games need the evaluator right away. Its table references must
+  // remain valid when the endgame files arrive later, including while pondering.
+  const training = data();
+  const classicPending = _CLASSIC && !training.endings;
+  const awakePending = _KW && !training.lastUnits;
+  if (classicPending) training.endings = {};
+  if (awakePending) training.lastUnits = {};
+  const ai = create({genAll,applyMove,initBoard,enemy,wouldLeaveOwnerUnsafe,assessKingDanger,_CLASSIC,_MODE},training,config);
+  ai.attachEndgames = () => {
+    if (classicPending && typeof gameClassicEndings === 'function')
+      Object.assign(training.endings, gameClassicEndings());
+    if (awakePending && typeof gameAwakeData === 'function')
+      Object.assign(training.lastUnits, gameAwakeData().lastUnits);
+    if (!_CLASSIC && !training.tables && typeof gamePalaceData === 'function')
+      training.tables = gamePalaceData().tables;
+  };
+  return ai;
 }
 
 return {
@@ -1168,22 +1184,25 @@ if (typeof module !== "undefined") module.exports = createXiangqi;
 // Package exactly the same engine, searcher, data and handler there.
 // The spectator iframe only renders. Load search data in the host that
 // actually needs it, with one pending request per script (including file:).
-function searchParts(mode, analysisOnly = false) {
+function searchParts(mode, analysisOnly = false, opening = false) {
   const names = ['search-core', 'search-data'];
-  if (mode === 'classic') names.push('search-classic');
-  else {
-    names.push(mode === 'mixed' ? 'search-mixed' : 'search-awake');
-    if (!analysisOnly) names.push('search-palace');
+  if (mode === 'classic') {
+    names.push('search-classic');
+    if (!opening) names.push('search-classic-endings');
+  } else {
+    if (mode === 'mixed') names.push('search-mixed');
+    else if (!opening) names.push('search-awake');
+    if (!analysisOnly && !opening) names.push('search-palace');
   }
   return names;
 }
 const searchLoads = new Map();
-function loadSearchAssets(mode, analysisOnly = false) {
-  return Promise.all(searchParts(mode, analysisOnly).map(name => {
+function loadSearchAssets(mode, analysisOnly = false, opening = false) {
+  return Promise.all(searchParts(mode, analysisOnly, opening).map(name => {
     if (!searchLoads.has(name)) {
       const pending = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = './assets/' + name + '.js?v=' + (name === 'search-core' ? 'wdl2' : 'match2');
+        script.src = './assets/' + name + '.js?v=' + (name.startsWith('search-classic') ? 'late1' : name === 'search-core' ? 'wdl2' : 'match2');
         script.onload = resolve;
         script.onerror = () => {
           searchLoads.delete(name);
@@ -1197,17 +1216,64 @@ function loadSearchAssets(mode, analysisOnly = false) {
     return searchLoads.get(name);
   }));
 }
+// Only the playing worker uses the learned policy. Replays and the meter keep
+// their own evaluator. On file://, dependencies have to be in the blob itself.
+// Select once from the starting position. Captures must not change the model mid-game.
+function campaignVariant(rules) {
+  if (rules._MODE !== 'mixed') return rules._MODE;
+  const pieces = rules.initBoard().flat().filter(Boolean);
+  if (pieces.every(p => p.upgraded !== false)) return 'kw';
+  const active = pieces.filter(p => p.upgraded !== false);
+  if (active.length && active.every(p => p.owner === active[0].owner && p.type === active[0].type)) {
+    return active[0].type === 'H' ? 'solo' : 'first';
+  }
+  const horses = pieces.filter(p => p.type === 'H');
+  const fullyAwake = side => horses.filter(p => p.owner === side && p.upgraded !== false).length === 2;
+  const dormant = side => horses.every(p => p.owner !== side || p.upgraded === false);
+  if ((fullyAwake('red') && dormant('black')) || (fullyAwake('black') && dormant('red'))) return 'horse';
+  return 'mixed';
+}
+
+function campaignParts(mode, query = location.search) {
+  if (mode === 'mixed') mode = campaignVariant(createXiangqi(query));
+  const net = {kw:'awake', mixed:'mixed', classic:'classic', horse:'horse', first:'first', solo:'solo'}[mode];
+  return net ? ['campaign-pilot', 'campaign-' + net] : [];
+}
+function loadCampaignParts(mode) {
+  if (location.protocol !== 'file:' || typeof Worker === 'undefined') return Promise.resolve();
+  const parts = campaignParts(mode);
+  // file:// workers cannot fetch an optional compressed file later.
+  if (parts.includes('campaign-awake')) parts.push('campaign-rook', 'campaign-duels');
+  return Promise.all(parts.map(name => new Promise(resolve => {
+    const script = document.createElement('script');
+    script.onload = script.onerror = () => resolve();
+    script.src='./assets/'+name+'.js?v=tactic2';
+    document.head.append(script);
+  })));
+}
 function startSearchWorker(query) {
   if (location.protocol !== 'file:') {
     const params = new URLSearchParams(query);
-    params.set('v','match2');
+    params.set('v','tactic2');
+    if (params.get('ai') === '1' && !params.has('spectate') && !params.has('exhibition'))
+      params.set('deferTables', '1');
     return new Worker('./assets/search-worker.js?'+params);
   }
   const extras = [typeof gameClassicData==='function'&&gameClassicData,
+    typeof gameClassicEndings==='function'&&gameClassicEndings,
     typeof gameMixedData==='function'&&gameMixedData,
     typeof gameAwakeData==='function'&&gameAwakeData,
     typeof gamePalaceData==='function'&&gamePalaceData].filter(Boolean);
-  const body = [createXiangqi,createBoardSearch,...extras,gameSearchData,installSearchHandler]
+  const campaign = [typeof StreamPlayer==='function'&&StreamPlayer,
+    typeof campaignComputer==='function'&&campaignComputer,
+    typeof createCampaignPilot==='function'&&createCampaignPilot,
+    typeof awakeCampaignNet==='function'&&awakeCampaignNet,
+    typeof mixedCampaignNet==='function'&&mixedCampaignNet,
+    typeof classicCampaignNet==='function'&&classicCampaignNet,
+    typeof horseCampaignNet==='function'&&horseCampaignNet,
+    typeof campaignRookTable==='function'&&campaignRookTable,
+    typeof campaignDuelTable==='function'&&campaignDuelTable].filter(Boolean);
+  const body = [createXiangqi,createBoardSearch,campaignVariant,...extras,...campaign,gameSearchData,installSearchHandler]
     .map(f=>f.toString()).concat('installSearchHandler(' + JSON.stringify(query) + ');').join('\n');
   return createBlobWorker(body);
 }
@@ -1232,13 +1298,35 @@ function createBlobWorker(body) {
     throw error;
   }
 }
-function installSearchHandler(query) {
+function installSearchHandler(query, fetchTables) {
   const rules=createXiangqi(query);
-  const ai=rules.createAI(rules._urlParams.get('exhibition'));
+  const profile=rules._urlParams.get('exhibition');
+  const variant = campaignVariant(rules);
+  // Classic consults its opening book. The other campaign players only
+  // need the second engine for analysis, missed assets or specialized endings.
+  const defer = !profile && ['kw','mixed','horse','first','solo'].includes(variant)
+    && typeof createCampaignPilot === 'function';
+  let evaluator;
+  const build = () => evaluator ??= rules.createAI(profile);
+  const base = defer ? build : build();
+  // The first unlock has dedicated weights and uses the mixed search rules.
+  const ai = !profile && typeof createCampaignPilot === 'function'
+    ? createCampaignPilot(rules, base, ['first','solo'].includes(variant) ? 'mixed' : variant) : base;
   const key=(b,turn)=>JSON.stringify([turn,b.map(row=>row.map(p=>p&&[p.type,p.owner,p.layer,p.groups,p.upgraded]))]);
+  // Repetition and remaining plies depend on how the position was reached.
+  const route = h => h.map(x => key(x.board, x.turn)).join('|');
   let predicted=null;
   self.onmessage=async ({data})=>{
     const {board,turn,time,history=[],kind,id}=data;
+    if (fetchTables && (kind === 'analyze' || board.flat().filter(Boolean).length <= 14)) {
+      // The page starts warming these URLs earlier. If they are unavailable
+      // the evaluator still handles all legal moves, without a table shortcut.
+      try {
+        fetchTables();
+        evaluator?.attachEndgames?.();
+      } catch { /* optional endgame resources */ }
+      fetchTables = null;
+    }
     // The spectator uses a dedicated neutral worker. No opening shortcut,
     // style bias, cached prediction or early return on the sole safe move.
     if(kind==='analyze'){
@@ -1249,7 +1337,7 @@ function installSearchHandler(query) {
     if(kind==='predict'){
       predicted=null;
       // Do not assume the player's move. Search one likely continuation during idle time.
-      const move=await ai.bestMoveAsync(board,turn,180,history);
+      const move=await ai.bestMoveAsync(board,turn,180,history,undefined,{matchLimit:data.matchLimit});
       if(!move)return postMessage({id,kind:'idle'});
       const sim=rules.applyMove(board,move.srcCol,move.srcRow,move);
       if(sim.kingCaptured)return postMessage({id,kind:'idle'});
@@ -1262,13 +1350,20 @@ function installSearchHandler(query) {
         sent=true;
         postMessage({kind:'expect',id,move});
       };
-      const response=await ai.bestMoveAsync(sim.board,next,1280,[...history,{board,turn}],undefined,{adaptive:true,book:true,report});
+      // The board keeps a sliding window of 360 positions. Forecast the same window.
+      const nextHistory=(history.length===360?history.slice(1):history).concat({board,turn});
+      const response=await ai.bestMoveAsync(sim.board,next,1280,nextHistory,undefined,{adaptive:true,book:true,report,matchLimit:data.matchLimit});
       if(!response)return postMessage({id,kind:'idle'});
-      predicted={key:key(sim.board,next),ply:(data.ply??history.length)+1,response,stats:ai.searchStats()};
+      predicted={key:key(sim.board,next),path:route(nextHistory),limit:data.matchLimit,
+        ply:(data.ply??history.length)+1,response,stats:ai.searchStats()};
       postMessage({kind:'forecast',id,move,response,stats:ai.searchStats()});
       return;
     }
-    const hit=predicted?.ply===(data.ply??history.length)&&predicted.key===key(board,turn);
+    const hit=predicted?.ply===(data.ply??history.length)&&predicted.key===key(board,turn)
+      &&predicted.limit===data.matchLimit&&predicted.path===route(history);
+    // A cached evaluation can depend on repetition and the remaining
+    // plies even when a later position happens to agree with a guessed branch.
+    if (predicted && !hit) ai.clearTT?.();
     const warm=hit?predicted:null;
     predicted=null;
     // Leave the host a completed iteration if a slow device hits the absolute deadline.
@@ -1284,10 +1379,190 @@ function installSearchHandler(query) {
       report(warm.response,warm.stats);
     }
     const move=await ai.bestMoveAsync(board,turn,remaining,history,undefined,{
-      warm:hit,adaptive:playing,book:playing,report,matchLimit:data.matchLimit
+      warm:hit,carried:playing?warm:null,adaptive:playing,book:playing,report,matchLimit:data.matchLimit
     });
     const stats=ai.searchStats();
     if(playing&&warm)stats.ponderDepth=warm.stats.depth;
     postMessage(playing?{kind,id,move,hit,stats}:move);
   };
 }
+
+// In the awakened game a rook can push its own king outside the palace.
+// The ordinary endgame tables contain only the continuations that start
+// inside it. A rare, already displaced position may need a different file.
+// Only the board requests it, after reaching the relevant piece combination.
+function createRookEndings({ genAll, applyMove, enemy, inPalace }, load) {
+  const readTable = load || fetchDistances;
+  let current = null, pending = null;
+  const retryAfter = new Map();
+  const kinds = 'HCBAP';
+
+  function fetchDistances(key) {
+    if (typeof document === 'undefined' || typeof DecompressionStream !== 'function') return;
+    return new Promise(resolve => {
+      const tag = document.createElement('script');
+      tag.src = './assets/rook-endings/' + key + '.js?v=1';
+      tag.async = true;
+      tag.onload = tag.onerror = () => {
+        tag.remove();
+        resolve(tag.rookData);
+      };
+      document.head.append(tag);
+    });
+  }
+
+  // The direct index stores both turns with at most three pieces. For four,
+  // only the defending turn is stored. The other turn costs one legal ply.
+  async function unpack(key) {
+    const row = await readTable(key);
+    if (!row || row[0] !== key || !/^[0-3]{4}$/.test(row[1]) || new Set(row[1]).size !== 4)
+      return null;
+    const decoded = atob(row[2]), bytes = new Uint8Array(decoded.length);
+    for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+    const raw = new Int8Array(await new Response(stream).arrayBuffer());
+    if (raw.length !== 4217400) return null;
+    let size = 1;
+    const stride = [];
+    for (const axis of [...row[1]].reverse()) {
+      stride[axis] = size;
+      size *= [50, 9, 90, 90][axis];
+    }
+    return { key, raw, stride };
+  }
+
+  function ready(key, side) {
+    if (current?.side !== side) return;
+    if (current.key === key) return current;
+    if (current.lower?.key === key) return current.lower;
+  }
+
+  function material(board) {
+    const units = board.flat().filter(Boolean);
+    if (units.length < 3 || units.length > 4 || units.some(p => !p.upgraded)) return;
+    const rook = units.find(p => p.type === 'R');
+    const guard = units.find(p => kinds.includes(p.type));
+    if ((rook && rook.layer !== 1) || (guard && guard.layer !== 1)) return;
+    if ((!rook && !guard) || (rook && guard && rook.owner === guard.owner)) return;
+    const side = rook?.owner || enemy(guard.owner);
+    const king = units.find(p => p.type === 'K' && p.owner === side);
+    const other = units.find(p => p.type === 'K' && p.owner !== side);
+    if (!king || !other || units.length !== 2 + Number(!!rook) + Number(!!guard)) return;
+    if (king.layer > (guard ? 2 : 3) || other.layer > (rook ? 1 : 2)) return;
+    if (board.some((row,y) => row.some((p,x) => p === other && !inPalace(x,y,other.owner)))) return;
+    const outside = board.some((row,y) => row.some((p,x) => p === king && !inPalace(x,y,side)));
+    // A bare opposing king is already covered by the normal player. Keep
+    // the present file after an exchange, without loading a new table.
+    const key = guard ? guard.type + '-' + king.layer : current?.key;
+    if (!key || (!outside && !ready(key, side))) return;
+    return { key, side, outside };
+  }
+
+  function prepare(board) {
+    const cfg = material(board);
+    if (!cfg || ready(cfg.key, cfg.side)) return;
+    if (retryAfter.get(cfg.key) > Date.now()) return;
+    if (pending?.key === cfg.key && pending.side === cfg.side) return pending.task;
+    const req = { ...cfg };
+    pending = req;
+    // An advisor or elephant wave can take a layer without leaving the
+    // board. A two-layer king can therefore need both tables on one ply.
+    const canDamage = req.key === 'A-2' || req.key === 'B-2';
+    const lower = canDamage ? unpack(req.key[0] + '-1') : null;
+    req.task = Promise.all([unpack(req.key), lower]).then(([data, second]) => {
+      if (pending === req && data && (!canDamage || second))
+        current = { ...data, side: req.side, lower: second && { ...second, side: req.side } };
+    }).catch(() => {
+      // Missing data or codecs leave the normal search available.
+    }).finally(() => {
+      if (pending !== req) return;
+      if (!ready(req.key, req.side)) retryAfter.set(req.key, Date.now() + 30000);
+      pending = null;
+    });
+    return req.task;
+  }
+
+  function address(board, turn, table) {
+    const { key, side, raw } = table;
+    let k, z, x, y, hp, ep;
+    for (let row = 0; row < 10; row++) for (let col = 0; col < 9; col++) {
+      const p = board[row][col];
+      if (!p) continue;
+      const sq = (side === 'red' ? row : 9 - row) * 9 + col;
+      if (p.type === 'K') {
+        if (p.owner === side) { k = sq; hp = p.layer; }
+        else { z = sq; ep = p.layer; }
+      } else if (p.type === 'R' && p.owner === side && p.layer === 1) x = sq;
+      else if (p.type === key[0] && p.owner !== side && p.layer === 1) y = sq;
+      else return;
+    }
+    if (k === undefined || z === undefined || !inPalace(z % 9, Math.floor(z / 9), 'black')) return;
+    if (k % 9 > 4) {
+      const mirror = i => i + 8 - 2 * (i % 9);
+      k = mirror(k); z = mirror(z);
+      if (x !== undefined) x = mirror(x);
+      if (y !== undefined) y = mirror(y);
+    }
+    const f = Number(x !== undefined) + 2 * Number(y !== undefined);
+    if (hp < 1 || hp > 3 - (f >> 1) || ep < 1 || ep > 2 - (f & 1)) return;
+    const kr = Math.floor(k / 9) * 5 + k % 9;
+    const kb = Math.floor(z / 9) * 3 + z % 9 - 3;
+    if (f === 3) {
+      const view = hp === Number(key[2]) ? table : hp === 1 ? table.lower : null;
+      if (!view) return;
+      if (turn === side) return null;
+      const { stride } = view;
+      return view.raw[572400 + kr*stride[0] + kb*stride[1] + x*stride[2] + y*stride[3]];
+    }
+    let i = (((hp - 1) * (2 - (f & 1)) + ep - 1) * 50 + kr) * 9 + kb;
+    if (f & 1) i = 90 * i + x;
+    if (f & 2) i = 90 * i + y;
+    return raw[[0, 5400, 248400][f] + 2 * i + Number(turn !== side)];
+  }
+
+  function pick(board, turn, history = []) {
+    if (!current) return;
+    const cfg = material(board);
+    if (!cfg || !ready(cfg.key, cfg.side)) return;
+    const short = b => b.flat().map(p => p ? p.owner[0]+p.type+p.layer : '.').join('');
+    const seen = new Map();
+    for (const h of history) if (h.turn !== turn && h.board.flat().filter(Boolean).length <= 4) {
+      const id = short(h.board);
+      seen.set(id, (seen.get(id) || 0) + 1);
+    }
+    function solve(b, side, root) {
+      const known = address(b, side, current);
+      if (known === undefined) return;
+      if (!root && known !== null) return { distance: known };
+      const next = enemy(side);
+      let best;
+      for (const move of genAll(b, side)) {
+        const r = applyMove(b, move.srcCol, move.srcRow, move);
+        let distance;
+        if (r.kingCaptured) distance = r.kingCaptured === 'draw' ? 0 : r.kingCaptured === next ? 1 : -1;
+        else {
+          const reply = solve(r.board, next, false);
+          if (!reply) return;
+          const v = reply.distance;
+          distance = v ? -v - Math.sign(v) : 0;
+        }
+        const score = Math.sign(distance) * (30000 - Math.abs(distance));
+        const visits = root && !score ? seen.get(short(r.board)) || 0 : 0;
+        if (!best || score > best.score || (score === best.score && visits < best.visits))
+          best = { score, distance, move, visits };
+      }
+      // Check that the best legal action agrees with the stored result.
+      if (!best || (known !== null && best.distance !== known)) return;
+      return best;
+    }
+    const best = solve(board, turn, true);
+    if (!best) return;
+    const { move, score, distance } = best;
+    return { move, stats: { score, depth: 0, nodes: 0, distance: Math.abs(distance),
+      reason: score ? 'endgame' : 'hold', source: 'displaced-king' } };
+  }
+
+  return { prepare, pick };
+}
+
+if (typeof module !== 'undefined') module.exports.createRookEndings = createRookEndings;
