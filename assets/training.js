@@ -1,3 +1,6 @@
+// Old local games, branches and imported practice records can still refer to the former built-in seat.
+const trainingSeatId = (id) => (id === 'house' ? 'story' : id);
+
 // A line belongs to the practice room. Only moves, never a board or a
 // worker result, can enter it. Seeking does not erase the continuation.
 function createTrainingLine(rules, data = {}) {
@@ -11,7 +14,8 @@ function createTrainingLine(rules, data = {}) {
     }
     return m;
   }
-  const names = (ids, n) => Array.from({ length: n }, (_, i) => (typeof ids?.[i] === 'string' ? ids[i] : ''));
+  const names = (ids, n) =>
+    Array.from({ length: n }, (_, i) => (typeof ids?.[i] === 'string' ? trainingSeatId(ids[i]) : ''));
   let game = rebuild(data.moves ?? []);
   let playedBy = names(data.playedBy, game.moves.length);
   let cursor = Number.isInteger(data.cursor)
@@ -117,7 +121,6 @@ const TrainingRoom = (() => {
   const modeName = (mode) => (mode === 'classic' ? '传统象棋' : '七魂全开');
   const roster = (mode) => [
     human,
-    ChessRoster.house,
     ChessRoster.story,
     ...(mode === 'kw' ? ChessRoster.list : []),
   ];
@@ -129,7 +132,11 @@ const TrainingRoom = (() => {
   // replay may cross between the two screens without losing seat changes.
   function recordDetails(mode, length, info) {
     const ids = new Set(roster(mode).map((p) => p.id));
-    const seat = (id) => (ids.has(id) ? id : 'human');
+    const known = (id) => {
+      const key = trainingSeatId(id);
+      return ids.has(key) ? key : '';
+    };
+    const seat = (id) => known(id) || 'human';
     if (
       !Number.isInteger(info.cursor) ||
       info.cursor < 0 ||
@@ -142,7 +149,7 @@ const TrainingRoom = (() => {
       cursor: info.cursor,
       view: info.view === 'black' ? 'black' : 'red',
       controllers: { red: seat(info.controllers?.red), black: seat(info.controllers?.black) },
-      playedBy: info.playedBy.map((id) => (ids.has(id) ? id : '')),
+      playedBy: info.playedBy.map(known),
     };
   }
   function fromGame(mode, moves, players, cursor, metadata) {
@@ -165,7 +172,7 @@ const TrainingRoom = (() => {
     const engine = createXiangqi('?mode=' + mode);
     const list = roster(mode);
     const player = (id) => list.find((p) => p.id === id);
-    const seat = (id) => player(id)?.id || 'human';
+    const seat = (id) => player(trainingSeatId(id))?.id || 'human';
     const controllers = { red: seat(data.controllers?.red), black: seat(data.controllers?.black) };
     const line = createTrainingLine(engine, data);
     return { mode, engine, list, player, controllers, line, view: data.view === 'black' ? 'black' : 'red' };
@@ -770,15 +777,7 @@ const TrainingRoom = (() => {
         if (!worker) {
           worker = guest
             ? ChessRoster.worker(who)
-            : startSearchWorker(
-                '?mode=' +
-                  mode +
-                  (hint
-                    ? '&exhibition=coach'
-                    : who === 'story'
-                      ? '&aiStrength=story'
-                      : '&aiStrength=practice'),
-              );
+            : startSearchWorker('?mode=' + mode + (hint ? '&exhibition=coach' : '&aiStrength=story'));
           workers.set(key, worker);
         }
         activeWorker = worker;
@@ -841,7 +840,7 @@ const TrainingRoom = (() => {
             '<span><b>' +
             p.name +
             '</b><small>' +
-            (p.id === 'house' ? '内置棋手' : p.id === 'story' ? '剧情 AI' : p.edition) +
+            (p.id === 'story' ? '剧情 AI' : p.edition) +
             '</small></span>' +
             (controllers[side] === p.id ? icon('check') : '') +
             '</button>',
@@ -855,8 +854,8 @@ const TrainingRoom = (() => {
           choices +
           '</div>' +
           '<p class="tr-foot">' +
-          (mode === 'classic' ? '参赛棋手只下七魂全开。' : '左右两边可以选同一位棋手。') +
-          ' 换人保留当前局面。</p>',
+          (mode === 'classic' ? '参赛棋手只下七魂全开。' : '红黑双方可选同一棋手。') +
+          '换人保留局面。</p>',
       );
       for (const b of popup.querySelectorAll('[data-choose]'))
         b.onclick = () => {
@@ -901,7 +900,7 @@ const TrainingRoom = (() => {
           b.setAttribute('aria-pressed', String(b.dataset.rules === mode));
         popup.querySelector('.tr-foot').textContent =
           (mode === 'classic'
-            ? '传统象棋只支持玩家、弈衡和大肥鱼。原参赛棋手席位将改由玩家控制。'
+            ? '传统象棋只支持玩家和大肥鱼。原参赛棋手席位将改由玩家控制。'
             : '红方先行，保留当前棋手和棋盘方向。') +
           (session.line.moves.length ? ' 新局将替换这份练习。' : '');
       };
@@ -970,7 +969,7 @@ const TrainingRoom = (() => {
       if (saved && saved.line.length <= 1600) {
         const copy = MatchAlbum.rebuild(createXiangqi('?mode=' + saved.mode), saved.line, saved.side);
         if (copy) {
-          const rival = practiceGuest(saved) || ChessRoster.house;
+          const rival = practiceGuest(saved) || ChessRoster.story;
           const names = saved.side === 'red' ? [human.name, rival.name] : [rival.name, human.name];
           const data = fromGame(
             saved.mode,
@@ -992,7 +991,7 @@ const TrainingRoom = (() => {
           if (selected.size > 1048576) throw Error();
           const raw = JSON.parse(await selected.text());
           if (!modal.open || !alive()) return;
-          const { rules, loaded, extra } = readDuelRecord(raw);
+          const { rules, loaded, extra, players } = readDuelRecord(raw);
           if (rules.rulesVersion !== 'skill-rounds-2') {
             note.textContent = '旧棋规的记录请到争霸赛回看，当前练习已保留。';
             return;
@@ -1000,7 +999,7 @@ const TrainingRoom = (() => {
           box.replaceChildren();
           const meta = extra.practice;
           loaded.forEach((m, i) => {
-            const names = [raw.players[i], raw.players[1 - i]];
+            const names = [players[i], players[1 - i]];
             offer(
               '第' + (i ? '二' : '一') + '局 · ' + names.join(' 对 ') + ' · ' + m.moves.length + ' 手',
               fromGame(raw.mode, m.moves, names, meta?.cursor, meta),

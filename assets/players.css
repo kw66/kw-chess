@@ -371,26 +371,6 @@
   }
 }
 
-/* The resident engine uses the king spirit. Keep both it and the guest
-   portraits inside their frame even on a very narrow board. */
-.chess-avatar[data-player-id='house'] img,
-.replay-turn .house-photo {
-  object-fit: cover;
-  object-position: 50% 0;
-}
-.chess-avatar[data-player-id='house'] {
-  border-radius: 50%;
-  overflow: hidden;
-}
-.chess-avatar[data-player-id='house'] img {
-  transform: scale(1.9);
-  transform-origin: 58% 2%;
-}
-.opponents .chess-avatar[data-player-id='house'] {
-  box-shadow:
-    0 0 0 2px ivory,
-    0 0 0 3px #b4914a;
-}
 @media (min-width: 761px) and (max-height: 560px) {
   .arena.shell:not(.started) aside {
     gap: 5px;

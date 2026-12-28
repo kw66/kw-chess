@@ -39,7 +39,7 @@ test('四位棋手按需入席，剧情 AI 单列，同一棋手可以分执红�
   assert.equal(r.get('story'),undefined);
   assert.equal(r.get('opus').edition,'Opus 5.6');
   assert.match(r.story.edition,/剧情 AI/);
-  assert.equal(r.house.name,'弈衡');
+  assert.equal(r.story.name,'大肥鱼');
   assert.deepEqual(Array.from(r.seats(r.list[1],r.list[1])),['DeepSeek 甲','DeepSeek 乙']);
   assert.equal(new Set(r.arena.map(p=>p.avatar)).size,5);
   for(const p of r.arena){

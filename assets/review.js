@@ -48,7 +48,7 @@ document.addEventListener('keydown', event=>{
 function showReview({frames,moves,side,classic,over,archived=false,highlight,day,startPly,keepsake,guest,practiceGame}) {
   const oldGame=practiceGame&&guest===true;
   const player=practiceGame&&(oldGame?{name:'旧局对手',avatar:'./assets/story-art/q-jade-rook.webp'}:
-    (!classic && ChessRoster.get(guest)) || ChessRoster.house);
+    (!classic && ChessRoster.get(guest)) || ChessRoster.story);
   const end=moves.length;
   if (!end || frames.length!==end+1 || app.querySelector('dialog[open]')) return;
   const values=frames.map(f=>side==='red'?f.lastRedPct:100-f.lastRedPct);
@@ -157,7 +157,6 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
     get('.replay-index').textContent=`第 ${cursor} / ${end} 手`;
     const opponent = m && m.side!==side;
     const portrait = get('.replay-turn img');
-    portrait.classList.toggle('house-photo',!!opponent&&player?.id==='house');
     const src = opponent ? player?.avatar || './assets/story-art/q-ai.webp' : './assets/story-art/q-champion.webp';
     if (portrait.getAttribute('src')!==src) portrait.src=src;
     get('.replay-turn').classList.toggle('by-ai',!!opponent);

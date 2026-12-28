@@ -493,17 +493,16 @@ dialog.game-info-panel:not([open]) {
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 1050px) {
-  .story-track .tools [data-action='open-save'] span,
   .story-track .tools [data-action='toggle-info'] span {
     display: none;
   }
 }
 @media (max-width: 465px) {
   .game-info-tab svg,
-  .hall .mast .tools :is([data-action='open-save'],[data-action='toggle-info']) span {
+  .hall .mast .tools [data-action='toggle-info'] span {
     display: none;
   }
-  .hall .mast .tools :is([data-action='open-save'],[data-action='toggle-info']) {
+  .hall .mast .tools [data-action='toggle-info'] {
     width: 33px;
     padding: 0;
   }

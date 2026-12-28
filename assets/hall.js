@@ -91,8 +91,7 @@ function toolsBar(match=false) {
   return `<nav class="tools">
     <button data-action="audio" aria-label="切换全部声音" title="${soundOn?'关闭全部声音':'打开全部声音'}" aria-pressed="${soundOn}">${icon(soundOn?'sound':'mute')}</button>
     <button data-action="guide" aria-label="${guideLabel}" title="${guideLabel}">${icon('book')}<span>${guideLabel}</span></button>
-    ${match?'':`<button data-action="open-save" aria-label="存档" title="存档">${icon('save')}<span>存档</span></button>
-      <button data-action="toggle-info" aria-label="设置" title="设置">${icon('settings')}<span>设置</span></button>`}
+    ${match?'':`<button data-action="toggle-info" aria-label="设置" title="设置">${icon('settings')}<span>设置</span></button>`}
   </nav>`;
 }
 function masthead(title,match=false) {
@@ -238,9 +237,9 @@ function setupPractice() {
     </label>`).join('')}</fieldset>`;
   const saved=GameSeat.free(), archive=GameSeat.archive();
   const picker=window.Worker?`<fieldset class="pick-player"><legend>选择对手</legend>
-    ${[ChessRoster.house,...ChessRoster.list].map(p=>`<label>
-      <input type="radio" name="guest" value="${p.id==='house'?'':p.id}" ${(practiceGuest(practice)||ChessRoster.house)===p?'checked':''}>
-      <span title="${p.edition||'内置棋手'}">${ChessRoster.face(p)}<strong>${p.name}</strong></span>
+    ${[ChessRoster.story,...ChessRoster.list].map(p=>`<label>
+      <input type="radio" name="guest" value="${p===ChessRoster.story?'':p.id}" ${(practiceGuest(practice)||ChessRoster.story)===p?'checked':''}>
+      <span title="${p.edition}">${ChessRoster.face(p)}<strong>${p.name}</strong></span>
     </label>`).join('')}</fieldset>`:'';
   const el=openSheet('自由对弈',`<form class="setup">
     ${saved?`<button type="button" class="resume-seat">${icon('review')}<span>继续上局<small>${GameSeat.label(saved)}</small></span>${icon('arrow')}</button>`:''}

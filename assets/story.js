@@ -146,12 +146,13 @@ const SOUL_LIVE_HINTS = {
   king: PIECES[6].shortHint,
 };
 const infoTabs = [
+  ['author', '作者', 'user', '关于作者', renderInfoAuthorPage],
   ['save', '存档', 'save', '剧情存档', renderInfoSavePage],
   ['settings', '设置', 'settings', '游戏设置', renderInfoSettingsPage],
   ['record', '剧情', 'story', '剧情记录', renderInfoRecordPage],
   ['stats', '统计', 'stats', '全站访问统计', renderInfoStatsPage],
-  ['author', '作者', 'user', '关于作者', renderInfoAuthorPage],
 ];
+const defaultInfoTab = infoTabs[0][0];
 const app = document.querySelector('#app');
 const state = loadState();
 let messageListenerBound = false;
@@ -210,7 +211,7 @@ function normalizeState(saved) {
     activeMatch: null,
     matchResults: saved.matchResults && typeof saved.matchResults === 'object' ? saved.matchResults : {},
     achievements: saved.achievements && typeof saved.achievements === 'object' ? saved.achievements : {},
-    gameInfoTab: 'settings',
+    gameInfoTab: defaultInfoTab,
     gameInfoOpen: false,
     mobileTrackCollapsed: Boolean(saved.mobileTrackCollapsed),
     globalStats: null,
@@ -1093,6 +1094,7 @@ function toggleGameInfoPanel(open = !state.gameInfoOpen) {
     return;
   }
   if (previous?.open) return;
+  state.gameInfoTab = defaultInfoTab;
   state.notice = '';
   const dialog = document.createElement('dialog');
   dialog.className = 'game-info-panel';
@@ -1119,7 +1121,7 @@ function toggleGameInfoPanel(open = !state.gameInfoOpen) {
 }
 
 function setGameInfoTab(key) {
-  state.gameInfoTab = infoTabs.some(([k])=>k===key) ? key : 'settings';
+  state.gameInfoTab = infoTabs.some(([k])=>k===key) ? key : defaultInfoTab;
   state.notice = '';
   updateInfoContent();
 }
@@ -1506,7 +1508,7 @@ function renderEmbeddedMatch(scene) {
           <div class="opponents">
             <div data-player="${side}">${SceneSound.face('我','grit')}<span>你<small>${meRed?'红':'黑'}方</small></span></div>
             <div class="estimate" title="预计得分按我方胜率加一半和棋率计算。"><button type="button" class="explain-score" aria-controls="score-notes" aria-expanded="false" data-action="explain-score" disabled><strong id="story-player-pct">—</strong><span>我方得分率<em aria-hidden="true">i</em></span></button><b class="result-seal"></b></div>
-            <div data-player="${meRed?'black':'red'}">${scene.practice?ChessRoster.face(opponent||ChessRoster.house):SceneSound.face('机','grit')}<span>${scene.practice?(opponent||ChessRoster.house).name:'大肥鱼'}<small>${meRed?'黑':'红'}方</small></span></div>
+            <div data-player="${meRed?'black':'red'}">${opponent?ChessRoster.face(opponent):SceneSound.face('机','grit')}<span>${opponent?.name||ChessRoster.story.name}<small>${meRed?'黑':'红'}方</small></span></div>
           </div>
           <div class="story-winrate-track" aria-hidden="true">
             <div id="story-player-fill" class="story-player-fill" style="width:${DEFAULT_MATCH_PROGRESS.playerPct}%"></div>
@@ -2367,15 +2369,12 @@ function handleStoryAction(button, event) {
   }
   if (action === 'choose-soul') previewSoulChoice(Number(button.dataset.slot), button.dataset.piece);
   if (action === 'toggle-handicap-soul') toggleHandicapSoul(button.dataset.piece);
-  if (action === 'toggle-info' || action === 'open-save') {
-    state.gameInfoTab = action === 'open-save' ? 'save' : 'settings';
-    toggleGameInfoPanel();
-  }
+  if (action === 'toggle-info') toggleGameInfoPanel();
   if (action === 'directory') openDirectory();
   if (action === 'retry-challenge') goScene(buildScenes().findIndex(item=>item.id==='handicap-choice'));
   if (action === 'toggle-track') toggleStoryTrack(button);
   if (action === 'close-info') toggleGameInfoPanel(false);
-  if (action === 'info-tab') setGameInfoTab(button.dataset.tab || 'author');
+  if (action === 'info-tab') setGameInfoTab(button.dataset.tab);
   if (action === 'manual-save') saveManualProgress();
   if (action === 'manual-load') loadManualProgress();
   if (action === 'load-clearance') {

@@ -93,7 +93,11 @@ function readDuelRecord(data) {
     }
     extra.clocks = clocks;
   }
-  return {rules, loaded, extra};
+  // Only old practice exports used the built-in seat name. Keep tournament names intact.
+  const players = extra.training
+    ? data.players.map(name => name === '弈衡' ? ChessRoster.story.name : name)
+    : data.players;
+  return {rules, loaded, extra, players};
 }
 
 function showArena() {
@@ -1065,11 +1069,11 @@ function showArena() {
       if (selected.size > 1048576) throw Error();
       const data = JSON.parse(await selected.text());
       if (version !== token || !root.isConnected) return;
-      const {rules, loaded, extra} = readDuelRecord(data);
+      const {rules, loaded, extra, players: replayPlayers} = readDuelRecord(data);
       stop();
       replayInfo = extra;
       engine = rules;
-      players = data.players;
+      players = replayPlayers;
       matches = loaded;
       view = cursor = 0;
       replay = true;

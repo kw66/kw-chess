@@ -37,7 +37,6 @@ test('练习场双方都能由玩家控制、使用同一棋手或轮流接管�
   assert.deepEqual(json(controllers), { red: 'human', black: 'human' });
   assert.deepEqual(json(s.list.map((p) => p.id)), [
     'human',
-    'house',
     'story',
     'astra',
     'deepseek',
@@ -64,6 +63,32 @@ test('练习场双方都能由玩家控制、使用同一棋手或轮流接管�
     false,
   );
   assert.throws(() => room.create({ mode: 'mixed' }));
+});
+
+test('弈衡的旧练习席位、分支原谱和导出记录均由大肥鱼接续', () => {
+  for (const mode of ['kw', 'classic']) {
+    const s = room.create({ mode });
+    play(s, '0605');
+    const old = { ...json(s.line.save()), playedBy: ['house'] };
+    const controllers = { red: 'house', black: 'human' };
+    const resumed = room.create({ mode, ...old, controllers, source: old });
+    assert.equal(resumed.controllers.red, 'story');
+    assert.equal(resumed.player('story').name, '大肥鱼');
+    assert.equal(resumed.line.playedBy[0], 'story');
+    resumed.line.restore();
+    assert.equal(resumed.line.playedBy[0], 'story');
+    assert.deepEqual(resumed.line.board, s.line.board);
+    assert.equal(resumed.line.turn, 'black');
+    const record = json(s.line.export(['弈衡', '玩家'], controllers));
+    record.practice.playedBy = ['house'];
+    const parsed = readDuelRecord(record);
+    assert.deepEqual(parsed.players, ['大肥鱼', '玩家']);
+    assert.equal(parsed.extra.practice.controllers.red, 'story');
+    assert.equal(parsed.extra.practice.playedBy[0], 'story');
+    assert.equal(record.players[0], '弈衡');
+    delete record.training;
+    assert.equal(readDuelRecord(record).players[0], '弈衡');
+  }
 });
 
 test('换人和断点续练保留叠子、合体、拆层与自爆，非法走法不截断原谱', () => {
@@ -102,7 +127,7 @@ test('移动游标、换棋手及分支后，判和仍只计当前变化中已�
     const s = room.create({ mode });
     for (const route of ['0908', '0001', '0809', '0100', '0908', '0001', '0809']) play(s, route);
     const expected = choose(s, '0100');
-    s.controllers.black = 'house';
+    s.controllers.black = 'story';
     assert.deepEqual(trainingDraw(s.engine, s.line), expected);
     play(s, '0100');
     assert.equal(s.line.result.reason, '三次重复');

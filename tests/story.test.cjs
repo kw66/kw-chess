@@ -52,6 +52,21 @@ function storySession() {
   return (code) => vm.runInContext(code, context);
 }
 
+test('工具栏只保留声音、图鉴和设置，每次打开设置先显示作者', () => {
+  const run = storySession();
+  assert.equal(run('Array.from(toolsBar().matchAll(/data-action="([^"]+)"/g), m=>m[1]).join()'), 'audio,guide,toggle-info');
+  assert.equal(run('state.gameInfoTab'), 'author');
+  run(`
+    document.createElement = () => ({setAttribute(){},showModal(){},close(){}});
+    app.append = () => {};
+    toggleGameInfoPanel(true);
+    setGameInfoTab('save');
+  `);
+  assert.equal(run('state.gameInfoTab'), 'save');
+  run('toggleGameInfoPanel(false); toggleGameInfoPanel(true)');
+  assert.equal(run('state.gameInfoTab'), 'author');
+});
+
 test('存读档、声音动效、当前剧情和网站访问数据各有独立页面', () => {
   const run = storySession();
   run(`
@@ -61,7 +76,7 @@ test('存读档、声音动效、当前剧情和网站访问数据各有独立�
     state.globalStats={totalPv:148,todayPv:9,totalUv:75,todayUv:4};
     localStorage.setItem(DRILL_KEY,'["rook"]');
   `);
-  assert.equal(run('infoTabs.map(t=>t[1]).join()'),'存档,设置,剧情,统计,作者');
+  assert.equal(run('infoTabs.map(t=>t[1]).join()'),'作者,存档,设置,剧情,统计');
   const save=run('renderInfoSavePage()');
   assert.match(save,/manual-save[\s\S]*manual-load[\s\S]*通关存档/);
   assert.doesNotMatch(save,/data-volume|data-action="(?:motion|audio)"|图鉴演练|访问次数/);

@@ -255,15 +255,9 @@ const SceneSound = (() => {
     card.dataset.mood = mood;
     card.dataset.mark = marks[mood];
     card.dataset.ply = didMove;
-    const houseLine = chapter.practice && !guestActive && role === '机';
-    const actor = card.querySelector('picture');
-    if (houseLine) actor.outerHTML = ChessRoster.face(ChessRoster.house);
-    else {
-      delete actor.dataset.playerId;
-      setFace(actor, role, mood);
-    }
+    setFace(card.querySelector('picture'), role, mood);
     const title = card.querySelector('b');
-    title.textContent = houseLine ? ChessRoster.house.name : names[role];
+    title.textContent = names[role];
     if (origin) {
       const move = document.createElement('small');
       move.textContent = '第' + didMove + '手 · ' + origin.split(' · ')[0];

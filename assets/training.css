@@ -554,9 +554,6 @@
   color: #204941;
   min-width: 0;
 }
-.tr-sheet .tr-choice button:first-child {
-  grid-column: 1/-1;
-}
 .tr-choice .chess-avatar {
   width: 44px;
 }
@@ -836,9 +833,6 @@
     font-size: 11px;
   }
   .tr-choice button > svg {
-    width: 13px;
-  }
-  .tr-choice button:not(:first-child) > svg {
     display: none;
   }
 }
@@ -874,7 +868,15 @@
     display: none;
   }
   .tr-sheet .tr-choice button {
+    gap: 6px;
+    padding-inline: 6px;
     font-size: 12px;
+  }
+  .tr-choice b {
+    font-size: 13px;
+  }
+  .tr-choice small {
+    font-size: 10px;
   }
   .tr-choice .chess-avatar {
     width: 30px;

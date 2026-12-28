@@ -1,6 +1,5 @@
 // A seat can refer only to one of these local ports. Replays contain moves, never code.
 const ChessRoster = (() => {
-  const house = Object.freeze({id:'house', name:'弈衡', avatar:'./assets/story-art/q-jade-king.webp'});
   const story = Object.freeze({
     id:'story', name:'大肥鱼', edition:'剧情 AI · 持续迭代', replayAlias:'大肥鱼·长线',
     avatar:'./assets/story-art/q-ai.webp'
@@ -70,5 +69,5 @@ const ChessRoster = (() => {
       JSON.stringify(key)+','+globalThis[player.factory].toString()+');'].join('\n');
     return createBlobWorker(source);
   }
-  return Object.freeze({house,story,list,arena,get,seats,face,prepare,worker});
+  return Object.freeze({story,list,arena,get,seats,face,prepare,worker});
 })();
