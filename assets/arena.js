@@ -20,7 +20,7 @@ function showArena() {
       <div class="theater">
         <div class="board-port">
         <div class="board-pending" role="status"><b>棋</b><span>正在布棋</span></div>
-        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=arena1228"></iframe>
+        <iframe data-sound-board title="比赛棋盘" tabindex="-1" src="./index-legacy.html?spectate&mode=kw&ui=canvas3"></iframe>
         </div>
         <div class="transport">
           <button id="prev" aria-label="上一手">${icon('back')}上一手</button>
@@ -555,7 +555,7 @@ function showArena() {
     const mode = engine._CLASSIC ? 'classic' : 'kw';
     if (!frame.getAttribute('src').includes('mode=' + mode + '&')) {
       awaitBoard();
-      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=arena1228';
+      frame.src = './index-legacy.html?spectate&mode=' + mode + '&ui=canvas3';
     }
     const trace = boardAtCursor(duration);
     const m = matches[view],

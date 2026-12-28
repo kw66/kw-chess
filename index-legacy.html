@@ -413,7 +413,7 @@ const boardAssets = boardParams.has('spectate') ? null
 <script src="./assets/move-trace.js?v=voices2"></script>
 <script src="./assets/move-audio.js?v=voices2"></script>
 <script src="./assets/board-trace.js?v=jade1"></script>
-<script src="./assets/board-fx.js?v=jade1"></script>
+<script src="./assets/board-fx.js?v=canvas3"></script>
 <div id="game-layout">
   <!-- 左侧：双方损失 -->
   <div id="cap-col">
@@ -1532,9 +1532,9 @@ function restartGame() {
 // ─────────────────────────────────────────────
 const canvas = document.getElementById('board-canvas');
 const ctx = canvas.getContext('2d');
-canvas.width = W * 2;
-canvas.height = H * 2;
-ctx.scale(2, 2);
+const boardScale = 2;
+canvas.width = W * boardScale;
+canvas.height = H * boardScale;
 const pieceSprites=new Map();
 document.fonts.load('32px Brush', '车').then(()=>{pieceSprites.clear();render()});
 
@@ -1585,7 +1585,7 @@ const FG   = { [RED]:'#c0392b', [BLACK]:'#111' };
 const BG   = { [RED]:'#fce8c8', [BLACK]:'#d5d0c0' };
 const BORD = { [RED]:'#8b1a0a', [BLACK]:'#444' };
 
-const fx=boardEffects(canvas,cx,cy,CELL,quietMotion,()=>spectator?.board()||game.board);
+const fx=boardEffects(canvas,cx,cy,CELL,quietMotion,()=>spectator?.board()||game.board,boardScale);
 const tracePaint=createTracePainter(ctx,cx,cy,CELL);
 const inspection=boardInspection(canvas);
 const spectator=_urlParams.has('spectate')?createSpectator():null;
@@ -1604,12 +1604,16 @@ function landingPulse({toCol,toRow}) {
 
 // Keep the grain deterministic and cache the board at the same scale as the pieces.
 let boardSurface;
+const boardRaster = watchBoardCanvas(canvas, boardScale, () => {
+  boardSurface = null;
+  pieceSprites.clear();
+  fx.clear();
+}, render);
 function paintBoardSurface() {
   const surface = document.createElement('canvas');
   surface.width = canvas.width;
   surface.height = canvas.height;
-  const pen = surface.getContext('2d');
-  pen.scale(2,2);
+  const pen = boardRaster.cache(surface);
   const wood = pen.createLinearGradient(0,0,0,H);
   wood.addColorStop(0,'#f9e7c2');
   wood.addColorStop(.46,'#f3d6a3');
@@ -1680,6 +1684,7 @@ function drawFileLabels() {
 }
 
 function render() {
+  if (!boardRaster.begin()) return;
   focusFx.hidden = !game.selected || game.phase!=='pickTarget' || anim.playing || game.specialMode;
   if (!focusFx.hidden) locateEffect(focusFx,game.selected.col,game.selected.row);
   ctx.clearRect(0, 0, W, H);
@@ -2079,8 +2084,8 @@ function drawPieceAt(x,y,piece,selected) {
   if(!tile){
     const span=96;
     tile=document.createElement('canvas');
-    tile.width=tile.height=span*2;
-    const g=tile.getContext('2d');g.scale(2,2);
+    tile.width=tile.height=span*boardScale;
+    const g=boardRaster.cache(tile);
     paintPiece(g,span/2,span/2,piece,selected);
     pieceSprites.set(id,tile);
   }

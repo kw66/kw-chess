@@ -1,5 +1,44 @@
+// A browser can restore a canvas with an empty bitmap and an identity transform.
+// Repaint from the current position, including when playback is paused.
+function watchBoardCanvas(surface, scale, invalidate, redraw) {
+  const context = surface.getContext('2d');
+  let pending = false;
+  const restoreScale = () => context.setTransform(scale, 0, 0, scale, 0, 0);
+  restoreScale();
+  function recover() {
+    invalidate();
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      if (!context.isContextLost?.()) redraw();
+    });
+  }
+  surface.addEventListener('contextlost', invalidate);
+  surface.addEventListener('contextrestored', recover);
+  return {
+    begin() {
+      if (context.isContextLost?.()) return false;
+      // Also cover a reset without a restore event, e.g. resetting canvas.width.
+      const m = context.getTransform();
+      if (m.a !== scale || m.d !== scale || m.b || m.c || m.e || m.f) {
+        restoreScale();
+        invalidate();
+      }
+      return true;
+    },
+    cache(layer) {
+      // Each off-screen canvas can lose its backing store independently.
+      layer.addEventListener('contextlost', recover, { once: true });
+      const pen = layer.getContext('2d');
+      pen.setTransform(scale, 0, 0, scale, 0, 0);
+      return pen;
+    },
+  };
+}
+
 // Effects receive settled cells from the board. They never decide damage or movement.
-function boardEffects(surface, px, py, cell, quiet, boardAt) {
+function boardEffects(surface, px, py, cell, quiet, boardAt, scale = 2) {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.cssText =
@@ -9,7 +48,12 @@ function boardEffects(surface, px, py, cell, quiet, boardAt) {
   surface.after(canvas);
   const g = canvas.getContext('2d'),
     tau = Math.PI * 2;
-  g.scale(2, 2);
+  function clearFrame() {
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.clearRect(0, 0, canvas.width / scale, canvas.height / scale);
+  }
+  canvas.addEventListener('contextrestored', clear);
+  clearFrame();
   const colors = {
     R: '#e26828',
     H: '#008779',
@@ -24,7 +68,7 @@ function boardEffects(surface, px, py, cell, quiet, boardAt) {
     raf = 0;
   function tick(now) {
     if (quiet()) return clear();
-    g.clearRect(0, 0, canvas.width / 2, canvas.height / 2);
+    clearFrame();
     const labels = [];
     queue = queue.filter((effect) => {
       const t = (now - effect.start) / effect.ms;
@@ -72,7 +116,7 @@ function boardEffects(surface, px, py, cell, quiet, boardAt) {
     bump?.cancel();
     cancelAnimationFrame(raf);
     raf = 0;
-    g.clearRect(0, 0, canvas.width / 2, canvas.height / 2);
+    clearFrame();
   }
   function arc(x, y, r, start, end, color, w = 2) {
     g.lineWidth = w;
@@ -126,7 +170,7 @@ function boardEffects(surface, px, py, cell, quiet, boardAt) {
     add(ms, (t) => {
       if (holes.length) {
         g.beginPath();
-        g.rect(0, 0, canvas.width / 2, canvas.height / 2);
+        g.rect(0, 0, canvas.width / scale, canvas.height / scale);
         for (const [sx, sy] of holes) {
           g.moveTo(sx + 20, sy);
           g.arc(sx, sy, 20, 0, tau);
