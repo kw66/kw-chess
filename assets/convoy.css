@@ -286,6 +286,7 @@
   border-bottom: 1px solid #e5cca4;
 }
 .convoy-controls {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 12px;
@@ -298,6 +299,25 @@
   box-shadow:
     0 3px #194b3c,
     inset 0 0 0 1px #ffffff38;
+}
+.convoy-controls button:has(.star-note) {
+  padding-inline: 3px;
+  gap: 4px;
+  white-space: nowrap;
+}
+.star-note {
+  font: 500 12px/1.2 var(--body);
+  padding-left: 5px;
+  border-left: 1px solid currentColor;
+  color: #942f1a;
+}
+[data-do="hint"] .star-note { color: #ffeab1; }
+@container (max-width: 330px) {
+  .convoy-controls button:has(.star-note) svg { display: none; }
+}
+@container (max-width: 278px) {
+  .sheet .convoy-controls button:has(.star-note) { font-size: 12px; gap: 3px; padding-inline: 1px; }
+  .star-note { font-size: 11px; padding-left: 3px; }
 }
 .convoy-coach small {
   display: block;

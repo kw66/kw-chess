@@ -182,15 +182,27 @@ const GameSeat=(()=>{
   return {get,free,set,label,archive,oldReplay};
 })();
 
+function practiceProgress(free, drill) {
+  const played = drill?.line.moves.length;
+  const match = free && free.line.length / 8;
+  if (!played) return free ? '人机对弈 · 第 ' + match + ' 手待续' : '人机对弈 · 换手练习';
+  const { cursor, result } = drill.line;
+  const position = cursor ? cursor + ' 手' : '开局';
+  if (free) return '人机 ' + match + ' 手 · 练习 ' + position;
+  return '换手练习 · ' + (result ? position + '已结束' : (cursor ? '第 ' : '') + position + '待续');
+}
+
 function renderHome() {
   SceneSound.enter();
   const soul = PIECE_BY_KEY[featured];
   const scene = buildScenes()[state.currentScene];
-  const continued = state.maxScene > 0 || state.activeMatch;
-  const saved=GameSeat.get(scene), free=GameSeat.free();
+  const saved = GameSeat.get(scene), free = GameSeat.free();
+  const continued = state.storyLine > 0 || state.maxScene > 0 || state.activeMatch;
+  const story = saved ? scene.title + ' · ' + saved.line.length / 8 + ' 手' :
+    continued ? Cinema.progress(scene) || scene.act + ' · ' + scene.title : '从八冠王到棋魂觉醒';
   const entries = [
-    ['story',saved?'继续对局':continued?'继续剧情':'剧情模式',saved?scene.title+' · '+saved.line.length/8+' 手':continued ? scene.act+' · '+scene.title:'从八冠王到棋魂觉醒'],
-    ['practice','自由对弈',free?'待续 · '+free.line.length/8+' 手':'人机对弈 · 换手练习'],
+    ['story', saved ? '继续对局' : continued ? '继续剧情' : '剧情模式', story],
+    ['practice', '自由对弈', practiceProgress(free, TrainingRoom.savedGame())],
     ['arena','AI 棋圣争霸赛','自选对阵 · 现场解说']
   ];
   app.innerHTML = `<main class="hall">
@@ -201,7 +213,7 @@ function renderHome() {
       <div class="hall-title"><h1>科王象棋</h1><span>觉醒</span></div>
       <p class="motto">楚河汉界 · 七魂觉醒</p>
       <nav class="modes">${entries.map(([action,title,desc])=>`<button data-action="${action}"><i class="mode-mark">${icon(action)}</i><span><strong>${title}</strong><small>${desc}</small></span>${icon('arrow')}</button>`).join('')}</nav>
-      <div class="hall-extra"><button data-action="trials">${icon('scroll')}残局挑战<small data-trial-total>${Trials.count()} / 36</small></button>
+      <div class="hall-extra"><button data-action="trials">${icon('scroll')}残局挑战<small data-trial-total>★ ${Trials.count()} / 36</small></button>
       <button data-action="honors">${icon('medal')}成就收藏<small data-honor-total>${Honors.count()}</small></button></div>
     </div>
     <div class="showcase">
@@ -282,15 +294,15 @@ function setupPractice() {
       <input type="radio" name="guest" value="${p===ChessRoster.story?'':p.id}" ${(practiceGuest(practice)||ChessRoster.story)===p?'checked':''}>
       <span title="${p.edition}">${ChessRoster.face(p)}<strong>${p.name}</strong></span>
     </label>`).join('')}</fieldset>`:'';
-  const resume=(kind,detail)=>`<button type="button" class="resume-seat" data-resume="${kind}">${icon('review')}<span>继续${kind==='match'?'对弈':'练习'}<small>${detail}</small></span>${icon('arrow')}</button>`;
+  const resume=(kind,detail)=>`<button type="button" class="resume-seat" data-resume="${kind}">${icon('review')}<span>${kind==='match'?'继续对弈':drill.line.result?'回看练习':'继续练习'}<small>${detail}</small></span>${icon('arrow')}</button>`;
   const el=openSheet('自由对弈',`<form class="setup free-setup">
     <div class="play-ways" role="group" aria-label="对弈方式">
       <button type="button" data-way="match" aria-pressed="true">${icon('practice')}人机对弈</button>
       <button type="button" data-way="study" aria-pressed="false">${icon('training')}换手练习</button>
     </div>
-    <div class="way-note"></div>
+    <div class="way-note"><span></span>${BoardAssist.previewSwitch()}</div>
     ${saved?resume('match',GameSeat.label(saved)):''}
-    ${drill?resume('study',(drill.mode==='kw'?'七魂全开':'传统象棋')+' · 第 '+drill.line.cursor+' 手'):''}
+    ${drill?resume('study',(drill.mode==='kw'?'七魂全开':'传统象棋')+' · '+(drill.line.cursor?'第 '+drill.line.cursor+' 手':'开局')):''}
     ${row('棋局规则','mode',[['kw','七魂全开'],['classic','传统象棋']])}
     <section data-pane="match">
       ${row('我的执子','side',[['red','红方先行'],['black','黑方后手']])}
@@ -315,7 +327,7 @@ function setupPractice() {
   function sync(){
     for(const b of form.querySelectorAll('[data-way]')) b.setAttribute('aria-pressed',String(study===(b.dataset.way==='study')));
     for(const b of form.querySelectorAll('[data-pane],[data-resume]')) b.hidden=study!==((b.dataset.pane||b.dataset.resume)==='study');
-    form.querySelector('.way-note').textContent=study
+    form.querySelector('.way-note > span').textContent=study
       ? '点头像换人，可双人轮流下或让 AI 自弈。'
       : 'AI 每手最多 3 秒，可悔棋和复盘。';
     if(seats) seats.hidden=seats.disabled=study||mode()!=='kw';

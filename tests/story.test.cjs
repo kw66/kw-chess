@@ -31,7 +31,10 @@ function storySession() {
     'move-reader',
     'scene-sound',
     'players/roster',
+    'referee',
     'hall',
+    'training',
+    'board-assist',
     'lessons',
     'album',
     'move-trace',
@@ -69,6 +72,53 @@ test('首页只留一个自由对弈入口，快棋参考与棋手名单、对�
   assert.doesNotMatch(run("strengthGuide('classic','story')"), /<table|快棋|GPT/);
 });
 
+test('首页同步序章段数、练习游标和人机手数，互不覆盖', () => {
+  const run = storySession();
+  const home = () => run('renderHome(); app.innerHTML');
+  assert.match(home(), /从八冠王到棋魂觉醒/);
+  run('state.storyLine = 2');
+  assert.match(home(), /继续剧情[\s\S]*八冠王 · 第 3 \/ 5 段/);
+  run(`
+    const drill = TrainingRoom.create();
+    const key = 'kw.training.v1';
+    const { line, engine } = drill;
+    const saveDrill = () => localStorage.setItem(key, JSON.stringify({mode:'kw', ...line.save()}));
+    const walk = () => line.play(engine.genAll(line.board, line.turn)[0], 'human');
+    saveDrill();
+  `);
+  assert.match(home(), /人机对弈 · 换手练习/);
+  run('walk(); walk(); saveDrill()');
+  assert.match(home(), /换手练习 · 第 2 手待续/);
+  run(`practice = { mode:'kw',side:'red' };
+    const reel = MatchAlbum.encode([{board:line.before(0),played:line.moves[0]}], 36);
+    GameSeat.set(PRACTICE_MATCH_SCENE, {line:reel,opening:50})`);
+  assert.match(home(), /人机 1 手 · 练习 2 手/);
+  run('line.seek(1); saveDrill()');
+  assert.match(home(), /人机 1 手 · 练习 1 手/);
+  run(`localStorage.setItem(key,'bad data')`);
+  assert.match(home(), /人机对弈 · 第 1 手待续/);
+  assert.equal(run('localStorage.getItem(key)'), 'bad data');
+  assert.equal(run('GameSeat.free().line'), run('reel'));
+  assert.equal(run('practiceProgress(null, {line:{moves:[{}],cursor:1,result:{winner:null}}})'), '换手练习 · 1 手已结束');
+});
+
+test('点按预演沿用原有开关，合体教学的步数来自演练本身', () => {
+  const run = storySession();
+  assert.match(run('BoardAssist.previewSwitch()'), /aria-pressed="false"/);
+  run(`const button = {closest: s => s === '.free-setup', setAttribute(k,v){ this[k]=v; }};
+    BoardAssist.toggle(button);`);
+  assert.equal(run("localStorage.getItem('kw_preview')"), 'on');
+  assert.match(run('BoardAssist.controls()'), /aria-pressed="true"/);
+  run('BoardAssist.toggle(button)');
+  assert.equal(run('BoardAssist.enabled()'), false);
+  run("localStorage.setItem = () => { throw Error('full'); }; BoardAssist.toggle(button)");
+  assert.equal(run('BoardAssist.enabled()'), true);
+  assert.equal(run("button['aria-pressed']"), 'true');
+  assert.match(run("stackGuide('R', 1)"), /合体 <small>第 2 \/ 3 步/);
+  assert.match(run("stackGuide('P', 1)"), /拆分 <small>第 2 \/ 2 步/);
+  assert.match(run("stackGuide('P', 2)"), /练成了/);
+});
+
 test('从人机对弈复制棋谱时保留玩家执色和对手，不改动原局', () => {
   const run=storySession();
   run(`
@@ -76,7 +126,7 @@ test('从人机对弈复制棋谱时保留玩家执色和对手，不改动原�
     document.querySelector=selector=>selector==='[data-story-game-frame]' ? frame : null;
     app.querySelector=selector=>selector==='main.shell.is-playing' ? {} : null;
     let copy;
-    const TrainingRoom={open:opts=>{copy=opts;}};
+    TrainingRoom.open = opts => { copy = opts; };
     const message={source:frame.contentWindow,data:{type:'practice-copy',moves:[{}]}};
     practice={mode:'kw',side:'black',guest:'astra'};
     handleGameMessage(message);

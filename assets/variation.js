@@ -50,8 +50,7 @@ const Variation = (() => {
     sheet.classList.add('studying');
     box.innerHTML = `<div class="var-board"><iframe title="复盘试走棋盘" tabindex="-1" data-sound-board src="./index-legacy.html?spectate&mode=${mode}&view=${side}&ui=training1"></iframe><div class="convoy-targets"></div></div>
     <section class="var-panel">
-      <div class="var-hat"><span>实战</span><b></b></div>
-      <p class="var-original"></p>
+      <div class="var-original"></div>
       <div class="var-reply" aria-live="polite"></div>
       <div class="var-options"></div>
       <div class="var-ops">
@@ -81,7 +80,19 @@ const Variation = (() => {
     const engine = loadSearchAssets(e._MODE)
       .then(() => e.createAI())
       .catch(() => null);
-    get('.var-hat b').textContent = title(initial.board, played);
+    // Both lines use the same columns. Only the recorded line has an evaluated position.
+    function turnRow(row, tag, mine, answer, notes) {
+      row.innerHTML = '<span class="var-tag"></span><b></b><span class="var-answer"></span><div></div>';
+      row.children[0].textContent = tag;
+      row.children[1].textContent = mine;
+      row.children[2].textContent = answer ? '对手 ' + answer : '';
+      const lines = notes.filter(Boolean);
+      lines.forEach((note, i) => {
+        const clause = document.createElement('span');
+        clause.textContent = note + (i < lines.length - 1 ? '。' : '');
+        row.children[3].append(clause);
+      });
+    }
     const beforePct = side === 'red' ? initial.lastRedPct : 100 - initial.lastRedPct;
     const afterPct = side === 'red' ? frames[ply].lastRedPct : 100 - frames[ply].lastRedPct;
     const summary = '我方局势 ' + beforePct + '% → ' + afterPct + '%';
@@ -97,18 +108,12 @@ const Variation = (() => {
         .genAll(frames[ply].board, e.enemy(side))
         .find((z) => e.applyMove(frames[ply].board, z.srcCol, z.srcRow, z).kingCaptured === side);
     const detail = reply ? describe(e, frames[ply].board, reply) : '';
-    get('.var-original').textContent =
-      [
-        summary,
-        loss,
-        winning
-          ? '对手走「' + title(frames[ply].board, winning) + '」就能杀王'
-          : reply && detail
-            ? '对手接着走' + title(frames[ply].board, reply) + '，' + detail
-            : '',
-      ]
-        .filter(Boolean)
-        .join('。') + '。';
+    turnRow(get('.var-original'), '实战', title(initial.board, played),
+      reply && title(frames[ply].board, reply), [
+        summary, loss,
+        detail && '对手' + detail,
+        winning && '对手走「' + title(frames[ply].board, winning) + '」就能杀王',
+      ]);
     function show(ms = 0) {
       const p = cur();
       BoardAssist.position(boardFrame, p.board, p.lastMove, p.trace, p.before, !!ms, ms);
@@ -198,15 +203,25 @@ const Variation = (() => {
       line.push({
         board: out.board,
         lastMove: MatchAlbum.endpoints(z),
+        label: title(before, z),
+        detail: describe(e, before, z),
         turn: e.enemy(turn),
         trace,
         before,
         over,
       });
       show(460);
-      return [turn === side ? '你走' : '对手走', title(before, z), describe(e, before, z)]
-        .filter(Boolean)
-        .join(' ');
+    }
+    function showRound(status) {
+      const replied = cur().turn === side;
+      const mine = line.at(replied ? -2 : -1);
+      const answer = replied ? cur() : null;
+      const offset = line.length - (replied ? 3 : 2);
+      // Later rounds are continuations of the trial, not the original recorded turn.
+      turnRow(get('.var-reply'), offset ? '续走' : '试走', mine.label, answer?.label, [
+        offset ? '第 ' + (ply + offset) + ' 手' : '',
+        mine.detail, answer?.detail && '对手' + answer.detail, status,
+      ]);
     }
     async function ask(id) {
       ai = await engine;
@@ -224,11 +239,11 @@ const Variation = (() => {
       say('暂时无法分析。可以退回一轮或返回原谱。');
       paint();
     };
-    function conclude(msg) {
+    function conclude() {
       const p = cur();
       busy = false;
       const finish = p.over === 'draw' ? '和棋' : p.over === side ? '我方失将' : '我方获胜';
-      say(msg + (p.over ? '。' + finish : '。轮到你了。'));
+      showRound(p.over ? finish : '轮到你了');
       paint();
     }
     function play(z) {
@@ -236,10 +251,10 @@ const Variation = (() => {
       clear();
       busy = true;
       const id = task;
-      const mine = advance(z);
+      advance(z);
       paint();
-      if (cur().over) return conclude(mine);
-      say(mine + '。对手正在应棋…');
+      if (cur().over) return conclude();
+      showRound('对手正在应棋…');
       stepTimer = setTimeout(
         async () => {
           let reply;
@@ -248,10 +263,10 @@ const Variation = (() => {
           } catch {}
           if (!active() || id !== task) return;
           if (!reply) return failed();
-          const answer = advance(reply);
+          advance(reply);
           stepTimer = setTimeout(
             () => {
-              if (active() && id === task) conclude(mine + '。' + answer);
+              if (active() && id === task) conclude();
             },
             SoulStage.reduced() ? 0 : 460,
           );
@@ -296,7 +311,8 @@ const Variation = (() => {
       else line = [start];
       show();
       paint();
-      say('你执' + (side === 'red' ? '红' : '黑') + '。点棋子换一种走法，或先看建议。');
+      if (line.length > 1) showRound('轮到你了');
+      else say('你执' + (side === 'red' ? '红' : '黑') + '。点棋子换一种走法，或先看建议。');
     }
     btn('undo').onclick = () => reset(true);
     btn('reset').onclick = () => reset(false);

@@ -164,7 +164,17 @@ function showReview({frames,moves,side,classic,over,archived=false,highlight,day
     get('.replay-loss').textContent=!m ? '用下方滑块查看每一步' :
       classic ? (m.losses ? '吃掉' + m.losses.replace(/ −1/g,'') : '移子') :
       m.losses ? '损失层数　'+m.losses : '双方均未损失棋子层数';
-    get('.replay-tools strong').textContent=values[cursor]+'%'+(delta(cursor)?'  ('+(delta(cursor)>0?'+':'')+delta(cursor)+')':'');
+    const estimate = get('.replay-tools strong'), swingBy = delta(cursor);
+    estimate.textContent = values[cursor] + '%';
+    if (swingBy) {
+      const before = document.createElement('span'), change = document.createElement('span');
+      before.className = 'estimate-before';
+      before.textContent = values[cursor - 1] + '% → ';
+      change.className = 'estimate-delta';
+      change.textContent = ' ' + (swingBy > 0 ? '+' : '−') + Math.abs(swingBy) + ' 点';
+      estimate.prepend(before);
+      estimate.append(change);
+    }
     for(const a of ['x1','x2']) plot.querySelector('line').setAttribute(a,x(cursor));
     plot.querySelector('circle').setAttribute('cx',x(cursor));
     plot.querySelector('circle').setAttribute('cy',y(cursor));

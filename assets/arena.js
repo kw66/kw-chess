@@ -123,7 +123,10 @@ function showArena() {
         <div class="transport">
           <button id="prev" aria-label="上一手">${icon('back')}上一手</button>
           <button id="playback" aria-label="自动复盘">播放</button>
-          <input id="seek" type="range" aria-label="复盘进度" min="0" max="0" value="0">
+          <div class="arena-seek">
+            <div id="seek-label"><span></span><b></b></div>
+            <input id="seek" type="range" aria-label="复盘进度" aria-describedby="seek-label" min="0" max="0" value="0">
+          </div>
           <button id="next" aria-label="下一手">${icon('next')}下一手</button>
         </div>
       </div>
@@ -704,6 +707,11 @@ function showArena() {
     $('.replay-rate').disabled = running || !m.moves.length;
     setReplayCursor($('#seek'), cursor, m.moves.length);
     const liveEdge = seated && !replay && !done && m === live() && cursor === m.moves.length;
+    $('#seek-label span').textContent =
+      (view ? '第二局' : '第一局') + ' · ' + cursor + '/' + m.moves.length + ' 手';
+    $('#seek-label b').textContent = liveEdge
+      ? running ? '实时' : '已暂停'
+      : playing ? '回放中' : cursor < m.moves.length ? '回看' : '末手';
     const pause = running || playing;
     buttonLabel($('#playback'), pause ? 'pause' : 'play', pause ? '暂停' : liveEdge ? '继续' : '播放');
     $('#playback').setAttribute('aria-label', running ? '暂停比赛' : liveEdge ? '继续比赛' : playing ? '暂停复盘' : '自动复盘');

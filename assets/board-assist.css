@@ -525,6 +525,14 @@
   height: 100%;
   object-fit: cover;
 }
+.replay-info strong { white-space: nowrap; }
+.estimate-before { color: #73522f; font-size: .82em; font-weight: 500; }
+.estimate-delta { font-size: .72em; }
+@media (max-width: 360px) {
+  .sheet .replay-tools .replay-info { font-size: 12px; }
+  .sheet .replay-tools .replay-info strong { font-size: 16px; }
+}
+
 .strike-copy {
   display: grid;
   gap: 1px;
@@ -973,6 +981,17 @@
   font: 600 14px/1.5 var(--body);
   text-wrap: pretty;
 }
+.check-warning .threat-condition {
+  display: inline-block;
+  color: #fff9e8;
+  background: #8e5a15;
+  padding: 1px 5px;
+  margin-right: .6em;
+  border-radius: 4px;
+  font-size: .9em;
+  line-height: 1.4;
+}
+.check-warning.urgent .threat-condition { background: #ad371b; }
 .check-warning span small {
   display: block;
   font: 500 13px/1.55 var(--body);

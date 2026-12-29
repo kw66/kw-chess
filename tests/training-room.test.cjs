@@ -147,6 +147,59 @@ test('移动游标、换棋手及分支后，判和仍只计当前变化中已�
   }
 });
 
+test('原谱和试走只在首次分叉的那一步对照，读档和更早改走仍能追到原手', () => {
+  const s = room.create();
+  play(s, '4645');
+  const reply = play(s, '4344');
+  s.line.seek(1);
+  play(s, '1022');
+  assert.deepEqual(s.line.originalAtFork, reply);
+  const copy = room.create(json(s.line.save()));
+  assert.deepEqual(copy.line.originalAtFork, reply);
+  play(copy, '0605');
+  assert.equal(copy.line.originalAtFork, null);
+  copy.line.seek(2);
+  assert.deepEqual(copy.line.originalAtFork, reply);
+  const first = copy.line.moves[0];
+  copy.line.seek(0);
+  play(copy, '0605');
+  assert.deepEqual(copy.line.originalAtFork, first);
+  copy.line.restore();
+  assert.equal(copy.line.originalAtFork, null);
+  assert.equal(copy.line.cursor, 1);
+});
+
+test('撤回还原找回试走、棋手与进度，只保存原谱，离开或落子后失效', () => {
+  const s = room.create(), { line } = s;
+  play(s, '4645');
+  play(s, '4344');
+  line.seek(1);
+  s.controllers.black = 'story';
+  play(s, '1022');
+  const fork = json(line.save()), board = json(line.board);
+  line.restore();
+  assert.equal(line.canUndoRestore, true);
+  assert.equal(line.hasSource, false);
+  assert.deepEqual(Object.keys(line.save()).sort(), ['cursor', 'moves', 'playedBy', 'source']);
+  assert.equal(line.save().source, null);
+  assert.equal(line.export(['甲', '乙'], s.controllers).games.length, 1);
+  assert.equal(room.create(json(line.save())).line.canUndoRestore, false);
+  line.seek(0);
+  line.undoRestore();
+  assert.equal(line.canUndoRestore, false);
+  assert.deepEqual(json(line.save()), fork);
+  assert.deepEqual(json(line.board), board);
+  line.undoRestore();
+  assert.deepEqual(json(line.save()), fork);
+  line.restore();
+  assert.equal(line.play({ ...line.moves[1], layers: 42 }, 'human'), false);
+  assert.equal(line.canUndoRestore, true);
+  play(s, '4344');
+  assert.equal(line.canUndoRestore, false);
+  line.undoRestore();
+  assert.equal(line.hasSource, false);
+});
+
 test('从观战带入独立副本，不向原对局写入落子或未来棋谱', () => {
   const s = room.create();
   for (const route of ['0908', '0001', '0809', '0100']) play(s, route);

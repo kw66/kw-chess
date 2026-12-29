@@ -21,7 +21,8 @@ function createTrainingLine(rules, data = {}) {
   let cursor = Number.isInteger(data.cursor)
     ? Math.max(0, Math.min(game.moves.length, data.cursor))
     : game.moves.length;
-  let source = null;
+  // The one-step recovery belongs only to this board. Never include it in save() or export().
+  let source = null, discarded = null;
   if (data.source) {
     const original = rebuild(data.source.moves);
     source = {
@@ -49,6 +50,7 @@ function createTrainingLine(rules, data = {}) {
       }
       game.play(index);
     }
+    discarded = null;
     playedBy[cursor++] = player;
     return true;
   }
@@ -77,6 +79,18 @@ function createTrainingLine(rules, data = {}) {
     get hasSource() {
       return !!source;
     },
+    get canUndoRestore() {
+      return !!discarded;
+    },
+    // Compare moves, not their printed names. Continuations can share a label.
+    get originalAtFork() {
+      const i = cursor - 1;
+      if (!source?.moves[i] || findMoveIndex([source.moves[i]], game.moves[i]) >= 0) return null;
+      for (let j = 0; j < i; j++) {
+        if (findMoveIndex([source.moves[j]], game.moves[j]) < 0) return null;
+      }
+      return source.moves[i];
+    },
     before(index) {
       return game.history[index].board;
     },
@@ -86,10 +100,17 @@ function createTrainingLine(rules, data = {}) {
     play,
     restore() {
       if (!source) return;
-      game = rebuild(source.moves);
+      const original = rebuild(source.moves);
+      discarded = { game, playedBy, cursor, source };
+      game = original;
       playedBy = source.playedBy;
       cursor = source.cursor;
       source = null;
+    },
+    undoRestore() {
+      if (!discarded) return;
+      ({ game, playedBy, cursor, source } = discarded);
+      discarded = null;
     },
     save() {
       return { ...record(), source };
@@ -412,7 +433,9 @@ const TrainingRoom = (() => {
     function tips() {
       const { line, engine } = session;
       const wrap = $('.tr-tips');
-      const say = (t) => ($('.tr-tip').textContent = t);
+      const hintBox = $('.tr-tip');
+      const say = (t) => (hintBox.textContent = t);
+      const original = line.originalAtFork;
       wrap.classList.toggle('alert', !!error || preview?.danger === 'fatal' || !!selected?.risk);
       $('.tr-options').replaceChildren();
       if (error) {
@@ -472,6 +495,16 @@ const TrainingRoom = (() => {
         if (selected.specials?.length) option('特殊操作', () => command('special'), true);
       } else if (message) {
         say(message);
+      } else if (original) {
+        const i = line.cursor - 1;
+        const pair = document.createElement('span');
+        pair.className = 'tr-fork';
+        pair.innerHTML = '<span></span><span>原谱 <b></b></span><span>试走 <b></b></span>';
+        pair.firstElementChild.textContent = '第 ' + line.cursor + ' 手';
+        const [was, now] = pair.querySelectorAll('b');
+        was.textContent = moveTitle(line.before(i), original);
+        now.textContent = zname(i);
+        hintBox.replaceChildren(pair);
       } else if (line.cursor < line.moves.length) {
         say('原谱下一手「' + zname(line.cursor) + '」。换个走法可以另开变化。');
       } else if (line.cursor === 0) {
@@ -489,7 +522,7 @@ const TrainingRoom = (() => {
               (idle >= 20
                 ? '连续 ' + idle + ' 手未掉层'
                 : manual()
-                  ? '悬停或长按落点看效果。'
+                  ? (BoardAssist.enabled() ? '点落点预演，再点一次确认。' : '悬停或长按落点看效果。')
                   : '可随时接手当前一方。'),
           ]
             .filter(Boolean)
@@ -549,10 +582,14 @@ const TrainingRoom = (() => {
         ? '未能自动保存'
         : line.hasSource
           ? '试走中'
-          : origin
-            ? '练习副本'
-            : '';
-      btn('source').hidden = !line.hasSource;
+          : line.canUndoRestore
+            ? '已还原原谱'
+            : origin ? '练习副本' : '';
+      const sourceButton = btn('source');
+      sourceButton.hidden = !line.hasSource && !line.canUndoRestore;
+      sourceButton.classList.toggle('undo-restore', line.canUndoRestore);
+      sourceButton.textContent = line.canUndoRestore ? '撤回还原' : '还原原谱';
+      sourceButton.title = line.canUndoRestore ? '下次落子或离开本盘前可撤回一次' : '回到改走前的棋谱';
       tips();
     }
     function book() {
@@ -1023,7 +1060,7 @@ const TrainingRoom = (() => {
       frame.src =
         './index-legacy.html?spectate&training&mode=' +
         mode +
-        '&ui=training1&preview=' +
+        '&ui=guide4&preview=' +
         (BoardAssist.enabled() ? '1' : '0');
       pendingBoard = setTimeout(() => {
         if (ready || !alive()) return;
@@ -1137,7 +1174,8 @@ const TrainingRoom = (() => {
     };
     btn('source').onclick = () => {
       cancel(true);
-      session.line.restore();
+      if (session.line.canUndoRestore) session.line.undoRestore();
+      else session.line.restore();
       seek(session.line.cursor);
     };
     btn('flip').onclick = () => {

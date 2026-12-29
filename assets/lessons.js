@@ -81,6 +81,8 @@ function trialBoard(key,choice='') {
     bishop:'想一次震到两枚，试试黑卒正下方的落点。'
   };
   const feedback=!action?config.goal:win?config.result:hints[key];
+  // Keep enough lines below the board for this drill's own longest instruction.
+  const reserve = [config.goal, config.result, hints[key]].sort((a,b) => b.length - a.length)[0];
   return `<div class="trial ${action?'resolved':''}${win?' solved':''}" data-drill="${key}" data-step-at="${choice}">
     <div class="trial-top"><b>${action?(win?'演练完成':'换个落点'):'试走一手'}</b>
       ${action?`<button type="button" class="drill-replay" aria-label="重看动作" title="重看动作">${icon('play')}</button><button type="button" data-at="">${icon('restart')}再试一次</button>`:key==='pawn'?'<button class="blast" type="button" data-at="22">爆</button>':'<small>棋子已选中</small>'}
@@ -89,7 +91,7 @@ function trialBoard(key,choice='') {
       <svg viewBox="0 0 280 200" aria-hidden="true">${practiceGrid(key)}${action&&!win?'':zones+path}</svg>
       ${buttons}
     </div>
-    <div class="trial-result" role="status">${feedback}</div>
+    <div class="trial-result" role="status" data-reserve="${reserve}"><span>${feedback}</span></div>
   </div>`;
 }
 function lesson(piece) {
@@ -195,7 +197,9 @@ document.addEventListener('click',event=>{
   if (!button || button.disabled) return;
   const old=button.closest('.trial'), key=old.dataset.drill;
   const focus=button.matches(':focus-visible');
-  old.closest('.lesson').classList.toggle('tried',!!button.dataset.at);
+  const lesson = old.closest('.lesson');
+  lesson.classList.toggle('tried',!!button.dataset.at);
+  lesson.querySelector('.next-drill')?.remove();
   const node=document.createElement('template');
   node.innerHTML=trialBoard(key,button.dataset.at);
   const next=node.content.firstElementChild;
@@ -210,7 +214,7 @@ document.addEventListener('click',event=>{
       updateDrillMarks(guide, done);
       const more = nextDrill(done, key);
       const label = more ? '下一招 · '+PIECE_BY_KEY[more].name : '七招集齐';
-      next.querySelector('.trial-result').insertAdjacentHTML('beforeend',
+      lesson.querySelector('.lesson-actions').insertAdjacentHTML('beforeend',
         `<button class="next-drill" data-action="guide" data-piece="${more||'base'}">${label}${icon(more?'arrow':'medal')}</button>`);
     }
   }
@@ -255,7 +259,7 @@ function stackGuide(type='R', step=0) {
   };
   const commands=['点蓝圈叠子','合为一体','拆出 1 层，向右走','再试一次'];
   return `<section class="join-lab" data-kind="${type}" data-step="${step}" aria-label="叠子与合体试走">
-    <div class="lab-head"><b>${done?'练成了':(step+1)+' / '+(moves.length-1)+'　'+['叠子','合体','拆分'][phase]}</b>
+    <div class="lab-head"><b>${done?'练成了':['叠子','合体','拆分'][phase]+' <small>第 '+(step+1)+' / '+(moves.length-1)+' 步</small>'}</b>
     <div>${['R','P'].map(t=>`<button type="button" data-stack-kind="${t}" aria-pressed="${t===type}">${t==='P'?'兵卒':'双车'}</button>`).join('')}</div></div>
     <div class="lab-track">${[3,4,5].map(cell).join('')}</div>
     <div class="lab-copy"><p aria-live="polite">${prompts[phase]}</p>
@@ -384,7 +388,7 @@ function updateDrillMarks(guide, done) {
   stamp.textContent = done.size===PIECES.length ? '七招集齐' : `已练 ${done.size} / ${PIECES.length}`;
   if(guide.querySelector('.chapters [data-piece="stack"][aria-pressed="true"]')) {
     const count=['R','P'].filter(type=>localStorage.getItem('kw_stack_'+type)==='done').length;
-    stamp.textContent='合体 '+count+' / 2';
+    stamp.textContent='已练 '+count+' / 2 套';
   }
   for (const b of guide.querySelectorAll('.chapters [data-piece]')) {
     const passed = b.dataset.piece==='stack'?stackLearned():done.has(b.dataset.piece);
@@ -459,17 +463,23 @@ function guide(key='base') {
       <p>自爆算第一轮。被炸到的觉醒兵卒下一轮一起爆，每枚只爆一次。未觉醒兵卒和其他棋子每中一次掉一层，友军也会受伤。每轮结算后，双王同轮阵亡判和，只有一方失将就立即判负。</p>
     </div>` : lesson(PIECE_BY_KEY[key]);
   if (endgameStudies[key]) {
+    const actions = document.createElement('div');
+    actions.className = 'lesson-actions';
     const trial = document.createElement('button');
     trial.type = 'button';
     trial.className = 'study-entry';
     trial.dataset.study = key;
-    trial.innerHTML = icon('crown')+'挑战残局 · '+endgameStudies[key].title+icon('next');
+    trial.innerHTML = icon('crown')+'<span><span class="study-verb">挑战</span>残局 · '+endgameStudies[key].title+'</span>'+icon('next');
     trial.onclick = showConvoy;
-    page.querySelector('.technique').append(trial);
+    actions.append(trial);
+    page.querySelector('.technique').append(actions);
+  } else {
+    page.querySelector('.drill-key')?.classList.add('lesson-actions');
   }
   if (focus) content.querySelector('[aria-pressed=true]').focus({preventScroll:true});
   el.scrollTop = 0;
   page.scrollTop = 0;
+  return el;
 }
 
 // The message in the epilogue. Only the lower board is visible. The black king

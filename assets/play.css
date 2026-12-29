@@ -143,6 +143,45 @@
   padding: 7px 12px;
   font-size: 15px;
 }
+.lessons .trial[data-drill="pawn"] .trial-top { min-height: 38px; }
+.lessons .trial-result {
+  display: grid;
+}
+.lessons .trial-result::after {
+  content: attr(data-reserve);
+  visibility: hidden;
+}
+.lessons .trial-result::after,
+.lessons .trial-result > span { grid-area: 1 / 1; }
+.lessons .tried .drill-key { display: flex; }
+.lessons .technique { width: 100%; min-width: 0; }
+.lessons .lesson-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin: 17px 0 5px;
+}
+.lessons .lesson-actions.drill-key { gap: 5px; margin-top: 7px; }
+.sheet .lesson-actions :is(.next-drill,.study-entry) {
+  margin: 0;
+  min-height: 40px;
+  width: auto;
+  white-space: nowrap;
+}
+.sheet .lesson-actions:has(.next-drill) .study-verb { display: none; }
+.sheet .lesson-actions:has(.next-drill) button {
+  padding-inline: 8px;
+  gap: 4px;
+  font-size: 14px;
+  flex: 1 0 auto;
+}
+.sheet .lesson-actions.drill-key .next-drill { margin-left: auto; flex: none; }
+@media (max-width: 370px), (min-width: 761px) and (max-width: 850px) {
+  .sheet .lesson-actions:has(.next-drill) button { font-size: 13px; padding-inline: 6px; }
+  .sheet .lesson-actions:has(.next-drill) .study-entry svg:last-child,
+  .sheet .lesson-actions .next-drill svg { display: none; }
+}
 .sheet .solved .trial-result {
   color: #186053;
 }
@@ -962,6 +1001,24 @@ dialog.game-info-panel:not([open]) {
   color: var(--jade);
   margin-top: 5px;
 }
+.defense-count, .lab-head b small {
+  display: inline-block;
+  margin-left: .6em;
+  color: #165347;
+  background: #e4efd3;
+  padding: 0 .38em;
+  border-radius: 5px;
+  font: 700 .92em/1.6 var(--body);
+  white-space: nowrap;
+}
+.lab-head b small { font-size: .76em; margin-left: .25em; }
+.lessons .lab-head > div { flex: none; }
+.lessons .lab-head button { white-space: nowrap; }
+@media (max-width: 370px) {
+  .lessons .lab-head, .lessons .lab-head > div { gap: 5px; }
+  .lessons .lab-head > b { font-size: 16px; }
+  .lessons .lab-head button { font-size: 13px; padding-inline: 7px; }
+}
 .move-caution {
   color: #9d301a;
 }
@@ -1344,6 +1401,39 @@ dialog.game-info-panel:not([open]) {
 }
 .arena #moves li span:last-child {
   text-align: right;
+}
+/* The board can be narrower on a two-column tablet than on a phone. */
+.arena .transport { container: playback / inline-size; gap: min(1.5vw, 8px); }
+.arena-seek { flex: 1; min-width: 0; position: relative; height: 38px; }
+.arena-seek #seek {
+  width: 100%;
+  margin: 0;
+  position: absolute;
+  left: 0;
+  top: 8px;
+  height: 34px;
+}
+#seek-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #6a4823;
+  padding-inline: 1px;
+  font: 600 12px/1.2 var(--body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#seek-label b { color: var(--pine); }
+@container playback (max-width: 470px) {
+  .arena .transport button:not(.action) { padding-inline: 8px; font-size: 14px; gap: 4px; }
+}
+@container playback (max-width: 403px) {
+  .arena .transport button:not(.action) { padding-inline: 7px; font-size: 13px; }
+  .arena .transport button svg { display: none; }
+}
+@container playback (max-width: 351px) {
+  .arena .transport button:not(.action) { padding-inline: 4px; min-width: 38px; }
+  #seek-label { font-size: 11px; word-spacing: -.16em; }
 }
 .arena .transport #playback:enabled {
   --surface-top: #3f8575;

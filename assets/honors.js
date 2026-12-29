@@ -169,10 +169,14 @@ const Honors = (() => {
       <div class="badges">${cards
         .map(([id, title, rule, img], i) => {
           const done = data[id];
+          const lesson = done ? '' : id === 'merge' ? 'stack' : PIECE_BY_KEY[img] ? img : '';
+          const learn = lesson
+            ? '<em>去练' + (lesson === 'stack' ? '合体' : PIECE_BY_KEY[lesson].title) + icon('next') + '</em>'
+            : '';
           const src = './assets/story-art/q-' + (i < 7 ? 'jade-' : '') + img + '.webp';
-          return `<button class="honor" data-medal="${id}" ${done ? '' : 'disabled'}>
+          return `<button class="honor" data-medal="${id}" ${lesson ? `data-lesson="${lesson}"` : done ? '' : 'disabled'}>
           <img src="${src}" alt=""><span><b>${title}</b><span>${rule}</span>
-          <small>${done ? icon('medal') + (done === true ? '查看关卡' : (done.day ? '第 ' + done.day + ' 局' : '自由对弈') + ' · 第 ' + done.ply + ' 手') + icon('next') : icon('lock') + '待解锁'}</small></span></button>`;
+          <small>${done ? icon('medal') + (done === true ? '查看关卡' : (done.day ? '第 ' + done.day + ' 局' : '自由对弈') + ' · 第 ' + done.ply + ' 手') + icon('next') : icon('lock') + '待解锁' + learn}</small></span></button>`;
         })
         .join('')}</div>
       <p>剧情和自由对弈结算后，点亮的成就会留下当时的棋谱。仅保存在本机。</p></section>`,
@@ -186,9 +190,17 @@ const Honors = (() => {
           showReview({ ...replay, startPly: h.ply })?.addEventListener('close', () => open(), { once: true });
         }
       };
-    sheet
-      .querySelectorAll('[data-medal]')
-      .forEach((b) => (b.onclick = () => replayAt(sheet, b.dataset.medal, data[b.dataset.medal])));
+    for (const button of sheet.querySelectorAll('[data-medal]:enabled')) {
+      const { medal, lesson } = button.dataset;
+      button.onclick = () => {
+        if (!lesson) return replayAt(sheet, medal, data[medal]);
+        const top = sheet.scrollTop;
+        sheet.close();
+        guide(lesson).addEventListener('close', () => {
+          if (app.querySelector('.hall') && !app.querySelector('dialog[open]')) open(medal, top);
+        }, { once: true });
+      };
+    }
     if (focus) {
       sheet.scrollTop = scroll;
       sheet.querySelector('[data-medal="' + focus + '"]')?.focus({ preventScroll: true });

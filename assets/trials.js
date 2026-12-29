@@ -155,7 +155,7 @@ const Trials = (() => {
   const problem = (k) => extras[k] || endgameStudies[k];
   function sync() {
     const total = app.querySelector('[data-trial-total]');
-    if (total) total.textContent = count() + ' / 36';
+    if (total) total.textContent = '★ ' + count() + ' / 36';
   }
   function menu(sheet) {
     const saved = stars(),
@@ -171,7 +171,7 @@ const Trials = (() => {
             active = !locked && !saved[id];
           return `<button type="button" class="trial-tile ${active ? 'up-next' : ''}" data-study="${id}" ${locked ? 'disabled' : ''}>
          <img src="./assets/story-art/q-jade-${p.art || id}.webp" alt="">
-         <span><small>第 ${i + 1} 关 · ${p.example.length} 手</small><b>${p.title}</b>${locked ? `<em>${icon('lock')}过上关解锁</em>` : badges(saved[id])}</span></button>`;
+         <span><small>第 ${i + 1} 关 · ${p.example.length} 手</small><b>${p.title}</b>${locked ? `<em>${icon('lock')}过第${i}关解锁</em>` : badges(saved[id])}</span></button>`;
         })
         .join('')}</div>
       <p>限步内独立完成得三星。用提示得两星，最多多走四手得一星。看完解法可重来挑战。</p>`;
@@ -181,7 +181,7 @@ const Trials = (() => {
           if (!b.disabled) showConvoy({ entry: b, series: true });
         }),
     );
-    sheet.querySelector('h2').textContent = '残局挑战 · ' + n + ' / 12';
+    sheet.querySelector('h2').textContent = '残局挑战 · 已过 ' + n + ' / ' + list.length + ' 关';
     sheet.setAttribute('aria-label', '残局挑战');
   }
   function open() {

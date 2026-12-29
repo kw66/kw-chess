@@ -1,11 +1,32 @@
 // Controls outside the board. No arithmetic here changes a position.
 const BoardAssist = (() => {
-  const enabled = () => localStorage.getItem('kw_preview') === 'on';
+  let unsavedPreview = null;
+  function enabled() {
+    if (unsavedPreview !== null) return unsavedPreview;
+    try {
+      return localStorage.getItem('kw_preview') === 'on';
+    } catch {
+      return false;
+    }
+  }
   const prompt = () => (enabled() ? '再点同一处，确认落子。' : '悬停或长按落点看效果。');
+  function previewSwitch() {
+    return `<button type="button" class="preview-toggle" data-action="preview-mode" aria-pressed="${enabled()}" title="开启后先看路线，再点同一处确认落子"><span>点按预演</span><i aria-hidden="true"></i></button>`;
+  }
+  function savePreference(button, active) {
+    try {
+      localStorage.setItem('kw_preview', active ? 'on' : 'off');
+      unsavedPreview = null;
+    } catch {
+      // Keep the board usable even when the browser cannot persist a preference.
+      unsavedPreview = active;
+    }
+    button.setAttribute('aria-pressed', String(active));
+  }
   function controls() {
     return `<div class="move-help">
       <span class="move-help-copy">${prompt()}</span>
-      <button type="button" class="preview-toggle" data-action="preview-mode" aria-pressed="${enabled()}" title="切换直接落子与点按预演"><span>点按预演</span><i aria-hidden="true"></i></button>
+      ${previewSwitch()}
     </div>`;
   }
   function template() {
@@ -31,6 +52,7 @@ const BoardAssist = (() => {
   }
   function toggle(button) {
     if (button.disabled) return;
+    if (button.closest('.free-setup')) return savePreference(button, !enabled());
     const frame = app.querySelector('[data-story-game-frame]');
     if (!frame) return;
     frame.inert = true;
@@ -42,8 +64,7 @@ const BoardAssist = (() => {
     const button = app.querySelector('.preview-toggle'),
       frame = app.querySelector('[data-story-game-frame]');
     if (!frame || !button) return;
-    localStorage.setItem('kw_preview', active ? 'on' : 'off');
-    button.setAttribute('aria-pressed', String(active));
+    savePreference(button, active);
     button.previousElementSibling.textContent = prompt();
     button.removeAttribute('aria-busy');
     button.disabled = false;
@@ -156,7 +177,7 @@ const BoardAssist = (() => {
     portrait.parentElement.classList.toggle('coin', duplicate);
     portrait.parentElement.dataset.glyph = MatchAlbum.glyph({ owner: data.owner, type: data.piece });
     portrait.parentElement.dataset.owner = data.owner;
-    box.querySelector('small').textContent = actor + ' · ' + piece.title;
+    box.querySelector('small').textContent = '上一手 · ' + actor + piece.title;
     box.querySelector('strong').textContent = debut ? piece.actTitle : data.title;
     const impact = data.changes?.map((s) => s.replaceAll(' ', '\u00a0')).join('　');
     const extra = data.skill === 'wave' && data.range
@@ -245,6 +266,7 @@ const BoardAssist = (() => {
   }
   return {
     enabled,
+    previewSwitch,
     controls,
     template,
     bar,

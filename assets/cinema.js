@@ -432,5 +432,11 @@ const Cinema = (() => {
     display(0, clampInt(state.storyLine, 0, parts[0].beats.length - 1));
   }
 
-  return { canPlay, frame, start, stop, program, soundChanged };
+  // Count the same passages the reader will show, including dynamic match commentary.
+  function progress(scene) {
+    if (!canPlay(scene)) return '';
+    const count = storyboard(scene).beats.length;
+    return count ? scene.title + ' · 第 ' + (clampInt(state.storyLine, 0, count - 1) + 1) + ' / ' + count + ' 段' : '';
+  }
+  return { canPlay, frame, start, stop, program, soundChanged, progress };
 })();

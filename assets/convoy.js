@@ -471,6 +471,12 @@ function showConvoy(options = {}) {
         targets.append(mark);
       }
   }
+  function starNote(button, text) {
+    const note = document.createElement('span');
+    note.className = 'star-note';
+    note.textContent = text;
+    button.append(note);
+  }
   function controls() {
     targets.replaceChildren();
     const blocked = !ready || playing || pending || !!m.result;
@@ -490,6 +496,15 @@ function showConvoy(options = {}) {
       playing ? 'pause' : 'play',
       playing ? '暂停' : m.result || !seq.length ? '看解法' : missed() ? '从头看解法' : '自动推演',
     );
+    // Only the twelve scored challenges use stars. Letting Black respond never counts as help.
+    if (series) {
+      buttonLabel(ctl('reset'), 'restart', watched ? '重来可摘星' : '重来');
+      if (!ctl('hint').disabled && !responding() && !watched) {
+        const ceiling = Trials.score(seq.length + 1, limit, true, false);
+        starNote(ctl('hint'), ['本次无星', '最多一星', '最多两星'][ceiling]);
+      }
+      if (!ctl('play').disabled && !playing && !watched) starNote(ctl('play'), '本次无星');
+    }
     if (blocked || compare) return;
     if (responding()) return;
     const used = new Set();

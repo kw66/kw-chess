@@ -880,7 +880,10 @@ function postPieceHint(pieceType, hint, upgraded = false) {
       const verdict = kingCaptured ? `第 ${explosionRound} 轮${outcome}\n` : '';
       blast = verdict + `周围 ${p.layer} 格 · 每个爆点伤 1 层\n我方损失 ${names(p.owner)}　对方损失 ${names(enemy(p.owner))}`;
     }
-    window.parent.postMessage({type:'piece-selected',ticket:trainingTicket,pieceType,hint,upgraded,specials,menu,blast,rounds,risk,
+    // A yellow destination can cost a layer but averts an immediate loss of the king.
+    const defenses = p && game.phase === 'pickTarget' && game.kingDanger === 'fatal'
+      ? game.legalMoves.filter(m => m.danger !== 'fatal').length : null;
+    window.parent.postMessage({type:'piece-selected',ticket:trainingTicket,pieceType,hint,upgraded,specials,menu,blast,rounds,risk,defenses,
       glyph:p?CHARS[p.owner][p.type]:'',layer:p?.layer}, '*');
   }
 }

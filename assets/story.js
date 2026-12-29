@@ -1594,7 +1594,7 @@ function gameRuleParams(config) {
 function buildGameSrc(scene) {
   const config = getMatchConfig(scene);
   const params = gameRuleParams(config);
-  params.set('ui','free3');
+  params.set('ui','guide4');
   const guest = scene.practice && practiceGuest(practice);
   if (guest) params.set('guest',guest.id);
   params.set('levelId', String(config.levelId));
@@ -2060,6 +2060,12 @@ function updateMatchStatusPanel(data) {
     const message=warning.querySelector('span');
     message.textContent=t?(t.total>1?t.number+'/'+t.total+'　':'')+t.label:
       data.danger === 'fatal' ? '将军！先保护你的将帅。' : '小心，将帅可能掉层。';
+    if (t) {
+      const when = document.createElement('b');
+      when.className = 'threat-condition';
+      when.textContent = data.danger === 'fatal' ? '若不应将' : '若不化解';
+      message.prepend(when);
+    }
     if(t?.detail){
       const count=document.createElement('small');
       count.textContent=t.detail;
@@ -2285,7 +2291,15 @@ function updateLivePieceHint(data) {
   for (const line of lines) {
     const detail = document.createElement('div');
     detail.textContent = line;
-    if (/^可(走|叠|吃|冲撞)/.test(line)) detail.className='move-totals';
+    if (/^可(走|叠|吃|冲撞)/.test(line)) {
+      detail.className = 'move-totals';
+      if (Number.isInteger(data.defenses)) {
+        const count = document.createElement('span');
+        count.className = 'defense-count';
+        count.textContent = '能解将 ' + data.defenses + ' 处';
+        detail.append(count);
+      }
+    }
     if (/^[黄红]点/.test(line)) detail.className='move-caution';
     el.append(detail);
   }
